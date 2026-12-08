@@ -3,8 +3,13 @@
 Les versions jusqu'à la 0.26.0 sont décrites dans les
 [notes de chaque release](../../releases).
 
-## Non publié
+## 0.30.0, le 8 décembre 2026
 
+Notes complètes : [docs/releases/v0.30.0.md](docs/releases/v0.30.0.md).
+
+- Dépendances : `System.Diagnostics.EventLog`, `System.Diagnostics.PerformanceCounter` et `System.Management` passent
+  en 11.0.0 (paquets qui visent toujours .NET 10). `THIRD-PARTY-NOTICES.txt` liste désormais tous les paquets intégrés
+  à `Aria-Cockpit.exe`, dont ceux qui viennent du cœur commun.
 - Optimisation > Windows : réglage « Pilotes livrés par Windows Update », décoché. Stratégie officielle qui empêche
   Windows Update de remplacer les pilotes, dont celui de la carte graphique ; les autres pilotes ne sont alors plus mis
   à jour par Windows Update non plus.
