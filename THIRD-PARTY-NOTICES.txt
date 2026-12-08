@@ -12,11 +12,16 @@ ThirdPartyNotices) ou des polices elles-mêmes.
 
 == Paquets NuGet intégrés à Aria-Cockpit.exe ==
 
-Paquet                         Version     Licence  Projet
-CommunityToolkit.Mvvm          8.4.2       MIT      https://github.com/CommunityToolkit/dotnet
-WPF-UI                         4.3.0       MIT      https://github.com/lepoco/wpfui
-WPF-UI.Abstractions            4.3.0       MIT      https://github.com/lepoco/wpfui
-System.Management              10.0.15     MIT      https://github.com/dotnet/dotnet
+Paquet                                       Version     Licence  Projet
+CommunityToolkit.Mvvm                        8.4.2       MIT      https://github.com/CommunityToolkit/dotnet
+WPF-UI                                       4.3.0       MIT      https://github.com/lepoco/wpfui
+WPF-UI.Abstractions                          4.3.0       MIT      https://github.com/lepoco/wpfui
+System.Management                            11.0.0      MIT      https://github.com/dotnet/dotnet
+System.CodeDom                               11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Diagnostics.PerformanceCounter        11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Diagnostics.EventLog                  11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Configuration.ConfigurationManager    11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Security.Cryptography.ProtectedData   11.0.0      MIT      https://github.com/dotnet/dotnet
 
 Wpf.Ui.dll intègre lui-même (ThirdPartyNotices.txt du paquet WPF-UI) :
   - les polices Fluent System Icons (MIT)  https://github.com/microsoft/fluentui-system-icons
@@ -34,10 +39,10 @@ Vortice.DirectX                              3.8.3       MIT      https://github
 Vortice.Mathematics                          2.1.0       MIT      https://github.com/amerkoleci/Vortice.Mathematics
 SharpGen.Runtime                             2.4.2-beta  MIT      https://github.com/SharpGenTools/SharpGenTools
 SharpGen.Runtime.COM                         2.4.2-beta  MIT      https://github.com/SharpGenTools/SharpGenTools
-System.Diagnostics.PerformanceCounter        10.0.15     MIT      https://github.com/dotnet/dotnet
-System.Diagnostics.EventLog                  10.0.15     MIT      https://github.com/dotnet/dotnet
-System.Configuration.ConfigurationManager    10.0.15     MIT      https://github.com/dotnet/dotnet
-System.Security.Cryptography.ProtectedData   10.0.15     MIT      https://github.com/dotnet/dotnet
+System.Diagnostics.PerformanceCounter        11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Diagnostics.EventLog                  11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Configuration.ConfigurationManager    11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Security.Cryptography.ProtectedData   11.0.0      MIT      https://github.com/dotnet/dotnet
 
 
 == Paquets NuGet intégrés à Aria.Cli.exe (version console, absente des zips) ==
@@ -45,12 +50,12 @@ System.Security.Cryptography.ProtectedData   10.0.15     MIT      https://github
 Paquet                                       Version     Licence  Projet
 Spectre.Console                              0.57.2      MIT      https://github.com/spectreconsole/spectre.console
 Spectre.Console.Ansi                         0.57.2      MIT      https://github.com/spectreconsole/spectre.console
-System.Management                            10.0.15     MIT      https://github.com/dotnet/dotnet
-System.CodeDom                               10.0.15     MIT      https://github.com/dotnet/dotnet
-System.Diagnostics.PerformanceCounter        10.0.15     MIT      https://github.com/dotnet/dotnet
-System.Diagnostics.EventLog                  10.0.15     MIT      https://github.com/dotnet/dotnet
-System.Configuration.ConfigurationManager    10.0.15     MIT      https://github.com/dotnet/dotnet
-System.Security.Cryptography.ProtectedData   10.0.15     MIT      https://github.com/dotnet/dotnet
+System.Management                            11.0.0      MIT      https://github.com/dotnet/dotnet
+System.CodeDom                               11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Diagnostics.PerformanceCounter        11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Diagnostics.EventLog                  11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Configuration.ConfigurationManager    11.0.0      MIT      https://github.com/dotnet/dotnet
+System.Security.Cryptography.ProtectedData   11.0.0      MIT      https://github.com/dotnet/dotnet
 
 
 == Runtime .NET (version autonome seulement) ==
