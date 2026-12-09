@@ -12,8 +12,10 @@ public enum InstallPlace
 {
     /// <summary>Chemin illisible : on ne propose rien.</summary>
     Unknown,
-    /// <summary>Dans <c>.Aria-Cockpit\programme</c> : installée.</summary>
+    /// <summary>Dans <c>Program Files\Aria-Cockpit</c> : installée.</summary>
     Home,
+    /// <summary>Dans <c>.Aria-Cockpit\programme</c>, le dossier d'installation jusqu'à la 0.30 : à quitter.</summary>
+    Legacy,
     /// <summary>Dans la copie de Program Files, lancée par les tâches de démarrage.</summary>
     ProtectedCopy,
     /// <summary>Téléchargements, Bureau, clé USB… : l'exe peut s'installer.</summary>
@@ -35,13 +37,12 @@ public sealed record SelfInstallResult(
 
 /// <summary>
 /// Installation d'Aria Cockpit par son propre exe : lancé depuis le zip décompressé, l'exe propose de se ranger dans
-/// <c>%USERPROFILE%\.Aria-Cockpit\programme</c> avec son banc d'essai, et de créer un raccourci sur le Bureau (case
-/// décochée d'office). Ce n'est pas un installeur : rien n'est écrit en dehors de ce dossier et du raccourci
-/// demandé, et l'exe reste utilisable là où il est (« Lancer sans installer »).
+/// <c>Program Files\Aria-Cockpit</c> avec son banc d'essai, et de créer un raccourci sur le Bureau (case décochée
+/// d'office). Ce n'est pas un installeur : rien n'est écrit en dehors de ce dossier et du raccourci demandé, et
+/// l'exe reste utilisable là où il est (« Lancer sans installer »).
 ///
-/// Ce dossier est celui des données, que seuls les administrateurs peuvent modifier : c'est ce qui rend sûr d'y
-/// lancer un exe élevé, là où un exe resté dans Téléchargements pourrait être remplacé par n'importe quel programme.
-/// L'installation vérifie donc cette protection avant de copier, et refuse si elle manque.
+/// Aria tourne avec les droits administrateur : elle ne se range que dans un dossier que seuls les administrateurs
+/// peuvent modifier, et le vérifie avant de copier. Les données restent dans le profil.
 /// </summary>
 public static class SelfInstall
 {
@@ -50,21 +51,27 @@ public static class SelfInstall
     /// <summary>Argument qui dispense Aria de proposer l'installation, pour ce lancement.</summary>
     public const string PortableArgument = "--portable";
 
-    public static string Folder => Path.Combine(BackupStore.DataRoot, FolderName);
+    /// <summary>Dossier du programme : C:\Program Files\Aria-Cockpit.</summary>
+    public static string Folder { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Aria-Cockpit");
+
+    /// <summary>Dossier d'installation jusqu'à la 0.30, dans le profil.</summary>
+    public static string LegacyFolder => Path.Combine(BackupStore.DataRoot, FolderName);
 
     public static string HomeExe => Path.Combine(Folder, AppUpdateInstaller.ExeName);
 
     // ------------------------------------------------------------------ Où est l'exe
 
-    public static InstallPlace PlaceOf(string? exe) => PlaceOf(exe, Folder, LogonExe.Folder);
+    public static InstallPlace PlaceOf(string? exe) => PlaceOf(exe, Folder, LogonExe.Folder, LegacyFolder);
 
-    internal static InstallPlace PlaceOf(string? exe, string home, string protectedFolder)
+    internal static InstallPlace PlaceOf(string? exe, string home, string protectedFolder, string? legacy = null)
     {
         if (string.IsNullOrEmpty(exe)) return InstallPlace.Unknown;
         var folder = Path.GetDirectoryName(Path.GetFullPath(exe));
         if (folder is null) return InstallPlace.Unknown;
         if (SameFolder(folder, home)) return InstallPlace.Home;
         if (SameFolder(folder, protectedFolder)) return InstallPlace.ProtectedCopy;
+        if (legacy is not null && SameFolder(folder, legacy)) return InstallPlace.Legacy;
         return InstallPlace.Elsewhere;
     }
 
@@ -72,11 +79,36 @@ public static class SelfInstall
         string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar),
             StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Proposer l'installation : exe lancé ailleurs que chez lui, proposition non coupée, pas de « --portable ».</summary>
+    /// <summary>
+    /// Proposer l'installation : jamais avec « --portable ». Depuis l'ancien dossier du programme, toujours : la
+    /// proposition ne se coupe pas. Ailleurs, selon le réglage.
+    /// </summary>
     public static bool ShouldOffer(string? exe, AppPreferences preferences, IEnumerable<string> args) =>
-        preferences.OfferInstall
-        && !args.Contains(PortableArgument, StringComparer.OrdinalIgnoreCase)
-        && PlaceOf(exe) == InstallPlace.Elsewhere;
+        !args.Contains(PortableArgument, StringComparer.OrdinalIgnoreCase)
+        && PlaceOf(exe) switch
+        {
+            InstallPlace.Legacy => true,
+            InstallPlace.Elsewhere => preferences.OfferInstall,
+            _ => false
+        };
+
+    // ------------------------------------------------------------------ Ancien dossier
+
+    /// <summary>
+    /// Une fois lancée depuis le nouveau dossier : retire l'ancien dossier du programme, sauf si le raccourci du
+    /// Bureau y mène encore. Les données ne bougent pas.
+    /// </summary>
+    public static bool RemoveLegacy() =>
+        RemoveLegacy(Environment.ProcessPath, Folder, LegacyFolder, DesktopShortcut.TargetOf(DesktopShortcut.DefaultPath));
+
+    internal static bool RemoveLegacy(string? exe, string home, string legacy, string? shortcutTarget)
+    {
+        if (PlaceOf(exe, home, LogonExe.Folder) != InstallPlace.Home || !Directory.Exists(legacy)) return false;
+        if (shortcutTarget is not null && Path.GetDirectoryName(Path.GetFullPath(shortcutTarget)) is { } aimed && SameFolder(aimed, legacy))
+            return false;
+        DeleteFolder(legacy);
+        return !Directory.Exists(legacy);
+    }
 
     /// <summary>Version installée dans le dossier du programme ; null s'il n'y en a pas ou si elle est illisible.</summary>
     public static Version? InstalledVersion() => InstalledVersion(Folder);
@@ -159,7 +191,9 @@ public static class SelfInstall
     /// trouvait. Ne lève jamais : à la moindre erreur, rien n'a changé et le résultat dit pourquoi.
     /// </summary>
     public static SelfInstallResult Install(string exe, bool shortcut) =>
-        Install(exe, shortcut, BackupStore.DataRoot, Folder, AppUpdateInstaller.VersionsFolder, DesktopShortcut.DefaultPath, DataCache.Folder, WhyUnsafe);
+        // Dossier de travail et version gardée à côté du programme, jamais dans le profil
+        Install(exe, shortcut, BackupStore.DataRoot, Folder, Path.Combine(Folder, AppUpdateInstaller.VersionsFolderName),
+            DesktopShortcut.DefaultPath, Folder, WhyUnsafe);
 
     /// <param name="whyUnsafe">Contrôle des droits d'un dossier (<see cref="WhyUnsafe(string)"/>), remplaçable dans les tests.</param>
     internal static SelfInstallResult Install(string exe, bool shortcut, string dataRoot, string home, string versions, string shortcutPath, string cache,

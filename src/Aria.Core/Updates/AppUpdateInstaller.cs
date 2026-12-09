@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Aria.Core.Backup;
+using Aria.Core.Install;
 using Aria.Core.Settings;
 
 namespace Aria.Core.Updates;
@@ -39,7 +40,22 @@ public static class AppUpdateInstaller
     /// <summary>Seuls fichiers sortis d'un zip. Tout autre contenu est ignoré, jamais écrit.</summary>
     internal static readonly string[] Expected = [ExeName, BenchName, "LICENSE", "THIRD-PARTY-NOTICES.txt"];
 
-    public static string VersionsFolder => Path.Combine(BackupStore.Folder, VersionsFolderName);
+    /// <summary>
+    /// Version gardée : à côté du programme quand Aria est installée, car on la remet en place et on la lance avec les
+    /// droits administrateur ; dans les sauvegardes pour un exe portable.
+    /// </summary>
+    public static string VersionsFolder => VersionsFolderFor(Environment.ProcessPath);
+
+    internal static string VersionsFolderFor(string? exe) =>
+        SelfInstall.PlaceOf(exe) == InstallPlace.Home
+            ? Path.Combine(SelfInstall.Folder, VersionsFolderName)
+            : Path.Combine(BackupStore.Folder, VersionsFolderName);
+
+    /// <summary>Début du nom du dossier de travail d'une mise à jour, à côté de l'exe.</summary>
+    private const string StagingPrefix = ".maj-";
+
+    /// <summary>Sous-dossier du dossier de travail où le zip est décompressé.</summary>
+    internal const string ExtractedFolder = "fichiers";
 
     /// <summary>
     /// Pourquoi Aria ne peut pas se remplacer elle-même depuis cet exe ; null si elle le peut. Lancée par une tâche de
@@ -72,12 +88,13 @@ public static class AppUpdateInstaller
         if (WhyNotInstallable(exe) is { } reason) return new AppInstallResult(false, reason);
         if (AppUpdatePackage.AlreadyDownloaded(asset) is not { } zip)
             return new AppInstallResult(false, "Le fichier téléchargé n'est plus là, ou il a changé depuis son contrôle. Télécharge-le de nouveau.");
-        var staging = Path.Combine(DataCache.Folder, $"{AppUpdatePackage.FilePrefix}{latest.ToString(3)}");
+        var exeFolder = Path.GetDirectoryName(Path.GetFullPath(exe!))!;
+        var staging = Path.Combine(exeFolder, StagingPrefix + latest.ToString(3));
         try
         {
-            var extracted = Extract(zip, staging);
+            var extracted = Prepare(zip, asset, staging);
             if (!extracted.Done) return extracted;
-            var result = Install(staging, Path.GetDirectoryName(Path.GetFullPath(exe!))!, current, VersionsFolder);
+            var result = Install(Path.Combine(staging, ExtractedFolder), exeFolder, current, VersionsFolderFor(exe));
             if (result.Done) WriteMarker(DataCache.Folder, current, latest);
             return result;
         }
@@ -85,6 +102,27 @@ public static class AppUpdateInstaller
         {
             DeleteFolder(staging);
         }
+    }
+
+    /// <summary>
+    /// Recopie le zip dans le dossier de travail, contrôle cette copie, puis la décompresse : ce qui est contrôlé est
+    /// ce qui est installé.
+    /// </summary>
+    internal static AppInstallResult Prepare(string zip, AppUpdateAsset asset, string staging)
+    {
+        try
+        {
+            DeleteFolder(staging);
+            Directory.CreateDirectory(staging);
+            File.Copy(zip, AppUpdatePackage.FileFor(staging, asset));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Refuse(staging, $"Le zip n'a pas pu être copié : {e.Message}");
+        }
+        return AppUpdatePackage.AlreadyDownloaded(staging, asset) is { } copy
+            ? Extract(copy, Path.Combine(staging, ExtractedFolder))
+            : Refuse(staging, "Le fichier téléchargé a changé depuis son contrôle. Télécharge-le de nouveau.");
     }
 
     /// <summary>Met de côté la version en cours, puis remplace ses fichiers par ceux de <paramref name="staging"/>.</summary>
@@ -241,7 +279,7 @@ public static class AppUpdateInstaller
     {
         if (WhyNotInstallable(exe) is { } reason) return new AppInstallResult(false, reason);
         var kept = KeptVersion();
-        var result = Restore(Path.GetDirectoryName(Path.GetFullPath(exe!))!, current, VersionsFolder);
+        var result = Restore(Path.GetDirectoryName(Path.GetFullPath(exe!))!, current, VersionsFolderFor(exe));
         if (result.Done && kept is not null) WriteMarker(DataCache.Folder, current, kept);
         return result;
     }
@@ -345,6 +383,8 @@ public static class AppUpdateInstaller
         }
         try
         {
+            if (Directory.Exists(exeFolder))
+                foreach (var staging in Directory.GetDirectories(exeFolder, StagingPrefix + "*")) DeleteFolder(staging);
             if (!Directory.Exists(cache)) return;
             foreach (var staging in Directory.GetDirectories(cache, AppUpdatePackage.FilePrefix + "*")) DeleteFolder(staging);
         }

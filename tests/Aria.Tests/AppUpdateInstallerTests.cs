@@ -323,4 +323,29 @@ public sealed class AppUpdateInstallerTests : IDisposable
         Assert.Null(AppUpdateInstaller.TakeDoneMarker(Cache));
         Assert.False(File.Exists(Path.Combine(Cache, AppUpdateInstaller.DoneMarker)));
     }
+
+    // ----- Ce qui est contrôlé est ce qui est installé -----
+
+    private static AppUpdateAsset AssetOf(string zip) => new("Aria-Cockpit.zip", "https://example.invalid/zip",
+        new FileInfo(zip).Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant());
+
+    [Fact]
+    public void TheCheckedCopyIsTheOneThatIsExtracted()
+    {
+        var zip = GoodZip("0.27.0");
+        var result = AppUpdateInstaller.Prepare(zip, AssetOf(zip), Staging);
+        Assert.True(result.Done, result.Error);
+        Assert.Equal("cockpit 0.27.0", Read(Path.Combine(Staging, AppUpdateInstaller.ExtractedFolder), "Aria-Cockpit.exe"));
+    }
+
+    [Fact]
+    public void AZipChangedSinceItsCheckIsRefusedAndNothingIsExtracted()
+    {
+        var zip = GoodZip("0.27.0");
+        var asset = AssetOf(zip);
+        var other = GoodZip("6.6.6");
+        var result = AppUpdateInstaller.Prepare(other, asset, Staging);
+        Assert.False(result.Done);
+        Assert.False(Directory.Exists(Staging));
+    }
 }

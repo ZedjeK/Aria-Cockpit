@@ -120,6 +120,8 @@ public partial class App : Application
             {
                 await Task.Delay(TimeSpan.FromSeconds(10));
                 Aria.Core.Updates.AppUpdateInstaller.CleanUp(Environment.ProcessPath);
+                if (Aria.Core.Install.SelfInstall.RemoveLegacy())
+                    ErrorLog.WriteLine($"Ancien dossier du programme retiré : {Aria.Core.Install.SelfInstall.LegacyFolder}.");
             }
             catch (Exception ex)
             {

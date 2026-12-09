@@ -59,8 +59,9 @@ Lancé hors de son dossier (zip décompressé dans Téléchargements, sur le Bur
 fenêtre avant tout le reste :
 
 - **Installer** copie `Aria-Cockpit.exe` et `Aria-Bench.exe`, avec les deux fichiers de licence, dans
-  `%USERPROFILE%\.Aria-Cockpit\programme`, puis relance Aria depuis là. La version déjà installée, s'il y en a une, est
-  gardée de côté dans `Sauvegardes\versions`. Les mises à jour d'Aria se font ensuite à cet endroit.
+  `C:\Program Files\Aria-Cockpit`, puis relance Aria depuis là. La version déjà installée, s'il y en a une, est gardée
+  de côté dans `versions\`, à côté du programme. Les mises à jour d'Aria se font ensuite à cet endroit. Tes réglages
+  et tes sauvegardes restent dans `%USERPROFILE%\.Aria-Cockpit`.
 - **Créer un raccourci sur le Bureau** : case décochée d'office. Le raccourci est sur ton Bureau (jamais le Bureau
   public) et pointe vers l'exe installé : il ne change pas d'une version à l'autre. S'il existe déjà, la case propose
   de le mettre à jour.
@@ -68,10 +69,10 @@ fenêtre avant tout le reste :
   l'installation » coupe la proposition (elle se remet dans Paramètres). L'argument `--portable` la saute aussi, pour un
   seul lancement.
 
-Pourquoi ce dossier : il n'est modifiable que par le système et les administrateurs, ce qui rend sûr d'y lancer un exe
-élevé. Un exe resté dans Téléchargements pourrait être remplacé par n'importe quel programme. Avant de copier, Aria
-vérifie ces droits (propriétaire compris) sur le dossier des données et sur `programme\`, et **refuse de s'installer** si
-l'un des deux est plus ouvert. Si `Aria-Bench.exe` n'est pas à côté de l'exe, la fenêtre le signale : l'assistant de
+Pourquoi ce dossier : Aria tourne avec les droits administrateur, et seuls les administrateurs modifient
+`Program Files`. Avant de copier, Aria vérifie les droits du dossier et **refuse de s'installer** s'il est plus ouvert.
+Jusqu'à la 0.30.0, elle se rangeait dans `%USERPROFILE%\.Aria-Cockpit\programme` : au premier lancement depuis cet
+ancien dossier, elle propose de s'installer au nouveau, puis retire l'ancien. Si `Aria-Bench.exe` n'est pas à côté de l'exe, la fenêtre le signale : l'assistant de
 Réglage GPU en a besoin pour mesurer.
 Aria Cockpit demande les **droits administrateur** : il en a besoin pour lire et modifier les réglages du système.
 Lance-le depuis ta propre session (si un autre compte administrateur valide l'élévation, les réglages personnels

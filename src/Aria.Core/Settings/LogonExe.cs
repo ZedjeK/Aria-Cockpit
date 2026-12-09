@@ -83,7 +83,8 @@ public static class LogonExe
         if (longRunning)
         {
             using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
-            var file = Aria.Core.Backup.DataCache.PathFor($"aria-tache-{Guid.NewGuid():N}.xml");
+            // À côté de la copie, dans Program Files : Windows lit ce fichier pour créer une tâche administrateur
+            var file = Path.Combine(Folder, $"aria-tache-{Guid.NewGuid():N}.xml");
             try
             {
                 // UTF-16 : l'encodage que schtasks attend pour un fichier de tâche
