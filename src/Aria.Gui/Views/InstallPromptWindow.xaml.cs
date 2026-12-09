@@ -40,7 +40,15 @@ public partial class InstallPromptWindow : Window
         TitleText.Text = "ARIA COCKPIT" + (version is null ? "" : " " + version);
         DestinationText.Text = SelfInstall.Folder;
 
-        if (SelfInstall.InstalledVersion() is { } installed)
+        var legacy = SelfInstall.PlaceOf(exe) == InstallPlace.Legacy;
+        if (legacy)
+        {
+            InstalledText.Text = "Aria Cockpit change de dossier : elle s'installe désormais dans Program Files, que seuls les administrateurs peuvent modifier. Tes réglages et tes sauvegardes ne bougent pas.";
+            InstalledText.Visibility = Visibility.Visible;
+            // La proposition ne se coupe pas depuis l'ancien dossier : la case ne servirait à rien
+            DontAskBox.Visibility = Visibility.Collapsed;
+        }
+        else if (SelfInstall.InstalledVersion() is { } installed)
         {
             InstalledText.Text = $"La version {installed.ToString(3)} est déjà installée ici : elle sera remplacée, et gardée de côté.";
             InstalledText.Visibility = Visibility.Visible;
@@ -53,6 +61,8 @@ public partial class InstallPromptWindow : Window
         if (existing is not null)
         {
             ShortcutBox.Content = "Mettre à jour le raccourci du Bureau";
+            // Un raccourci vers l'ancien dossier ne mènera plus nulle part : coché d'avance
+            ShortcutBox.IsChecked = legacy;
             ShortcutHelp.Text = $"Un raccourci « {DesktopShortcut.FileName} » existe déjà et pointe vers {existing}. Coché, il pointera vers l'exe installé.";
         }
         else

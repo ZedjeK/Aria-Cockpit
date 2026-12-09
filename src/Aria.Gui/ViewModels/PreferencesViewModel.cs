@@ -307,6 +307,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
         InstallStateText = place switch
         {
             InstallPlace.Home => $"Cette Aria tourne depuis son dossier d'installation. {where}",
+            InstallPlace.Legacy => $"Cette Aria tourne depuis son ancien dossier. Au prochain lancement, elle proposera de s'installer dans Program Files. {where}",
             InstallPlace.ProtectedCopy => $"Cette Aria a été lancée par le démarrage automatique, depuis sa copie de Program Files. {where}",
             _ => $"Cette Aria tourne depuis « {self} ». {where}" + (installed is null ? " Au prochain lancement de cet exe, Aria proposera de s'installer." : "")
         };

@@ -56,6 +56,46 @@ public sealed class SelfInstallTests : IDisposable
     public void PlaceOfTheExe(string exe, InstallPlace expected) =>
         Assert.Equal(expected, SelfInstall.PlaceOf(exe, @"C:\Users\x\.Aria-Cockpit\programme", @"C:\Program Files\Aria Cockpit"));
 
+    [Theory]
+    [InlineData(@"C:\Program Files\Aria-Cockpit\Aria-Cockpit.exe", InstallPlace.Home)]
+    [InlineData(@"c:\users\x\.aria-cockpit\Programme\Aria-Cockpit.exe", InstallPlace.Legacy)]
+    [InlineData(@"C:\Program Files\Aria Cockpit\Aria-Cockpit.exe", InstallPlace.ProtectedCopy)]
+    public void TheOldFolderOfTheProfileIsNoLongerHome(string exe, InstallPlace expected) =>
+        Assert.Equal(expected, SelfInstall.PlaceOf(exe, @"C:\Program Files\Aria-Cockpit", @"C:\Program Files\Aria Cockpit",
+            @"C:\Users\x\.Aria-Cockpit\programme"));
+
+    [Fact]
+    public void FromTheOldFolderTheOfferCannotBeTurnedOff()
+    {
+        var old = Path.Combine(SelfInstall.LegacyFolder, "Aria-Cockpit.exe");
+        Assert.True(SelfInstall.ShouldOffer(old, AppPreferences.Default with { OfferInstall = false }, []));
+        Assert.False(SelfInstall.ShouldOffer(old, AppPreferences.Default, [SelfInstall.PortableArgument]));
+    }
+
+    [Fact]
+    public void TheProgramGoesToProgramFiles()
+    {
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        Assert.StartsWith(programs + Path.DirectorySeparatorChar, SelfInstall.Folder);
+    }
+
+    [Fact]
+    public void TheOldFolderGoesAwayOnlyOnceNothingPointsToIt()
+    {
+        var home = Path.Combine(_temp, "nouveau");
+        var legacy = Path.Combine(_temp, "ancien");
+        Directory.CreateDirectory(home);
+        Directory.CreateDirectory(legacy);
+        var exe = Path.Combine(home, "Aria-Cockpit.exe");
+        var oldExe = Path.Combine(legacy, "Aria-Cockpit.exe");
+
+        Assert.False(SelfInstall.RemoveLegacy(oldExe, home, legacy, null));
+        Assert.False(SelfInstall.RemoveLegacy(exe, home, legacy, oldExe));
+        Assert.True(Directory.Exists(legacy));
+        Assert.True(SelfInstall.RemoveLegacy(exe, home, legacy, exe));
+        Assert.False(Directory.Exists(legacy));
+    }
+
     [Fact]
     public void UnknownPathIsNeverOffered()
     {
@@ -303,4 +343,14 @@ public sealed class SelfInstallTests : IDisposable
 
     [Fact]
     public void TargetOfAMissingShortcutIsNull() => Assert.Null(DesktopShortcut.TargetOf(_shortcut));
+
+    /// <summary>Le vrai Program Files doit passer le contrôle, sans quoi plus rien ne s'installe.</summary>
+    [Fact]
+    public void ProgramFilesAndItsFoldersPassTheRightsCheck()
+    {
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        Assert.Null(SelfInstall.WhyUnsafe(programs));
+        foreach (var folder in new[] { "dotnet", "Windows Defender", "Common Files" }.Select(n => Path.Combine(programs, n)).Where(Directory.Exists))
+            Assert.Null(SelfInstall.WhyUnsafe(folder));
+    }
 }

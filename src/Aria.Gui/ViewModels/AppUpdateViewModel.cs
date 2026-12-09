@@ -182,7 +182,7 @@ public sealed partial class AppUpdateViewModel : ObservableObject
             CanDownload = _asset is not null;
             FileText = _asset is { } asset ? $"{asset.Name} · {Megabytes(asset.Size)}" : "";
             ExpectedHash = _asset?.Sha256 ?? "";
-            KeepText = $@"Sauvegardes\{AppUpdateInstaller.VersionsFolderName}\{InstalledVersionText}\";
+            KeepText = $@"{AppUpdateInstaller.VersionsFolder}\{InstalledVersionText}\";
             Current = Step.Offer;
             _ = FindExistingAsync();
         }
@@ -319,14 +319,14 @@ public sealed partial class AppUpdateViewModel : ObservableObject
 
     public bool HasRestoreNote => RestoreNote.Length > 0;
 
-    /// <summary>Relit la version gardée dans Sauvegardes\versions.</summary>
+    /// <summary>Relit la version gardée.</summary>
     public async Task RefreshKeptAsync()
     {
         var kept = await Task.Run(AppUpdateInstaller.KeptVersion);
         HasKept = kept is not null;
         KeptText = kept is null
             ? "aucune pour l'instant"
-            : $@"{kept.ToString(3)} · Sauvegardes\{AppUpdateInstaller.VersionsFolderName}\{kept.ToString(3)}\";
+            : $@"{kept.ToString(3)} · {AppUpdateInstaller.VersionsFolder}\{kept.ToString(3)}\";
         RestoreLabel = kept is null ? "REVENIR À LA VERSION GARDÉE" : $"REVENIR À LA {kept.ToString(3)}";
     }
 
@@ -352,7 +352,7 @@ public sealed partial class AppUpdateViewModel : ObservableObject
                 Message: "Aria Cockpit remet la version gardée à la place de celle-ci, puis se relance.",
                 Rows: [new DialogRow("Version d'Aria Cockpit", real.ToString(3), kept.ToString(3))],
                 Warnings: ["La relance arrête la courbe de ventilation : le pilote NVIDIA reprend la main."],
-                Note: $"La {real.ToString(3)} est gardée à son tour dans Sauvegardes\\{AppUpdateInstaller.VersionsFolderName}. Tes réglages et tes sauvegardes ne bougent pas.",
+                Note: $"La {real.ToString(3)} est gardée à son tour dans {AppUpdateInstaller.VersionsFolder}. Tes réglages et tes sauvegardes ne bougent pas.",
                 IsRisky: true)))
             return;
 

@@ -3,6 +3,13 @@
 Les versions jusqu'à la 0.26.0 sont décrites dans les
 [notes de chaque release](../../releases).
 
+## 0.30.1, le 10 décembre 2026
+
+Notes complètes : [docs/releases/v0.30.1.md](docs/releases/v0.30.1.md).
+
+- Sécurité : Aria Cockpit s'installe désormais dans `C:\Program Files\Aria-Cockpit`, et non plus dans le dossier de
+  l'utilisateur. La mise à jour est vérifiée et préparée à côté du programme. Mets à jour, puis accepte le déplacement.
+
 ## 0.30.0, le 8 décembre 2026
 
 Notes complètes : [docs/releases/v0.30.0.md](docs/releases/v0.30.0.md).
