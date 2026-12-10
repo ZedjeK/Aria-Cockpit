@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod mon_pc;
+mod optimisation;
 mod reprise;
 
 use std::io::Write;
@@ -37,6 +38,8 @@ const IDENTITE: Identite = Identite {
 const MENU_ICONE: &[EntreeMenu] = &[
     EntreeMenu::aller_a("monpc", "Mon PC"),
     EntreeMenu::aller_a("diagnostic", "Diagnostic"),
+    EntreeMenu::aller_a("optimisation", "Optimisation"),
+    EntreeMenu::aller_a("restauration", "Restauration"),
 ];
 
 // L'état de l'icône de notification, lui, vient de l'appli : à chaque changement de son métier (un service démarre,
@@ -58,7 +61,13 @@ fn main() -> ExitCode {
             mon_pc::analyser_pc,
             mon_pc::exporter_la_fiche,
             mon_pc::mesurer_la_carte,
-            mon_pc::redemarrer_dans_le_bios
+            mon_pc::redemarrer_dans_le_bios,
+            optimisation::appliquer_les_reglages,
+            optimisation::creer_un_point_de_restauration,
+            optimisation::examiner_la_sauvegarde,
+            optimisation::lister_les_sauvegardes,
+            optimisation::plan_des_reglages,
+            optimisation::restaurer_la_sauvegarde
         ],
     )
     .menu_icone(MENU_ICONE)

@@ -54,6 +54,7 @@ dependencies = [
  "aria-banc",
  "aria-coeur",
  "aria-pc",
+ "aria-reglages",
  "serde",
  "serde_json",
  "tauri",
@@ -96,6 +97,20 @@ version = "0.31.0"
 dependencies = [
  "serde",
  "serde_json",
+ "time",
+ "windows",
+ "winreg",
+ "wmi",
+]
+
+[[package]]
+name = "aria-reglages"
+version = "0.31.0"
+dependencies = [
+ "aria-pc",
+ "serde",
+ "serde_json",
+ "tempfile",
  "time",
  "windows",
  "winreg",

@@ -1,9 +1,6 @@
 //! « Mon PC » et « Diagnostic » : l'inventaire du matériel et ses vérifications, gardés en mémoire tant que l'appli
 //! tourne.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -16,6 +13,7 @@ use aria_pc::nvml::{Carte, Nvml};
 use aria_pc::profil::{Demarrage, Profil};
 use aria_pc::resume::{self, Rubrique};
 use aria_pc::telemetrie::{self, Mesure};
+use aria_reglages::fichiers;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -131,33 +129,6 @@ pub fn mesurer_la_carte() -> Vec<Mesure> {
         .unwrap_or_default()
 }
 
-/// Ouvre un lien sans le suivre : `FILE_FLAG_OPEN_REPARSE_POINT`.
-const SANS_SUIVRE_LES_LIENS: u32 = 0x0020_0000;
-
-/// Écrit la fiche dans `Rapports`, sans jamais suivre un lien ni remplacer un fichier : l'appli tourne en
-/// administrateur dans un dossier que tout programme de l'utilisateur peut préparer.
-fn enregistrer(dossier: &Path, nom: &str, contenu: &str) -> Result<PathBuf, String> {
-    let rapports = dossier.join("Rapports");
-    fs::create_dir_all(&rapports)
-        .map_err(|e| format!("Création de {} impossible : {e}", rapports.display()))?;
-    // Un lien ou une jonction à la place du dossier enverrait la fiche ailleurs.
-    if fs::symlink_metadata(&rapports).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(format!(
-            "{} est un lien : la fiche n'a pas été écrite.",
-            rapports.display()
-        ));
-    }
-    let chemin = rapports.join(nom);
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .custom_flags(SANS_SUIVRE_LES_LIENS)
-        .open(&chemin)
-        .and_then(|mut f| f.write_all(contenu.as_bytes()))
-        .map_err(|e| format!("Écriture de {} impossible : {e}", chemin.display()))?;
-    Ok(chemin)
-}
-
 /// Les noms à masquer : ceux du PC, du compte et du dossier de profil.
 fn masque() -> Masque {
     let variable = |nom: &str| std::env::var(nom).unwrap_or_default();
@@ -231,7 +202,9 @@ pub fn exporter_la_fiche(app: AppHandle, etat: State<'_, Etat>, masquer: bool) -
         maintenant.minute(),
         maintenant.second()
     );
-    let chemin = enregistrer(etat.dossier.racine(), &nom, &html)?;
+    // Jamais à travers un lien ni par-dessus un fichier : l'appli tourne en administrateur.
+    let rapports = etat.dossier.racine().join("Rapports");
+    let chemin = fichiers::ecrire_neuf(&rapports, &nom, html.as_bytes())?;
     journal::consigner(
         &etat.dossier,
         "fiche",
@@ -241,36 +214,4 @@ pub fn exporter_la_fiche(app: AppHandle, etat: State<'_, Etat>, masquer: bool) -
         return Err(format!("Fiche écrite, mais non ouverte : {}", chemin.display()));
     }
     Ok(chemin.display().to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn la_fiche_s_ecrit_dans_rapports_sans_rien_remplacer() {
-        let dossier = tempfile::tempdir().unwrap();
-        let chemin = enregistrer(dossier.path(), "fiche.html", "un").unwrap();
-        assert_eq!(fs::read_to_string(&chemin).unwrap(), "un");
-        assert!(enregistrer(dossier.path(), "fiche.html", "deux").is_err());
-        assert_eq!(fs::read_to_string(&chemin).unwrap(), "un");
-    }
-
-    #[test]
-    fn une_jonction_a_la_place_du_dossier_est_refusee() {
-        let dossier = tempfile::tempdir().unwrap();
-        let ailleurs = tempfile::tempdir().unwrap();
-        let jonction = dossier.path().join("Rapports");
-        // Une jonction se crée sans droits particuliers, contrairement à un lien symbolique.
-        let cree = std::process::Command::new("cmd")
-            .args(["/c", "mklink", "/J"])
-            .arg(&jonction)
-            .arg(ailleurs.path())
-            .output()
-            .unwrap();
-        assert!(cree.status.success());
-        let refus = enregistrer(dossier.path(), "fiche.html", "un");
-        assert!(refus.is_err_and(|e| e.contains("est un lien")));
-        assert!(!ailleurs.path().join("fiche.html").exists());
-    }
 }

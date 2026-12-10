@@ -10,9 +10,10 @@
 
   interface Props {
     signaler: (texte: string, erreur?: boolean) => void;
+    ouvrir: (page: string) => boolean;
   }
 
-  let { signaler }: Props = $props();
+  let { signaler, ouvrir }: Props = $props();
   let masquer = $state(true);
   let exportEnCours = $state(false);
 
@@ -96,9 +97,10 @@
       fraction={constats.length > 0 ? conformes / constats.length : null}
       mesure={`${conformes} conformes sur ${constats.length}`}
     />
-    <p class="discret">
-      {aCorriger === 0 ? 'Rien à corriger.' : `${aCorriger} à corriger.`} Le détail est sur la page Diagnostic.
-    </p>
+    <p class="discret">{aCorriger === 0 ? 'Rien à corriger.' : `${aCorriger} à corriger.`}</p>
+    <div class="actions">
+      <Bouton onclick={() => ouvrir('diagnostic')}>Voir le diagnostic</Bouton>
+    </div>
   </Panneau>
 {/if}
 

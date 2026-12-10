@@ -1,0 +1,20 @@
+//! Les réglages qu'Aria Cockpit propose. C'est la seule partie de l'appli qui modifie le PC : elle sauvegarde les
+//! valeurs d'origine avant d'agir, relit chaque réglage après, et tout se restaure. Rien n'est appliqué sans qu'on le
+//! demande. Tout l'accès à Windows passe par [`systeme::Systeme`] : la logique se teste sur un faux.
+
+pub mod catalogue;
+pub mod fichiers;
+pub mod moteur;
+pub mod sauvegarde;
+pub mod session;
+pub mod systeme;
+#[cfg(windows)]
+pub mod windows_reel;
+
+mod applis;
+mod confidentialite;
+mod registre;
+mod windows_reglages;
+
+#[cfg(test)]
+mod faux;

@@ -53,3 +53,64 @@ export interface Mesure {
 export const mesurerLaCarte = (): Promise<Mesure[]> => invoke<Mesure[]>('mesurer_la_carte');
 
 export const exporterLaFiche = (masquer: boolean): Promise<string> => invoke<string>('exporter_la_fiche', { masquer });
+
+export type Categorie = 'Windows' | 'Battery' | 'Nvidia' | 'Privacy' | 'Startup' | 'Apps';
+
+/** Un réglage face à ce PC. */
+export interface Reglage {
+  id: string;
+  nom: string;
+  categorie: Categorie;
+  redemarrage: boolean;
+  /** Coché d'office quand il est proposé. */
+  coche: boolean;
+  actuelle: string | null;
+  cible: string | null;
+  motif: string | null;
+  sansObjet: string | null;
+  erreur: string | null;
+  aChanger: boolean;
+}
+
+export interface Resultat {
+  nom: string;
+  statut: 'modifie' | 'echec';
+  avant: string;
+  apres: string;
+  erreur: string | null;
+  redemarrage: boolean;
+}
+
+export interface Bilan {
+  resultats: Resultat[];
+  sauvegarde: string | null;
+  pointCree: boolean;
+  pointMessage: string;
+  erreur: string | null;
+}
+
+export interface Sauvegarde {
+  nom: string;
+  quand: string;
+  motif: string;
+  ordinateur: string;
+  nombre: number;
+}
+
+export interface Restaurable {
+  id: string;
+  nom: string;
+  categorie: Categorie;
+  valeur: string | null;
+  actuelle: string | null;
+  impossible: string | null;
+}
+
+export const planDesReglages = (): Promise<Reglage[]> => invoke<Reglage[]>('plan_des_reglages');
+export const appliquerLesReglages = (ids: string[]): Promise<Bilan> => invoke<Bilan>('appliquer_les_reglages', { ids });
+export const listerLesSauvegardes = (): Promise<Sauvegarde[]> => invoke<Sauvegarde[]>('lister_les_sauvegardes');
+export const examinerLaSauvegarde = (nom: string): Promise<Restaurable[]> =>
+  invoke<Restaurable[]>('examiner_la_sauvegarde', { nom });
+export const restaurerLaSauvegarde = (nom: string, ids: string[]): Promise<Bilan> =>
+  invoke<Bilan>('restaurer_la_sauvegarde', { nom, ids });
+export const creerUnPointDeRestauration = (): Promise<string> => invoke<string>('creer_un_point_de_restauration');

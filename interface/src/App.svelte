@@ -10,6 +10,8 @@
   import logo from './logo.svg';
   import Diagnostic from './pages/Diagnostic.svelte';
   import MonPc from './pages/MonPc.svelte';
+  import Optimisation from './pages/Optimisation.svelte';
+  import Restauration from './pages/Restauration.svelte';
 
   const familles: Famille[] = [
     {
@@ -19,6 +21,8 @@
         { id: 'diagnostic', titre: 'Diagnostic' },
       ],
     },
+    { titre: 'Optimiser', pages: [{ id: 'optimisation', titre: 'Optimisation' }] },
+    { titre: 'Entretien', pages: [{ id: 'restauration', titre: 'Restauration' }] },
   ];
 
   // Balayage horizontal : un faisceau traverse la zone et allume un point orange derrière lui.
@@ -55,9 +59,13 @@
 <Fenetre {logo} {familles} {pastilles} {motif}>
   {#snippet contenu(page, outils)}
     {#if page === 'monpc'}
-      <MonPc signaler={outils.signaler} />
+      <MonPc signaler={outils.signaler} ouvrir={outils.ouvrir} />
     {:else if page === 'diagnostic'}
       <Diagnostic signaler={outils.signaler} />
+    {:else if page === 'optimisation'}
+      <Optimisation signaler={outils.signaler} />
+    {:else if page === 'restauration'}
+      <Restauration signaler={outils.signaler} />
     {/if}
   {/snippet}
 </Fenetre>

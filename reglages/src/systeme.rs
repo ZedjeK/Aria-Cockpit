@@ -1,0 +1,66 @@
+//! Ce que les réglages demandent à Windows. Une seule porte : on voit d'un coup d'œil tout ce que l'appli peut changer,
+//! et les tests en donnent une imitation.
+
+/// La ruche du registre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Ruche {
+    Utilisateur,
+    Machine,
+}
+
+/// Une valeur du registre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Donnee {
+    Mot(u32),
+    Long(u64),
+    Texte(String),
+    Octets(Vec<u8>),
+}
+
+pub type Issue<T = ()> = Result<T, String>;
+
+pub trait Systeme: Send + Sync {
+    fn lire(&self, ruche: Ruche, cle: &str, nom: &str) -> Option<Donnee>;
+    fn cle_existe(&self, ruche: Ruche, cle: &str) -> bool;
+    /// Les noms des sous-clés ; vide si la clé manque.
+    fn sous_cles(&self, ruche: Ruche, cle: &str) -> Vec<String>;
+    fn ecrire(&self, ruche: Ruche, cle: &str, nom: &str, valeur: &Donnee) -> Issue;
+    fn effacer(&self, ruche: Ruche, cle: &str, nom: &str) -> Issue;
+
+    /// Le plan d'alimentation actif (identifiant GUID en minuscules).
+    fn plan_actif(&self) -> Issue<String>;
+    fn activer_plan(&self, plan: &str) -> Issue;
+    fn plan_existe(&self, plan: &str) -> bool;
+    fn etat_minimal(&self, plan: &str) -> Issue<u32>;
+    fn regler_etat_minimal(&self, plan: &str, pourcent: u32) -> Issue;
+    /// Le « mode d'alimentation » de Windows 11.
+    fn mode_alimentation(&self) -> Issue<String>;
+    fn regler_mode_alimentation(&self, mode: &str) -> Issue;
+    fn sur_secteur(&self) -> bool;
+
+    fn souris(&self) -> Issue<[i32; 3]>;
+    fn regler_souris(&self, valeurs: [i32; 3]) -> Issue;
+    fn animations(&self) -> Issue<bool>;
+    fn regler_animations(&self, actives: bool) -> Issue;
+
+    fn frequence(&self, sortie: &str) -> Issue<u32>;
+    /// Essaie d'abord le mode : refusé par le pilote, rien n'est changé.
+    fn regler_frequence(&self, sortie: &str, hertz: u32) -> Issue;
+
+    /// Taille de `hiberfil.sys`, s'il existe.
+    fn fichier_hibernation(&self) -> Option<u64>;
+    fn regler_hibernation(&self, active: bool) -> Issue;
+
+    /// Configure, arrête ou démarre un service par `sc.exe`.
+    fn commande_service(&self, arguments: &[&str]) -> Issue;
+
+    /// Retire un paquet d'application (nom complet) pour le compte courant.
+    fn retirer_paquet(&self, nom_complet: &str) -> Issue;
+    /// Ouvre le Microsoft Store sur une recherche, sans les droits de l'appli.
+    fn ouvrir_le_store(&self, requete: &str) -> Issue;
+    /// La fonction Recall est-elle installée (PC Copilot+) ?
+    fn recall_present(&self) -> bool;
+
+    /// Crée un point de restauration ; rend ce qui s'est passé, dans les deux cas.
+    fn point_de_restauration(&self, description: &str) -> (bool, String);
+}

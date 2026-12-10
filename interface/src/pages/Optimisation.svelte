@@ -1,0 +1,184 @@
+<!--
+  « Optimisation » : les réglages recommandés, par onglet. Rien n'est modifié sans cocher puis confirmer ; les valeurs
+  d'avant sont sauvegardées et se remettent depuis « Restauration ».
+-->
+<script lang="ts">
+  import { ASavoir, Bouton, Dialogue, Panneau, SousOnglets, messageErreur } from 'aria-interface';
+  import BilanReglages from '../Bilan.svelte';
+  import { appliquerLesReglages, planDesReglages, type Bilan, type Reglage } from '../api';
+
+  interface Props {
+    signaler: (texte: string, erreur?: boolean) => void;
+  }
+
+  let { signaler }: Props = $props();
+
+  const onglets = [
+    { id: 'Windows', titre: 'Windows' },
+    { id: 'Privacy', titre: 'Confidentialité' },
+    { id: 'Apps', titre: 'Applis' },
+  ];
+  const commentaires: Record<string, string> = {
+    Windows:
+      'Aperçu : rien n’est modifié tant que tu n’as pas cliqué sur « Appliquer ». Une sauvegarde et un point de restauration sont créés avant toute modification.',
+    Privacy:
+      'Limite les données envoyées à Microsoft et les publicités de Windows, et arrête des services inutiles. Aucun gain d’images par seconde : c’est pour ta vie privée.',
+    Apps: 'Les applications installées d’office par Windows ou en promotion. Seules celles présentes sont listées ; la désinstallation ne concerne que ton compte.',
+  };
+
+  let onglet = $state('Windows');
+  let plan = $state<Reglage[] | null>(null);
+  let coches = $state<Record<string, boolean>>({});
+  let enCours = $state(false);
+  let confirmer = $state(false);
+  let bilan = $state<Bilan | null>(null);
+
+  const lignes = $derived((plan ?? []).filter((r) => r.categorie === onglet));
+  const proposes = $derived(lignes.filter((r) => r.aChanger));
+  const autres = $derived(lignes.filter((r) => !r.aChanger));
+  const choisis = $derived(proposes.filter((r) => coches[r.id]));
+
+  async function lire() {
+    enCours = true;
+    try {
+      const lu = await planDesReglages();
+      coches = Object.fromEntries(lu.map((r) => [r.id, r.coche]));
+      plan = lu;
+    } catch (e) {
+      signaler(messageErreur(e), true);
+    } finally {
+      enCours = false;
+    }
+  }
+
+  async function appliquer() {
+    confirmer = false;
+    const ids = choisis.map((r) => r.id);
+    enCours = true;
+    try {
+      bilan = await appliquerLesReglages(ids);
+    } catch (e) {
+      signaler(messageErreur(e), true);
+    } finally {
+      enCours = false;
+    }
+    await lire();
+  }
+
+  $effect(() => {
+    if (plan === null) void lire();
+  });
+</script>
+
+<h1>Optimisation</h1>
+<p class="sous-titre">Les réglages de ton PC, d’un coup, avec retour arrière.</p>
+
+<SousOnglets {onglets} bind:actif={onglet} />
+<ASavoir>{commentaires[onglet]}</ASavoir>
+
+{#if bilan}<BilanReglages {bilan} />{/if}
+
+{#if plan === null}
+  <p class="discret">{enCours ? 'Lecture des réglages…' : 'Réglages non lus.'}</p>
+{:else}
+  {#if proposes.length > 0}
+    <Panneau titre="Changements proposés" accentue>
+      <ul>
+        {#each proposes as r (r.id)}
+          <li>
+            <label>
+              <input type="checkbox" bind:checked={coches[r.id]} />
+              <span class="nom">{r.nom}<small>{r.motif}</small></span>
+              <span class="valeurs">{r.actuelle} → <strong>{r.cible}</strong></span>
+            </label>
+          </li>
+        {/each}
+      </ul>
+    </Panneau>
+  {:else}
+    <ASavoir titre="Rien à changer">Tous les réglages de cet onglet sont déjà à la bonne valeur.</ASavoir>
+  {/if}
+
+  {#if autres.length > 0}
+    <Panneau titre="Autres réglages">
+      <ul>
+        {#each autres as r (r.id)}
+          <li class="ligne">
+            <span class="nom">{r.nom}<small>{r.sansObjet ?? r.erreur ?? ''}</small></span>
+            <span class="valeurs">{r.actuelle ?? 'sans objet'}</span>
+          </li>
+        {/each}
+      </ul>
+    </Panneau>
+  {/if}
+{/if}
+
+<div class="actions">
+  <Bouton desactive={enCours} onclick={lire}>Relire</Bouton>
+  <Bouton genre="principal" desactive={enCours || choisis.length === 0} onclick={() => (confirmer = true)}>
+    {onglet === 'Apps' ? 'Désinstaller' : 'Appliquer'} ({choisis.length})
+  </Bouton>
+</div>
+
+{#if confirmer}
+  <Dialogue titre={onglet === 'Apps' ? 'Désinstaller ces applications ?' : 'Appliquer ces réglages ?'} fermer={() => (confirmer = false)}>
+    <ul>
+      {#each choisis as r (r.id)}
+        <li class="ligne">
+          <span class="nom">{r.nom}{#if r.redemarrage}<small>après un redémarrage</small>{/if}</span>
+          <span class="valeurs">{r.cible}</span>
+        </li>
+      {/each}
+    </ul>
+    <p>Les valeurs actuelles sont sauvegardées d’abord, avec un point de restauration Windows.</p>
+    {#snippet pied()}
+      <Bouton genre="discret" onclick={() => (confirmer = false)}>Annuler</Bouton>
+      <Bouton genre="principal" onclick={appliquer}>{onglet === 'Apps' ? 'Désinstaller' : 'Appliquer'}</Bouton>
+    {/snippet}
+  </Dialogue>
+{/if}
+
+<style>
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+  }
+
+  li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--ligne);
+  }
+
+  label,
+  .ligne {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .nom {
+    flex: 1;
+    min-width: 0;
+  }
+
+  small {
+    display: block;
+    color: var(--texte-2);
+    font-size: 12px;
+  }
+
+  .valeurs {
+    max-width: 38%;
+    text-align: right;
+    font: 400 12px var(--police-code);
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 14px;
+    margin-top: 16px;
+  }
+</style>

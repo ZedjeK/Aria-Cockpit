@@ -6,6 +6,12 @@
     "allow-analyser-pc",
     "allow-exporter-la-fiche",
     "allow-mesurer-la-carte",
-    "allow-redemarrer-dans-le-bios"
+    "allow-redemarrer-dans-le-bios",
+    "allow-appliquer-les-reglages",
+    "allow-creer-un-point-de-restauration",
+    "allow-examiner-la-sauvegarde",
+    "allow-lister-les-sauvegardes",
+    "allow-plan-des-reglages",
+    "allow-restaurer-la-sauvegarde"
   ]
 }

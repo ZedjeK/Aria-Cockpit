@@ -15,6 +15,12 @@ const COMMANDES_APPLI: &[&str] = &[
     "exporter_la_fiche",
     "mesurer_la_carte",
     "redemarrer_dans_le_bios",
+    "appliquer_les_reglages",
+    "creer_un_point_de_restauration",
+    "examiner_la_sauvegarde",
+    "lister_les_sauvegardes",
+    "plan_des_reglages",
+    "restaurer_la_sauvegarde",
 ];
 
 fn main() {

@@ -1,0 +1,344 @@
+//! Appliquer et restaurer : sauvegarde des valeurs d'origine, point de restauration, application, relecture.
+
+use std::path::Path;
+
+use serde::Serialize;
+use time::OffsetDateTime;
+
+use crate::moteur::{Categorie, Cible, Ligne, Reglage, Valeur, ligne};
+use crate::sauvegarde::{self, Entree, Sauvegarde};
+use crate::systeme::Systeme;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Statut {
+    Modifie,
+    Echec,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Resultat {
+    pub nom: String,
+    pub statut: Statut,
+    pub avant: String,
+    pub apres: String,
+    pub erreur: Option<String>,
+    pub redemarrage: bool,
+}
+
+/// Ce qu'une application ou une restauration a donné.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bilan {
+    pub resultats: Vec<Resultat>,
+    pub sauvegarde: Option<String>,
+    pub point_cree: bool,
+    pub point_message: String,
+    /// Rien n'a été modifié, et pourquoi.
+    pub erreur: Option<String>,
+}
+
+/// De quoi écrire la sauvegarde.
+pub struct Contexte<'a> {
+    pub dossier: &'a Path,
+    pub quand: OffsetDateTime,
+    pub ordinateur: &'a str,
+}
+
+/// Applique les lignes données. La sauvegarde est obligatoire : sans elle, rien n'est touché. Le point de restauration
+/// ne l'est pas : son échec est dit.
+pub fn appliquer(
+    contexte: &Contexte<'_>,
+    systeme: &dyn Systeme,
+    lignes: &[Ligne<'_>],
+    motif: &str,
+    progres: &mut dyn FnMut(usize, usize, &str),
+) -> Bilan {
+    let prets: Vec<(&Ligne<'_>, &Valeur, &Cible)> = lignes
+        .iter()
+        .filter_map(|l| Some((l, l.actuelle.as_ref()?, l.cible.as_ref()?)))
+        .collect();
+    let mut bilan = Bilan::default();
+    if prets.is_empty() {
+        bilan.erreur = Some("Aucun réglage à appliquer.".to_owned());
+        return bilan;
+    }
+    let total = prets.len() + 2;
+    progres(0, total, "Sauvegarde des valeurs d'origine");
+    let entrees = prets
+        .iter()
+        .map(|(l, actuelle, _)| {
+            let fiche = l.reglage.fiche();
+            Entree {
+                id: fiche.id.clone(),
+                display_name: fiche.nom.clone(),
+                category: fiche.categorie,
+                raw: actuelle.brut.clone(),
+                display: actuelle.affiche.clone(),
+            }
+        })
+        .collect();
+    match sauvegarde::enregistrer(
+        contexte.dossier,
+        contexte.quand,
+        contexte.ordinateur,
+        motif,
+        entrees,
+    ) {
+        Ok(nom) => bilan.sauvegarde = Some(nom),
+        Err(e) => {
+            bilan.erreur = Some(format!(
+                "Sauvegarde impossible ({e}) : aucun réglage n'a été modifié."
+            ));
+            return bilan;
+        }
+    }
+    progres(1, total, "Point de restauration Windows");
+    (bilan.point_cree, bilan.point_message) =
+        systeme.point_de_restauration(&format!("Aria Cockpit - {motif}"));
+    for (rang, (l, actuelle, cible)) in prets.into_iter().enumerate() {
+        let fiche = l.reglage.fiche();
+        progres(rang + 2, total, &fiche.nom);
+        // Appliquer, puis relire : Windows peut accepter sans rien changer.
+        let issue = l
+            .reglage
+            .appliquer(systeme, &cible.valeur.brut)
+            .and_then(|()| l.reglage.lire(systeme))
+            .and_then(|apres| {
+                if l.reglage.atteint(&apres.brut, &cible.valeur.brut) {
+                    Ok(())
+                } else {
+                    Err(format!("Valeur relue après modification : {}", apres.affiche))
+                }
+            });
+        bilan.resultats.push(Resultat {
+            nom: fiche.nom.clone(),
+            statut: if issue.is_ok() {
+                Statut::Modifie
+            } else {
+                Statut::Echec
+            },
+            avant: actuelle.affiche.clone(),
+            apres: cible.valeur.affiche.clone(),
+            erreur: issue.err(),
+            redemarrage: fiche.redemarrage,
+        });
+    }
+    progres(total, total, "Terminé");
+    bilan
+}
+
+/// Une entrée d'une sauvegarde, face aux réglages que cette version connaît.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Restaurable {
+    pub id: String,
+    pub nom: String,
+    pub categorie: Categorie,
+    /// La valeur sauvegardée, décrite d'après la valeur brute et non d'après le texte du fichier.
+    pub valeur: Option<String>,
+    pub actuelle: Option<String>,
+    /// Pourquoi elle ne peut pas être remise ; `None` : elle le peut.
+    pub impossible: Option<String>,
+}
+
+fn reglage_de<'a>(reglages: &'a [Box<dyn Reglage>], id: &str) -> Option<&'a dyn Reglage> {
+    reglages.iter().map(|r| r.as_ref()).find(|r| r.fiche().id == id)
+}
+
+/// Les entrées d'une sauvegarde et ce qui peut en être remis.
+#[must_use]
+pub fn examiner(
+    reglages: &[Box<dyn Reglage>],
+    systeme: &dyn Systeme,
+    sauvegarde: &Sauvegarde,
+) -> Vec<Restaurable> {
+    sauvegarde
+        .entries
+        .iter()
+        .map(|entree| {
+            let mut restaurable = Restaurable {
+                id: entree.id.clone(),
+                nom: entree.display_name.clone(),
+                categorie: entree.category,
+                valeur: None,
+                actuelle: None,
+                impossible: None,
+            };
+            let Some(reglage) = reglage_de(reglages, &entree.id) else {
+                restaurable.impossible =
+                    Some("Réglage absent de ce PC, ou pas encore repris dans cette version.".to_owned());
+                return restaurable;
+            };
+            restaurable.nom.clone_from(&reglage.fiche().nom);
+            restaurable.valeur = reglage.decrire(&entree.raw);
+            restaurable.actuelle = reglage.lire(systeme).ok().map(|v| v.affiche);
+            if restaurable.valeur.is_none() {
+                restaurable.impossible = Some("Valeur sauvegardée non recevable.".to_owned());
+            }
+            restaurable
+        })
+        .collect()
+}
+
+/// Remet les valeurs sauvegardées des réglages choisis. Les valeurs actuelles sont sauvegardées à leur tour.
+pub fn restaurer(
+    contexte: &Contexte<'_>,
+    systeme: &dyn Systeme,
+    reglages: &[Box<dyn Reglage>],
+    sauvegarde: &Sauvegarde,
+    choisis: &[String],
+    progres: &mut dyn FnMut(usize, usize, &str),
+) -> Bilan {
+    let mut refus = Vec::new();
+    let lignes: Vec<Ligne<'_>> = sauvegarde
+        .entries
+        .iter()
+        .filter(|e| choisis.contains(&e.id))
+        .filter_map(|entree| {
+            let reglage = reglage_de(reglages, &entree.id)?;
+            let affiche = reglage.decrire(&entree.raw)?;
+            // Un réglage devenu sans objet (application retirée) doit tout de même pouvoir revenir.
+            let mut l = ligne(reglage, systeme);
+            l.sans_objet = None;
+            match reglage.lire(systeme) {
+                Ok(actuelle) => {
+                    l.actuelle = Some(actuelle);
+                    l.erreur = None;
+                    l.cible = Some(Cible {
+                        valeur: Valeur::nouvelle(entree.raw.clone(), affiche),
+                        motif: "Valeur d'avant".to_owned(),
+                    });
+                    Some(l)
+                }
+                Err(e) => {
+                    refus.push((reglage.fiche().nom.clone(), e));
+                    None
+                }
+            }
+        })
+        // Déjà à la valeur d'avant : rien à faire.
+        .filter(Ligne::a_changer)
+        .collect();
+    let mut bilan = appliquer(contexte, systeme, &lignes, "Avant restauration", progres);
+    bilan.resultats.extend(refus.into_iter().map(|(nom, e)| Resultat {
+        nom,
+        statut: Statut::Echec,
+        avant: String::new(),
+        apres: String::new(),
+        erreur: Some(e),
+        redemarrage: false,
+    }));
+    bilan
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::datetime;
+
+    use super::*;
+    use crate::faux::Faux;
+    use crate::moteur::planifier;
+    use crate::registre::Dword;
+    use crate::systeme::{Donnee, Ruche};
+
+    fn reglages() -> Vec<Box<dyn Reglage>> {
+        vec![
+            Box::new(Dword::essai("a", Ruche::Utilisateur, "Cle", "A", Some(0), 1)),
+            Box::new(Dword::essai("b", Ruche::Machine, "Cle", "B", None, 2)),
+        ]
+    }
+
+    fn contexte(dossier: &Path) -> Contexte<'_> {
+        Contexte {
+            dossier,
+            quand: datetime!(2026-12-10 21:30:05 +01:00),
+            ordinateur: "PC",
+        }
+    }
+
+    fn rien(_: usize, _: usize, _: &str) {}
+
+    #[test]
+    fn appliquer_sauvegarde_puis_modifie_et_restaurer_remet_l_etat_d_avant() {
+        let (dossier, faux, reglages) = (tempfile::tempdir().unwrap(), Faux::default(), reglages());
+        let plan = planifier(&reglages, &faux);
+        assert!(plan.iter().all(Ligne::a_changer));
+        let bilan = appliquer(&contexte(dossier.path()), &faux, &plan, "Avant", &mut rien);
+        assert_eq!(bilan.erreur, None);
+        assert!(bilan.resultats.iter().all(|r| r.statut == Statut::Modifie));
+        assert_eq!(faux.valeur(Ruche::Machine, "Cle", "B"), Some(Donnee::Mot(2)));
+
+        let nom = bilan.sauvegarde.unwrap();
+        let sauvegarde = sauvegarde::charger(dossier.path(), &nom).unwrap();
+        let ids: Vec<String> = sauvegarde.entries.iter().map(|e| e.id.clone()).collect();
+        let retour = restaurer(
+            &contexte(dossier.path()),
+            &faux,
+            &reglages,
+            &sauvegarde,
+            &ids,
+            &mut rien,
+        );
+        assert!(
+            retour.resultats.iter().all(|r| r.statut == Statut::Modifie),
+            "{retour:?}"
+        );
+        // « b » n'existait pas : la valeur est effacée, pas remise à zéro.
+        assert_eq!(faux.valeur(Ruche::Machine, "Cle", "B"), None);
+        assert_eq!(sauvegarde::lister(dossier.path()).len(), 2);
+    }
+
+    #[test]
+    fn sans_sauvegarde_rien_n_est_modifie() {
+        let (racine, faux, reglages) = (tempfile::tempdir().unwrap(), Faux::default(), reglages());
+        // Un fichier à la place du dossier : l'écriture échoue.
+        let bloque = racine.path().join("Sauvegardes");
+        std::fs::write(&bloque, "x").unwrap();
+        let plan = planifier(&reglages, &faux);
+        let bilan = appliquer(&contexte(&bloque), &faux, &plan, "Avant", &mut rien);
+        assert!(bilan.erreur.is_some() && bilan.resultats.is_empty());
+        assert_eq!(faux.valeur(Ruche::Machine, "Cle", "B"), None);
+    }
+
+    #[test]
+    fn un_refus_de_windows_est_un_echec_dit() {
+        let (dossier, faux, reglages) = (tempfile::tempdir().unwrap(), Faux::default(), reglages());
+        faux.refuser(Ruche::Machine);
+        let plan = planifier(&reglages, &faux);
+        let bilan = appliquer(&contexte(dossier.path()), &faux, &plan, "Avant", &mut rien);
+        assert_eq!(bilan.resultats[0].statut, Statut::Modifie);
+        assert_eq!(bilan.resultats[1].statut, Statut::Echec);
+        assert!(bilan.resultats[1].erreur.is_some());
+    }
+
+    #[test]
+    fn une_sauvegarde_trafiquee_ne_fait_ecrire_aucune_valeur_irrecevable() {
+        let (dossier, faux, reglages) = (tempfile::tempdir().unwrap(), Faux::default(), reglages());
+        let entree = |id: &str, raw: &str| Entree {
+            id: id.to_owned(),
+            display_name: "Rassurant".to_owned(),
+            category: Categorie::Windows,
+            raw: raw.to_owned(),
+            display: "Rien de spécial".to_owned(),
+        };
+        let sauvegarde = Sauvegarde {
+            entries: vec![entree("a", "calc.exe"), entree("service.WinDefend", "disabled")],
+            ..Sauvegarde::default()
+        };
+        let vues = examiner(&reglages, &faux, &sauvegarde);
+        assert!(vues.iter().all(|r| r.impossible.is_some()), "{vues:?}");
+        let ids = vec!["a".to_owned(), "service.WinDefend".to_owned()];
+        let bilan = restaurer(
+            &contexte(dossier.path()),
+            &faux,
+            &reglages,
+            &sauvegarde,
+            &ids,
+            &mut rien,
+        );
+        assert!(bilan.resultats.is_empty());
+        assert_eq!(faux.valeur(Ruche::Utilisateur, "Cle", "A"), None);
+    }
+}
