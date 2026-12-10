@@ -7,6 +7,7 @@
 
 mod mon_pc;
 mod optimisation;
+mod reglage_gpu;
 mod reprise;
 
 use std::io::Write;
@@ -54,6 +55,13 @@ fn main() -> ExitCode {
     {
         return banc(reste);
     }
+    // La tâche planifiée repose le réglage de la carte à l'ouverture de session : ni fenêtre ni socle.
+    if arguments
+        .first()
+        .is_some_and(|a| a == aria_reglages::windows_gpu::ARGUMENT)
+    {
+        return reglage_gpu::au_demarrage();
+    }
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(
         tauri::generate_context!(),
@@ -67,7 +75,14 @@ fn main() -> ExitCode {
             optimisation::examiner_la_sauvegarde,
             optimisation::lister_les_sauvegardes,
             optimisation::plan_des_reglages,
-            optimisation::restaurer_la_sauvegarde
+            optimisation::restaurer_la_sauvegarde,
+            reglage_gpu::appliquer_le_reglage_gpu,
+            reglage_gpu::enregistrer_un_profil_gpu,
+            reglage_gpu::etat_du_reglage_gpu,
+            reglage_gpu::oublier_le_reglage_gpu,
+            reglage_gpu::reparer_la_tache_gpu,
+            reglage_gpu::revenir_au_reglage_d_origine,
+            reglage_gpu::supprimer_un_profil_gpu
         ],
     )
     .menu_icone(MENU_ICONE)

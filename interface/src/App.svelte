@@ -11,6 +11,7 @@
   import Diagnostic from './pages/Diagnostic.svelte';
   import MonPc from './pages/MonPc.svelte';
   import Optimisation from './pages/Optimisation.svelte';
+  import ReglageGpu from './pages/ReglageGpu.svelte';
   import Restauration from './pages/Restauration.svelte';
 
   const familles: Famille[] = [
@@ -21,7 +22,13 @@
         { id: 'diagnostic', titre: 'Diagnostic' },
       ],
     },
-    { titre: 'Optimiser', pages: [{ id: 'optimisation', titre: 'Optimisation' }] },
+    {
+      titre: 'Optimiser',
+      pages: [
+        { id: 'optimisation', titre: 'Optimisation' },
+        { id: 'reglagegpu', titre: 'Réglage GPU' },
+      ],
+    },
     { titre: 'Entretien', pages: [{ id: 'restauration', titre: 'Restauration' }] },
   ];
 
@@ -64,6 +71,8 @@
       <Diagnostic signaler={outils.signaler} />
     {:else if page === 'optimisation'}
       <Optimisation signaler={outils.signaler} />
+    {:else if page === 'reglagegpu'}
+      <ReglageGpu signaler={outils.signaler} />
     {:else if page === 'restauration'}
       <Restauration signaler={outils.signaler} />
     {/if}

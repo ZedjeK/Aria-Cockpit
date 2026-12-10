@@ -17,8 +17,10 @@ mod confidentialite;
 mod demarrage;
 mod nvidia;
 mod registre;
+pub mod windows_gpu;
 mod windows_pilote;
 mod windows_reglages;
 
 #[cfg(test)]
 mod faux;
+pub mod gpu;

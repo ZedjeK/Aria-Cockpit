@@ -114,3 +114,46 @@ export const examinerLaSauvegarde = (nom: string): Promise<Restaurable[]> =>
 export const restaurerLaSauvegarde = (nom: string, ids: string[]): Promise<Bilan> =>
   invoke<Bilan>('restaurer_la_sauvegarde', { nom, ids });
 export const creerUnPointDeRestauration = (): Promise<string> => invoke<string>('creer_un_point_de_restauration');
+
+export interface EtatGpu {
+  puissanceMw: number;
+  plafondMhz: number;
+  decalageCoeur: number;
+  decalageMemoire: number;
+  auDemarrage: boolean;
+}
+
+export interface VueReglage {
+  identite: { nom: string; uuid: string; pilote: string };
+  bornes: {
+    puissanceMinMw: number;
+    puissanceMaxMw: number;
+    puissanceUsineMw: number;
+    frequenceMin: number;
+    frequenceMax: number;
+    coeurMin: number;
+    coeurMax: number;
+    memoireMin: number;
+    memoireMax: number;
+    plafondPossible: boolean;
+    puissanceReglable: boolean;
+  };
+  actuel: EtatGpu;
+  actuelTexte: string;
+  origineTexte: string | null;
+  autreCarte: string | null;
+  profils: { nom: string; etat: EtatGpu; texte: string; details: string }[];
+  incidents: { quand: string; genre: string; evenements: number }[];
+  conseil: string | null;
+  tacheAReparer: string | null;
+  demarrageImpossible: string | null;
+}
+
+export const etatDuReglageGpu = (): Promise<VueReglage> => invoke<VueReglage>('etat_du_reglage_gpu');
+export const appliquerLeReglageGpu = (cible: EtatGpu): Promise<void> => invoke<void>('appliquer_le_reglage_gpu', { cible });
+export const revenirAuReglageDOrigine = (): Promise<void> => invoke<void>('revenir_au_reglage_d_origine');
+export const oublierLeReglageGpu = (): Promise<void> => invoke<void>('oublier_le_reglage_gpu');
+export const enregistrerUnProfilGpu = (nom: string, cible: EtatGpu): Promise<void> =>
+  invoke<void>('enregistrer_un_profil_gpu', { nom, cible });
+export const supprimerUnProfilGpu = (nom: string): Promise<void> => invoke<void>('supprimer_un_profil_gpu', { nom });
+export const reparerLaTacheGpu = (): Promise<void> => invoke<void>('reparer_la_tache_gpu');

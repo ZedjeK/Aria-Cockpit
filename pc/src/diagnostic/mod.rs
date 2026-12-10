@@ -123,7 +123,7 @@ pub fn diagnostiquer(profil: &Profil, guide: &Guide, aujourd_hui: Date) -> Vec<C
         bios: guide,
         aujourd_hui,
     };
-    let verifications: [fn(&Contexte<'_>, &mut Vec<Constat>); 22] = [
+    let verifications: [fn(&Contexte<'_>, &mut Vec<Constat>); 23] = [
         graphique::branchement_des_ecrans,
         graphique::connexion_des_ecrans,
         systeme::microcode,
@@ -141,6 +141,7 @@ pub fn diagnostiquer(profil: &Profil, guide: &Guide, aujourd_hui: Date) -> Vec<C
         graphique::pilote,
         graphique::acces_au_pilote,
         graphique::g_sync,
+        graphique::puissance_gpu,
         systeme::ssd,
         systeme::stockage,
         systeme::reseau_et_etat,

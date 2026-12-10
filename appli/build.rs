@@ -21,6 +21,13 @@ const COMMANDES_APPLI: &[&str] = &[
     "lister_les_sauvegardes",
     "plan_des_reglages",
     "restaurer_la_sauvegarde",
+    "appliquer_le_reglage_gpu",
+    "enregistrer_un_profil_gpu",
+    "etat_du_reglage_gpu",
+    "oublier_le_reglage_gpu",
+    "reparer_la_tache_gpu",
+    "revenir_au_reglage_d_origine",
+    "supprimer_un_profil_gpu",
 ];
 
 fn main() {

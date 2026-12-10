@@ -1,11 +1,14 @@
 //! Ce qu'Aria Cockpit sait du PC. Tout est lu, rien n'est modifié. La logique (modèle, lecture des textes, résumé) se
 //! teste sans Windows ; seul `inventaire` interroge la machine.
 
+#[cfg(windows)]
+pub mod carte_gpu;
 pub mod catalogue;
 pub mod charge;
 pub mod demarrage;
 pub mod diagnostic;
 pub mod fiche;
+pub mod incidents;
 #[cfg(windows)]
 pub mod inventaire;
 pub mod lecture;
@@ -15,5 +18,6 @@ pub mod nvapi;
 pub mod nvml;
 pub mod pilote;
 pub mod profil;
+pub mod reglage_gpu;
 pub mod resume;
 pub mod telemetrie;

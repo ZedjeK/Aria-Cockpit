@@ -19,7 +19,7 @@ use tauri::{AppHandle, State};
 use crate::mon_pc;
 
 /// Une seule modification du PC à la fois.
-static EN_COURS: Mutex<()> = Mutex::new(());
+pub(crate) static EN_COURS: Mutex<()> = Mutex::new(());
 
 /// Le plus d'identifiants qu'une demande peut porter.
 const CHOIX_MAX: usize = 500;
@@ -40,7 +40,10 @@ fn verifier_les_choix(ids: &[String]) -> Result<(), String> {
 
 fn reglages_de(app: &AppHandle, etat: &Etat) -> Result<(Vec<Box<dyn Reglage>>, Profil), String> {
     let analyse = mon_pc::analyse(app, etat, false)?;
-    Ok((catalogue(&analyse.profil, &Windows), analyse.profil.clone()))
+    Ok((
+        catalogue(&analyse.profil, &Windows, etat.dossier.racine()),
+        analyse.profil.clone(),
+    ))
 }
 
 /// Chaque réglage face à ce PC. Lecture seule.

@@ -14,7 +14,7 @@ mod wmi;
 
 use std::thread::{Scope, ScopedJoinHandle};
 
-pub use systeme::system32;
+pub use systeme::{programmes, system32};
 
 use crate::profil::{Constructeur, GenreMachine, Profil, Protections};
 
@@ -109,6 +109,18 @@ pub fn collecter() -> Result<Profil, String> {
             .iter()
             .any(|c| c.constructeur == Constructeur::Nvidia)
             .then(|| crate::nvapi::analyser(&ecrans));
+        let puissance_gpu = pilote_nvidia
+            .is_some()
+            .then(crate::carte_gpu::Carte::ouvrir)
+            .flatten()
+            .and_then(|c| c.limites())
+            .filter(|l| l.puissance_reglable)
+            .and_then(|l| {
+                Some((
+                    crate::carte_gpu::Carte::ouvrir()?.puissance()?,
+                    l.puissance_usine_mw,
+                ))
+            });
         let jeux = jeux::bibliotheques(&etat.disque_systeme, &disques);
         let espace_systeme = jeux::espace(&etat.disque_systeme);
         let protections = Protections {
@@ -133,6 +145,7 @@ pub fn collecter() -> Result<Profil, String> {
             batterie,
             limite_de_charge,
             pilote_nvidia,
+            puissance_gpu,
             jeux,
             demarrage,
             espace_systeme,

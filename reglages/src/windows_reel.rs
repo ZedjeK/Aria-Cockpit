@@ -35,7 +35,9 @@ use wmi::{Variant, WMIConnection};
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
 use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
 
+use crate::gpu::Gpu;
 use crate::systeme::{Donnee, Issue, Ruche, Systeme};
+use crate::windows_gpu::CarteReelle;
 use crate::windows_pilote;
 
 /// Aucune fenêtre de console pour les programmes lancés.
@@ -117,7 +119,7 @@ fn programme(chemin: PathBuf) -> Issue<Command> {
 }
 
 /// Lance un programme de `System32` et attend sa réussite, une minute au plus.
-fn executer(nom: &str, arguments: &[&str]) -> Issue {
+pub(crate) fn executer(nom: &str, arguments: &[&str]) -> Issue {
     let mut enfant = programme(system32()?.join(nom))?
         .args(arguments)
         .stdout(Stdio::null())
@@ -138,6 +140,18 @@ fn executer(nom: &str, arguments: &[&str]) -> Issue {
             }
         }
     }
+}
+
+/// La sortie d'un programme de `System32` qui réussit.
+pub(crate) fn sortie_de(nom: &str, arguments: &[&str]) -> Issue<String> {
+    let sortie = programme(system32()?.join(nom))?
+        .args(arguments)
+        .output()
+        .map_err(|e| format!("{nom} n'a pas pu être lancé : {e}"))?;
+    if !sortie.status.success() {
+        return Err(format!("{nom} a refusé."));
+    }
+    Ok(String::from_utf8_lossy(&sortie.stdout).into_owned())
 }
 
 fn mode_courant(sortie: &[u16]) -> Issue<DEVMODEW> {
@@ -594,6 +608,10 @@ impl Systeme for Windows {
         windows_pilote::regler_couleurs(sortie, politique, plage)
     }
 
+    fn gpu(&self) -> Option<Box<dyn Gpu>> {
+        CarteReelle::ouvrir().map(|c| Box::new(c) as Box<dyn Gpu>)
+    }
+
     fn point_de_restauration(&self, description: &str) -> (bool, String) {
         // Windows refuse un second point en moins de 24 h : la limite est levée le temps de l'appel, puis remise.
         let avant = self.lire(Ruche::Machine, RESTAURATION, FREQUENCE);
@@ -672,7 +690,7 @@ mod tests {
     #[ignore = "lit les réglages de ce PC, sans rien changer"]
     fn le_plan_des_reglages_de_ce_pc() {
         let profil = aria_pc::inventaire::collecter().unwrap();
-        let reglages = crate::catalogue::catalogue(&profil, &Windows);
+        let reglages = crate::catalogue::catalogue(&profil, &Windows, std::path::Path::new("."));
         for ligne in crate::moteur::planifier(&reglages, &Windows) {
             let r = ligne.resume();
             println!(

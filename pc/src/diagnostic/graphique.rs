@@ -501,6 +501,33 @@ pub(super) fn g_sync(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
     }
 }
 
+/// Une limite de puissance éloignée de l'usine, à 2 % près, mérite d'être sue : un autre outil a pu la poser.
+pub(super) fn puissance_gpu(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
+    let Some((posee, usine)) = contexte.profil.puissance_gpu.filter(|(_, usine)| *usine > 0) else {
+        return;
+    };
+    let pour_cent = (u64::from(posee) * 100 + u64::from(usine) / 2) / u64::from(usine);
+    if (98..=102).contains(&pour_cent) {
+        return;
+    }
+    let detail = format!(
+        "{} W au lieu de {} W ({pour_cent} %). Réglée par la page Réglage GPU, ou par un autre outil : application \
+         NVIDIA, MSI Afterburner ou profil du fabricant de la carte.",
+        posee / 1000,
+        usine / 1000
+    );
+    constats.push(if posee < usine {
+        Constat::nouveau("nvidia.power", Gravite::Info, "Limite de puissance de la carte réduite", detail).conseil(
+            "Si ce n'est pas voulu : remets par défaut les « Limites de performance » de l'application NVIDIA, ou règle \
+             la limite dans la page Réglage GPU.",
+        )
+    } else {
+        Constat::nouveau("nvidia.power", Gravite::Info, "Limite de puissance de la carte relevée", detail).conseil(
+            "Vérifie que ton alimentation a la puissance recommandée et que le câble de la carte est enfoncé à fond.",
+        )
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::essais::jouer;
@@ -568,6 +595,20 @@ mod tests {
             ..PiloteNvidia::default()
         });
         assert_eq!(jouer(acces_au_pilote, &profil)[0].id, "nvidia.nvapi");
+    }
+
+    #[test]
+    fn une_limite_de_puissance_changee_est_signalee_a_deux_pour_cent_pres() {
+        let mut profil = tour();
+        for posee in [320_000, 316_000] {
+            profil.puissance_gpu = Some((posee, 320_000));
+            assert!(jouer(puissance_gpu, &profil).is_empty(), "{posee}");
+        }
+        profil.puissance_gpu = Some((272_000, 320_000));
+        let constat = &jouer(puissance_gpu, &profil)[0];
+        assert!(constat.detail.starts_with("272 W au lieu de 320 W (85 %)"));
+        profil.puissance_gpu = Some((272_000, 0));
+        assert!(jouer(puissance_gpu, &profil).is_empty());
     }
 
     #[test]

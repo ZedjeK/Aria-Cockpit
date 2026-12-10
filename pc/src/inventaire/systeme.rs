@@ -150,8 +150,24 @@ pub(super) fn micrologiciel(avis: &mut Vec<String>) -> Micrologiciel {
     }
 }
 
-/// Le dossier System32, demandé à Windows : jamais pris dans une variable d'environnement, que tout programme de
+/// `Program Files`, demandé à Windows : jamais pris dans une variable d'environnement, que tout programme de
 /// l'utilisateur peut changer.
+#[must_use]
+pub fn programmes() -> Option<std::path::PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+
+    // SAFETY : Windows alloue le chemin ; il est copié puis libéré ici.
+    #[allow(unsafe_code)]
+    unsafe {
+        let chemin = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None).ok()?;
+        let texte = chemin.to_string().ok();
+        CoTaskMemFree(Some(chemin.0.cast_const().cast()));
+        texte.map(std::path::PathBuf::from)
+    }
+}
+
+/// Le dossier `System32`, demandé à Windows, pour la même raison.
 #[must_use]
 #[allow(unsafe_code)]
 pub fn system32() -> Option<std::path::PathBuf> {

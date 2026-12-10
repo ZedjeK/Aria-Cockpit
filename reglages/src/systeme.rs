@@ -4,6 +4,8 @@
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
 use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
 
+use crate::gpu::Gpu;
+
 /// La ruche du registre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Ruche {
@@ -80,6 +82,9 @@ pub trait Systeme: Send + Sync {
     fn vrr(&self, sortie: &str) -> Option<EtatVrr>;
     fn couleurs(&self, sortie: &str) -> Issue<Couleurs>;
     fn regler_couleurs(&self, sortie: &str, politique: Politique, plage: Plage) -> Issue;
+
+    /// La carte NVIDIA et sa tâche de démarrage ; `None` si NVML ne répond pas.
+    fn gpu(&self) -> Option<Box<dyn Gpu>>;
 
     /// Crée un point de restauration ; rend ce qui s'est passé, dans les deux cas.
     fn point_de_restauration(&self, description: &str) -> (bool, String);

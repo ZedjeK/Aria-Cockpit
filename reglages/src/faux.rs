@@ -1,11 +1,15 @@
 //! Un Windows imité, pour essayer les réglages sans rien changer au PC.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
 use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
+use aria_pc::reglage_gpu::{Identite, Limites};
+use time::OffsetDateTime;
+use time::macros::datetime;
 
+use crate::gpu::Gpu;
 use crate::systeme::{Donnee, Issue, Ruche, Systeme};
 
 type Cle = (u8, String, String);
@@ -32,10 +36,112 @@ pub(crate) struct Etat {
     pub(crate) pilote: BTreeMap<u32, u32>,
     pub(crate) vrr: Option<EtatVrr>,
     pub(crate) couleurs: Option<Couleurs>,
+    pub(crate) gpu_ordres: Vec<String>,
+    pub(crate) gpu_decalages: BTreeMap<u32, i32>,
+    pub(crate) gpu_puissance: Option<u32>,
+    pub(crate) gpu_tache: bool,
+    pub(crate) gpu_tache_impossible: bool,
+    pub(crate) gpu_refuse_la_puissance: bool,
 }
 
 #[derive(Default)]
-pub(crate) struct Faux(Mutex<Etat>);
+pub(crate) struct Faux(Arc<Mutex<Etat>>);
+
+/// La carte graphique du Windows imité.
+pub(crate) struct FauxGpu(Faux);
+
+impl FauxGpu {
+    pub(crate) fn sur(faux: &Faux) -> Self {
+        Self(Faux(Arc::clone(&faux.0)))
+    }
+
+    fn ordre(&self, texte: String) -> Issue {
+        self.0.etat().gpu_ordres.push(texte);
+        Ok(())
+    }
+}
+
+impl Gpu for FauxGpu {
+    fn identite(&self) -> Identite {
+        Identite {
+            nom: "RTX d'essai".to_owned(),
+            uuid: "GPU-essai".to_owned(),
+            pilote: "1.0".to_owned(),
+        }
+    }
+
+    fn limites(&self) -> Option<Limites> {
+        Some(Limites {
+            puissance_min_mw: 150_000,
+            puissance_max_mw: 400_000,
+            puissance_usine_mw: 320_000,
+            frequence_min: 210,
+            frequence_max: 3105,
+            coeur_min: -1000,
+            coeur_max: 1000,
+            memoire_min: -2000,
+            memoire_max: 6000,
+            plafond_possible: true,
+            puissance_reglable: true,
+        })
+    }
+
+    fn puissance(&self) -> Option<u32> {
+        Some(self.0.etat().gpu_puissance.unwrap_or(320_000))
+    }
+
+    fn decalage(&self, horloge: u32) -> Option<i32> {
+        Some(self.0.etat().gpu_decalages.get(&horloge).copied().unwrap_or(0))
+    }
+
+    fn retirer_plafond(&self) -> Issue {
+        self.ordre("retirer le plafond".to_owned())
+    }
+
+    fn poser_plafond(&self, min: u32, max: u32) -> Issue {
+        self.ordre(format!("plafond {min}-{max}"))
+    }
+
+    fn poser_puissance(&self, milliwatts: u32) -> Issue {
+        if self.0.etat().gpu_refuse_la_puissance {
+            return Err("Limite de puissance : il faut les droits administrateur.".to_owned());
+        }
+        self.0.etat().gpu_puissance = Some(milliwatts);
+        self.ordre(format!("puissance {milliwatts}"))
+    }
+
+    fn poser_decalage(&self, horloge: u32, mhz: i32) -> Issue {
+        self.0.etat().gpu_decalages.insert(horloge, mhz);
+        self.ordre(format!("décalage {horloge} = {mhz}"))
+    }
+
+    fn tache_existe(&self) -> bool {
+        self.0.etat().gpu_tache
+    }
+
+    fn tache_possible(&self) -> Issue {
+        if self.0.etat().gpu_tache_impossible {
+            Err("L'appli n'est pas installée.".to_owned())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn creer_la_tache(&self) -> Issue {
+        self.tache_possible()?;
+        self.0.etat().gpu_tache = true;
+        Ok(())
+    }
+
+    fn supprimer_la_tache(&self) -> Issue {
+        self.0.etat().gpu_tache = false;
+        Ok(())
+    }
+
+    fn demarrage_de_windows(&self) -> OffsetDateTime {
+        datetime!(2026-12-10 08:00:00 +01:00)
+    }
+}
 
 fn rang(ruche: Ruche) -> u8 {
     match ruche {
@@ -271,6 +377,10 @@ impl Systeme for Faux {
             rgb: true,
         });
         Ok(())
+    }
+
+    fn gpu(&self) -> Option<Box<dyn Gpu>> {
+        Some(Box::new(FauxGpu::sur(self)))
     }
 
     fn point_de_restauration(&self, description: &str) -> (bool, String) {

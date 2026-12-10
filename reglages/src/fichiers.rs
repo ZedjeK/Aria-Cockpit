@@ -39,6 +39,50 @@ pub fn ecrire_neuf(dossier: &Path, nom: &str, contenu: &[u8]) -> Result<PathBuf,
     Ok(chemin)
 }
 
+/// Remplace un fichier de `dossier` : écrit à côté, puis renommé par-dessus. Un lien à sa place est remplacé, pas suivi.
+///
+/// # Errors
+/// Le dossier est un lien, ou l'écriture échoue.
+pub fn reecrire(dossier: &Path, nom: &str, contenu: &[u8]) -> Result<PathBuf, String> {
+    let provisoire = format!("{nom}.nouveau");
+    let _ = effacer(dossier, &provisoire);
+    let ecrit = ecrire_neuf(dossier, &provisoire, contenu)?;
+    let chemin = dossier.join(nom);
+    fs::rename(&ecrit, &chemin).map_err(|e| format!("Écriture de {} impossible : {e}", chemin.display()))?;
+    Ok(chemin)
+}
+
+/// Ajoute une ligne à un journal de `dossier`.
+///
+/// # Errors
+/// Le dossier ou le fichier est un lien, ou l'écriture échoue.
+pub fn ajouter(dossier: &Path, nom: &str, ligne: &str) -> Result<(), String> {
+    fs::create_dir_all(dossier).map_err(|e| format!("Création de {} impossible : {e}", dossier.display()))?;
+    let chemin = dossier.join(nom);
+    if est_un_lien(dossier) || est_un_lien(&chemin) {
+        return Err(format!("{} est un lien : rien n'a été écrit.", chemin.display()));
+    }
+    sans_suivre(OpenOptions::new().append(true).create(true))
+        .open(&chemin)
+        .and_then(|mut f: File| writeln!(f, "{ligne}"))
+        .map_err(|e| format!("Écriture de {} impossible : {e}", chemin.display()))
+}
+
+/// Efface un fichier de `dossier` ; un lien est retiré, jamais sa cible.
+///
+/// # Errors
+/// Le dossier est un lien, ou le fichier résiste.
+pub fn effacer(dossier: &Path, nom: &str) -> Result<(), String> {
+    let chemin = dossier.join(nom);
+    if est_un_lien(dossier) {
+        return Err(format!(
+            "{} est un lien : rien n'a été effacé.",
+            dossier.display()
+        ));
+    }
+    fs::remove_file(&chemin).map_err(|e| format!("Suppression de {} impossible : {e}", chemin.display()))
+}
+
 /// Lit un fichier de `dossier`, de `maximum` octets au plus.
 ///
 /// # Errors

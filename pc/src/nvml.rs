@@ -6,6 +6,7 @@
 
 use std::ffi::{CStr, c_void};
 
+use windows::Win32::Foundation::HMODULE;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use windows::core::{PCSTR, w};
 
@@ -37,6 +38,9 @@ struct Memoire {
 
 /// La bibliothèque chargée et initialisée ; refermée avec elle.
 pub struct Nvml {
+    /// La bibliothèque chargée, gardée en nombre : la structure passe ainsi d'un fil à l'autre, comme la
+    /// bibliothèque elle-même.
+    module: usize,
     fermer: unsafe extern "system" fn() -> i32,
     nombre: unsafe extern "system" fn(*mut u32) -> i32,
     carte: unsafe extern "system" fn(u32, *mut Poignee) -> i32,
@@ -79,6 +83,7 @@ impl Nvml {
         }
         let ouvrir = fonction!("nvmlInit_v2" as unsafe extern "system" fn() -> i32);
         let nvml = Self {
+            module: module.0 as usize,
             fermer: fonction!("nvmlShutdown" as unsafe extern "system" fn() -> i32),
             nombre: fonction!("nvmlDeviceGetCount_v2" as unsafe extern "system" fn(*mut u32) -> i32),
             carte: fonction!(
@@ -101,6 +106,20 @@ impl Nvml {
         };
         // SAFETY : appel sans pointeur.
         (unsafe { ouvrir() } == 0).then_some(nvml)
+    }
+
+    /// La fonction exportée de ce nom ; `None` si ce pilote ne l'a pas.
+    ///
+    /// # Safety
+    /// `F` doit être un pointeur de fonction `extern "C"` de la signature que `nvml.h` donne à ce nom.
+    #[must_use]
+    pub unsafe fn fonction<F: Copy>(&self, nom: &CStr) -> Option<F> {
+        const { assert!(size_of::<F>() == size_of::<usize>()) };
+        // SAFETY : nom terminé par un zéro, module chargé par `ouvrir`.
+        let adresse =
+            unsafe { GetProcAddress(HMODULE(self.module as *mut c_void), PCSTR(nom.as_ptr().cast())) }?;
+        // SAFETY : l'appelant garantit que `F` est la signature de cette fonction.
+        Some(unsafe { std::mem::transmute_copy::<unsafe extern "system" fn() -> isize, F>(&adresse) })
     }
 
     fn nombre_de_cartes(&self) -> u32 {

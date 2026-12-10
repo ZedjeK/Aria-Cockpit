@@ -377,6 +377,8 @@ pub struct Profil {
     pub limite_de_charge: Option<LimiteDeCharge>,
     /// Ce que le pilote NVIDIA a répondu ; absent sans carte NVIDIA.
     pub pilote_nvidia: Option<PiloteNvidia>,
+    /// La limite de puissance de la carte NVIDIA (posée, d'usine) en milliwatts, quand elle est réglable.
+    pub puissance_gpu: Option<(u32, u32)>,
     pub jeux: Vec<BibliothequeDeJeux>,
     /// Ce qui se lance à l'ouverture de session.
     pub demarrage: Vec<Programme>,
