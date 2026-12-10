@@ -2,6 +2,7 @@
 //! teste sans Windows ; seul `inventaire` interroge la machine.
 
 pub mod catalogue;
+pub mod charge;
 pub mod demarrage;
 pub mod diagnostic;
 pub mod fiche;

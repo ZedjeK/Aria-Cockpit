@@ -32,6 +32,8 @@ use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, RegTyp
 use winreg::{RegKey, RegValue};
 use wmi::{Variant, WMIConnection};
 
+use aria_pc::charge::{Fabricant, LimiteDeCharge};
+
 use crate::systeme::{Donnee, Issue, Ruche, Systeme};
 
 /// Aucune fenêtre de console pour les programmes lancés.
@@ -491,6 +493,69 @@ impl Systeme for Windows {
         lire().unwrap_or(false)
     }
 
+    fn limite_de_charge(&self, fabricant: Fabricant) -> Option<LimiteDeCharge> {
+        aria_pc::charge::lire(fabricant)
+    }
+
+    fn ecrire_bios_dell(&self, attribut: &str, valeur: &str) -> Issue {
+        let statut = appeler_le_bios(
+            r"root\dcim\sysman\biosattributes",
+            "BIOSAttributeInterface",
+            "SetAttribute",
+            "Status",
+            vec![
+                // Aucun mot de passe : type 0, et un octet nul comme le fait l'exemple de Dell.
+                ("SecType", Variant::UI4(0)),
+                ("SecHndCount", Variant::UI4(0)),
+                ("SecHandle", Variant::Array(vec![Variant::UI1(0)])),
+                ("AttributeName", Variant::String(attribut.to_owned())),
+                ("AttributeValue", Variant::String(valeur.to_owned())),
+            ],
+        )?;
+        if statut == 0 {
+            Ok(())
+        } else {
+            Err(format!(
+                "Le BIOS Dell a refusé {attribut} = {valeur} (code {statut})."
+            ))
+        }
+    }
+
+    fn ecrire_bios_hp(&self, valeur: &str) -> Issue {
+        let ecrire = |mot_de_passe: Option<&str>| {
+            let mut entrees = vec![
+                ("Name", Variant::String("Battery Health Manager".to_owned())),
+                ("Value", Variant::String(valeur.to_owned())),
+            ];
+            if let Some(m) = mot_de_passe {
+                entrees.push(("Password", Variant::String(m.to_owned())));
+            }
+            appeler_le_bios(
+                r"root\HP\InstrumentedBIOS",
+                "HP_BIOSSettingInterface",
+                "SetBIOSSetting",
+                "Return",
+                entrees,
+            )
+        };
+        let mut code = ecrire(None)?;
+        // Certains BIOS exigent le paramètre, même vide, sous la forme que HP documente.
+        if code == 5 {
+            code = ecrire(Some("<utf-16/>"))?;
+        }
+        let motif = match code {
+            0 => return Ok(()),
+            1 => "non pris en charge",
+            3 => "délai dépassé",
+            5 => "paramètre invalide",
+            6 => "accès refusé",
+            _ => "échec",
+        };
+        Err(format!(
+            "Le BIOS HP a refusé « {valeur} » ({motif}, code {code})."
+        ))
+    }
+
     fn point_de_restauration(&self, description: &str) -> (bool, String) {
         // Windows refuse un second point en moins de 24 h : la limite est levée le temps de l'appel, puis remise.
         let avant = self.lire(Ruche::Machine, RESTAURATION, FREQUENCE);
@@ -503,6 +568,42 @@ impl Systeme for Windows {
             };
         }
         issue.unwrap_or_else(|e| (false, format!("Point de restauration impossible : {e}")))
+    }
+}
+
+/// Appelle la méthode d'écriture d'un BIOS et rend son code de retour.
+fn appeler_le_bios(
+    espace: &str,
+    classe: &str,
+    methode: &str,
+    retour: &str,
+    entrees: Vec<(&str, Variant)>,
+) -> Issue<i64> {
+    let absent = |e: wmi::WMIError| format!("Interface de réglage du BIOS indisponible : {e}");
+    let wmi = WMIConnection::with_namespace_path(espace).map_err(absent)?;
+    let instance = wmi
+        .exec_query(format!("SELECT * FROM {classe}"))
+        .map_err(absent)?
+        .next()
+        .ok_or("Interface de réglage du BIOS introuvable.")?
+        .map_err(absent)?;
+    let signature = wmi
+        .get_object(classe)
+        .and_then(|c| c.get_method(methode))
+        .map_err(absent)?
+        .ok_or("Méthode d'écriture du BIOS introuvable.")?;
+    let arguments = signature.spawn_instance().map_err(absent)?;
+    for (nom, valeur) in entrees {
+        arguments.put_property(nom, valeur).map_err(absent)?;
+    }
+    let sortie = wmi
+        .exec_method(instance.path().map_err(absent)?, methode, Some(&arguments))
+        .map_err(absent)?
+        .ok_or("Le BIOS n'a rien répondu.")?;
+    match sortie.get_property(retour).map_err(absent)? {
+        Variant::I4(code) => Ok(code.into()),
+        Variant::UI4(code) => Ok(code.into()),
+        autre => Err(format!("Réponse inattendue du BIOS : {autre:?}")),
     }
 }
 

@@ -1,6 +1,7 @@
 //! Le micrologiciel, le processeur, les protections, le stockage, le réseau et l'état de Windows.
 
 use super::{Constat, Contexte, Gravite, date_fr, jours};
+use crate::charge::{POURQUOI, conseil};
 use crate::profil::{Bus, Demarrage, Disque, GenreReseau, Support};
 use crate::resume::{debit, sante};
 
@@ -524,6 +525,57 @@ fn etat_de_windows(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
 pub(super) fn reseau_et_etat(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
     reseau(contexte, constats);
     etat_de_windows(contexte, constats);
+}
+
+pub(super) fn limite_de_charge(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
+    let profil = contexte.profil;
+    if !profil.portable() || !profil.machine.batterie {
+        return;
+    }
+    let constat = |gravite, titre: &str, detail: String| {
+        Constat::nouveau("battery.chargelimit", gravite, titre, detail)
+    };
+    let Some(limite) = &profil.limite_de_charge else {
+        constats.push(
+            constat(
+                Gravite::Info,
+                "Limite de charge de la batterie : à régler chez le fabricant",
+                format!("{POURQUOI} Ce portable n'expose pas sa limite de charge à Aria Cockpit."),
+            )
+            .conseil(conseil(&profil.machine.fabricant, &profil.machine.modele)),
+        );
+        return;
+    };
+    let fabricant = limite.fabricant.nom();
+    if limite.protege {
+        constats.push(constat(
+            Gravite::Conforme,
+            "Limite de charge de la batterie active",
+            format!("{} ({fabricant}).", limite.affiche),
+        ));
+        return;
+    }
+    let mut mode = limite.affiche.chars();
+    let mode: String = mode
+        .next()
+        .map(char::to_lowercase)
+        .into_iter()
+        .flatten()
+        .chain(mode)
+        .collect();
+    constats.push(
+        constat(
+            Gravite::Info,
+            "Batterie chargée jusqu'à 100 %",
+            format!("Mode de charge : {mode} ({fabricant}). {POURQUOI}"),
+        )
+        .conseil(
+            limite
+                .blocage
+                .clone()
+                .unwrap_or_else(|| "Optimisation → Batterie : limite de charge.".to_owned()),
+        ),
+    );
 }
 
 /// À partir de ce nombre de programmes désactivables, ils valent la peine d'être revus.

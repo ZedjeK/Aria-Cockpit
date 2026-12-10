@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
+use aria_pc::charge::{Fabricant, LimiteDeCharge};
+
 use crate::systeme::{Donnee, Issue, Ruche, Systeme};
 
 type Cle = (u8, String, String);
@@ -24,6 +26,8 @@ pub(crate) struct Etat {
     pub(crate) paquets_retires: Vec<String>,
     pub(crate) store: Vec<String>,
     pub(crate) recall: bool,
+    pub(crate) charge: Option<LimiteDeCharge>,
+    pub(crate) bios: Vec<String>,
 }
 
 #[derive(Default)]
@@ -212,6 +216,20 @@ impl Systeme for Faux {
 
     fn recall_present(&self) -> bool {
         self.etat().recall
+    }
+
+    fn limite_de_charge(&self, _: Fabricant) -> Option<LimiteDeCharge> {
+        self.etat().charge.clone()
+    }
+
+    fn ecrire_bios_dell(&self, attribut: &str, valeur: &str) -> Issue {
+        self.etat().bios.push(format!("{attribut}={valeur}"));
+        Ok(())
+    }
+
+    fn ecrire_bios_hp(&self, valeur: &str) -> Issue {
+        self.etat().bios.push(valeur.to_owned());
+        Ok(())
     }
 
     fn point_de_restauration(&self, description: &str) -> (bool, String) {

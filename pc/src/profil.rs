@@ -3,6 +3,7 @@
 use serde::{Serialize, Serializer};
 use time::Date;
 
+use crate::charge::LimiteDeCharge;
 use crate::demarrage::Programme;
 use crate::lecture;
 
@@ -372,6 +373,7 @@ pub struct Profil {
     pub etat: EtatWindows,
     pub protections: Protections,
     pub batterie: Option<Batterie>,
+    pub limite_de_charge: Option<LimiteDeCharge>,
     pub jeux: Vec<BibliothequeDeJeux>,
     /// Ce qui se lance à l'ouverture de session.
     pub demarrage: Vec<Programme>,

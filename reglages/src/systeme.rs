@@ -1,6 +1,8 @@
 //! Ce que les réglages demandent à Windows. Une seule porte : on voit d'un coup d'œil tout ce que l'appli peut changer,
 //! et les tests en donnent une imitation.
 
+use aria_pc::charge::{Fabricant, LimiteDeCharge};
+
 /// La ruche du registre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Ruche {
@@ -60,6 +62,13 @@ pub trait Systeme: Send + Sync {
     fn ouvrir_le_store(&self, requete: &str) -> Issue;
     /// La fonction Recall est-elle installée (PC Copilot+) ?
     fn recall_present(&self) -> bool;
+
+    /// La limite de charge du BIOS, relue à chaque appel.
+    fn limite_de_charge(&self, fabricant: Fabricant) -> Option<LimiteDeCharge>;
+    /// Écrit un attribut du BIOS Dell, sans mot de passe.
+    fn ecrire_bios_dell(&self, attribut: &str, valeur: &str) -> Issue;
+    /// Change le « Battery Health Manager » d'un BIOS HP, parmi les choix qu'il propose.
+    fn ecrire_bios_hp(&self, valeur: &str) -> Issue;
 
     /// Crée un point de restauration ; rend ce qui s'est passé, dans les deux cas.
     fn point_de_restauration(&self, description: &str) -> (bool, String);

@@ -71,6 +71,27 @@ impl Ligne {
         lettre.filter(char::is_ascii_alphabetic)
     }
 
+    pub(crate) fn textes(&self, nom: &str) -> Vec<String> {
+        match self.0.get(nom) {
+            Some(Variant::Array(valeurs)) => valeurs
+                .iter()
+                .filter_map(|v| match v {
+                    Variant::String(texte) => Some(texte.trim().to_owned()),
+                    autre => en_entier(autre).map(|n| n.to_string()),
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// La valeur seule, ou la première d'un tableau.
+    pub(crate) fn premier_texte(&self, nom: &str) -> String {
+        self.textes(nom)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| self.texte(nom))
+    }
+
     pub(crate) fn entiers(&self, nom: &str) -> Vec<i64> {
         match self.0.get(nom) {
             Some(Variant::Array(valeurs)) => valeurs.iter().filter_map(en_entier).collect(),

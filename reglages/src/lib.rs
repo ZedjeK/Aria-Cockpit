@@ -12,6 +12,7 @@ pub mod systeme;
 pub mod windows_reel;
 
 mod applis;
+mod charge;
 mod confidentialite;
 mod demarrage;
 mod registre;

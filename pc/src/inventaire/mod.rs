@@ -1,6 +1,7 @@
 //! L'inventaire de la machine. Chaque partie est isolée : si une détection échoue, un avertissement est noté et le
 //! reste continue.
 
+pub(crate) mod charge;
 mod ecrans;
 mod jeux;
 mod materiel;
@@ -15,7 +16,7 @@ use std::thread::{Scope, ScopedJoinHandle};
 
 pub use systeme::system32;
 
-use crate::profil::{Constructeur, Profil, Protections};
+use crate::profil::{Constructeur, GenreMachine, Profil, Protections};
 
 /// Note l'échec d'une partie et garde sa valeur vide.
 fn ou_vide<T: Default>(resultat: Result<T, String>, partie: &str, avertissements: &mut Vec<String>) -> T {
@@ -56,10 +57,15 @@ pub fn collecter() -> Result<Profil, String> {
         let windows = sur_un_fil(fils, |avis| {
             let machine = ou_vide(systeme::machine(), "du type de machine", avis);
             let batterie = machine.batterie.then(systeme::batterie).flatten();
+            // La limite de charge n'a de sens que sur un portable, chez un fabricant qui l'expose.
+            let limite = (machine.genre == GenreMachine::Portable)
+                .then(|| crate::charge::fabricant(&machine.fabricant))
+                .flatten()
+                .and_then(charge::lire);
             (
                 ou_vide(systeme::windows(), "du système", avis),
                 machine,
-                batterie,
+                (batterie, limite),
                 systeme::micrologiciel(avis),
                 systeme::etat(),
                 systeme::protections(),
@@ -91,7 +97,8 @@ pub fn collecter() -> Result<Profil, String> {
         });
 
         let mut avis = Vec::new();
-        let (systeme, machine, batterie, micrologiciel, etat, protections) = reprendre(windows, &mut avis)?;
+        let (systeme, machine, (batterie, limite_de_charge), micrologiciel, etat, protections) =
+            reprendre(windows, &mut avis)?;
         let (carte_mere, processeur, cartes, lien_nvidia, memoire) = reprendre(materiel, &mut avis)?;
         let (disques, ecrans) = reprendre(stockage, &mut avis)?;
         let (peripheriques, reseau) = reprendre(branches, &mut avis)?;
@@ -119,6 +126,7 @@ pub fn collecter() -> Result<Profil, String> {
             etat,
             protections,
             batterie,
+            limite_de_charge,
             jeux,
             demarrage,
             espace_systeme,

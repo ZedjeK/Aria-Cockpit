@@ -1,7 +1,7 @@
 //! Les vérifications du PC. Elles ne lisent que l'inventaire : elles ne touchent à rien et se testent sans Windows.
 //!
 //! Pas encore ici : G-SYNC et l'accès au pilote (page NVIDIA), l'overclock de NVIDIA App et la limite de puissance
-//! (réglage GPU) et la limite de charge de la batterie.
+//! (réglage GPU).
 
 pub mod bios;
 mod graphique;
@@ -123,7 +123,7 @@ pub fn diagnostiquer(profil: &Profil, guide: &Guide, aujourd_hui: Date) -> Vec<C
         bios: guide,
         aujourd_hui,
     };
-    let verifications: [fn(&Contexte<'_>, &mut Vec<Constat>); 19] = [
+    let verifications: [fn(&Contexte<'_>, &mut Vec<Constat>); 20] = [
         graphique::branchement_des_ecrans,
         graphique::connexion_des_ecrans,
         systeme::microcode,
@@ -143,6 +143,7 @@ pub fn diagnostiquer(profil: &Profil, guide: &Guide, aujourd_hui: Date) -> Vec<C
         systeme::stockage,
         systeme::reseau_et_etat,
         systeme::demarrage,
+        systeme::limite_de_charge,
     ];
     let mut constats = Vec::new();
     for verifier in verifications {
