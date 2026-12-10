@@ -3,8 +3,12 @@
 
 pub mod catalogue;
 pub mod diagnostic;
+pub mod fiche;
 #[cfg(windows)]
 pub mod inventaire;
 pub mod lecture;
+#[cfg(windows)]
+pub mod nvml;
 pub mod profil;
 pub mod resume;
+pub mod telemetrie;

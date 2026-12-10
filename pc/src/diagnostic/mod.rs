@@ -93,12 +93,16 @@ impl Contexte<'_> {
     }
 }
 
-/// La date d'aujourd'hui, à l'heure locale quand Windows la donne.
+/// Maintenant, à l'heure locale quand Windows la donne.
+#[must_use]
+pub fn maintenant() -> time::OffsetDateTime {
+    time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc())
+}
+
+/// La date d'aujourd'hui.
 #[must_use]
 pub fn aujourd_hui() -> Date {
-    time::OffsetDateTime::now_local()
-        .unwrap_or_else(|_| time::OffsetDateTime::now_utc())
-        .date()
+    maintenant().date()
 }
 
 /// Les jours d'une date à une autre.

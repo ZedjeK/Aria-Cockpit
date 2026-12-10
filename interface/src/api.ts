@@ -37,3 +37,19 @@ export interface Analyse {
 export const analyserPc = (relancer: boolean): Promise<Analyse> => invoke<Analyse>('analyser_pc', { relancer });
 
 export const redemarrerDansLeBios = (): Promise<void> => invoke<void>('redemarrer_dans_le_bios');
+
+/** Une mesure en direct de la carte graphique. */
+export interface Mesure {
+  cle: string;
+  libelle: string;
+  valeur: string;
+  unite: string;
+  detail: string;
+  /** Part du maximum, de 0 à 1. */
+  part: number;
+  chaud: boolean;
+}
+
+export const mesurerLaCarte = (): Promise<Mesure[]> => invoke<Mesure[]>('mesurer_la_carte');
+
+export const exporterLaFiche = (masquer: boolean): Promise<string> => invoke<string>('exporter_la_fiche', { masquer });

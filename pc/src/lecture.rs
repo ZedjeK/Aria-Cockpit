@@ -309,6 +309,12 @@ pub fn est_correctif(operation: i32, resultat: i32, categories: &[String], titre
         && article(titre).is_some_and(|a| !ARTICLES_DEFENDER.contains(&a))
 }
 
+/// Un chemin d'un lecteur de ce PC (« C:\\… ») : ni partage réseau, ni périphérique, ni chemin relatif.
+#[must_use]
+pub fn chemin_local(chemin: &str) -> bool {
+    matches!(chemin.as_bytes(), [lettre, b':', b'\\' | b'/', ..] if lettre.is_ascii_alphabetic())
+}
+
 /// Les chemins « path » du fichier `libraryfolders.vdf` de Steam.
 #[must_use]
 pub fn chemins_steam(texte: &str) -> Vec<String> {
@@ -472,6 +478,15 @@ mod tests {
         ));
         let pilote = vec!["ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0".to_owned()];
         assert!(!est_correctif(1, 2, &pilote, "Pilote Intel (KB5129999)"));
+    }
+
+    #[test]
+    fn seul_un_chemin_local_est_lu() {
+        assert!(chemin_local(r"c:\steam"));
+        assert!(chemin_local("C:/Program Files (x86)/Steam"));
+        for refuse in [r"\\serveur\partage", r"\\?\C:\x", "Steam", "C:", ""] {
+            assert!(!chemin_local(refuse), "{refuse}");
+        }
     }
 
     #[test]

@@ -4,6 +4,8 @@
   "windows": ["principale"],
   "permissions": [
     "allow-analyser-pc",
+    "allow-exporter-la-fiche",
+    "allow-mesurer-la-carte",
     "allow-redemarrer-dans-le-bios"
   ]
 }

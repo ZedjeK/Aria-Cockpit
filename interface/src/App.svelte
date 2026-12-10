@@ -6,6 +6,7 @@
 <script lang="ts">
   import { Fenetre, type Famille, type MotifFond, type Pastille } from 'aria-interface';
   import { etat } from './analyse.svelte';
+  import { carte } from './carte.svelte';
   import logo from './logo.svg';
   import Diagnostic from './pages/Diagnostic.svelte';
   import MonPc from './pages/MonPc.svelte';
@@ -35,7 +36,14 @@
   const aCorriger = $derived(
     etat.analyse?.constats.filter((c) => c.gravite === 'attention' || c.gravite === 'critique').length ?? null,
   );
+  $effect(() => carte.suivre());
+
   const pastilles: Pastille[] = $derived([
+    {
+      nom: 'GPU',
+      detail: carte.resume || 'pas de mesure',
+      ton: carte.mesures.some((m) => m.chaud) ? 'attention' : carte.mesures.length > 0 ? 'actif' : 'repos',
+    },
     {
       nom: 'Diagnostic',
       detail: aCorriger === null ? 'à faire' : aCorriger === 0 ? 'rien à corriger' : `${aCorriger} à corriger`,

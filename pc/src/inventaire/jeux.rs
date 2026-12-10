@@ -31,6 +31,8 @@ fn steam() -> Vec<String> {
         .open_subkey(r"Software\Valve\Steam")
         .ok()
         .and_then(|c| c.get_value::<String, _>("SteamPath").ok())
+        // La valeur est au choix de l'utilisateur : jamais un partage réseau, l'appli tournant en administrateur.
+        .filter(|d| lecture::chemin_local(d))
     else {
         return Vec::new();
     };

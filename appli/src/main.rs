@@ -54,7 +54,12 @@ fn main() -> ExitCode {
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(
         tauri::generate_context!(),
-        tauri::generate_handler![mon_pc::analyser_pc, mon_pc::redemarrer_dans_le_bios],
+        tauri::generate_handler![
+            mon_pc::analyser_pc,
+            mon_pc::exporter_la_fiche,
+            mon_pc::mesurer_la_carte,
+            mon_pc::redemarrer_dans_le_bios
+        ],
     )
     .menu_icone(MENU_ICONE)
     .elevee_en_permanence();

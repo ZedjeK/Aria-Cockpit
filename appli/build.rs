@@ -10,7 +10,12 @@
 const ELEVEE_EN_PERMANENCE: bool = true;
 
 /// Les commandes de l'appli (main.rs, `generate_handler!`).
-const COMMANDES_APPLI: &[&str] = &["analyser_pc", "redemarrer_dans_le_bios"];
+const COMMANDES_APPLI: &[&str] = &[
+    "analyser_pc",
+    "exporter_la_fiche",
+    "mesurer_la_carte",
+    "redemarrer_dans_le_bios",
+];
 
 fn main() {
     let socle = std::env::var("DEP_ARIA_COEUR_COMMANDES").unwrap_or_default();
