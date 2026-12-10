@@ -267,6 +267,65 @@ pub fn imprimante_reelle(nom: &str, port: &str) -> bool {
         && !port.starts_with("ONENOTE")
 }
 
+/// Définitions de l'antivirus et pilotes : des mises à jour, pas des correctifs.
+const CATEGORIES_ECARTEES: [&str; 2] = [
+    "E0789628-CE08-4437-BE74-2495B842F43B",
+    "EBFC1FC5-71A4-4F7B-9ACA-3B9A503104A0",
+];
+/// Les articles de Microsoft Defender, qui sort presque chaque jour.
+const ARTICLES_DEFENDER: [&str; 4] = ["2267602", "4052623", "2311978", "915597"];
+
+/// Le numéro d'article d'une mise à jour : « KB5127936 », ou « 2267602 Ko » sur un Windows en français.
+#[must_use]
+pub fn article(titre: &str) -> Option<&str> {
+    let mots: Vec<&str> = titre
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|m| !m.is_empty())
+        .collect();
+    let numero = |mot: &str| (6..=8).contains(&mot.len()) && mot.chars().all(|c| c.is_ascii_digit());
+    mots.iter().enumerate().find_map(|(i, mot)| {
+        // « KB5127936 », « KB 5127936 », « 2267602 Ko ».
+        let suivant = mots.get(i + 1).copied();
+        match mot.split_at_checked(2) {
+            Some((kb, reste)) if kb.eq_ignore_ascii_case("KB") && numero(reste) => Some(reste),
+            _ if mot.eq_ignore_ascii_case("KB") => suivant.filter(|s| numero(s)),
+            _ => suivant
+                .is_some_and(|s| s.eq_ignore_ascii_case("Ko"))
+                .then_some(*mot)
+                .filter(|m| numero(m)),
+        }
+    })
+}
+
+/// Une installation réussie d'un correctif de Windows : avec un numéro d'article, ni définition ni pilote.
+#[must_use]
+pub fn est_correctif(operation: i32, resultat: i32, categories: &[String], titre: &str) -> bool {
+    // 1 : installation ; 2 : réussie ; 3 : réussie avec des erreurs.
+    operation == 1
+        && matches!(resultat, 2 | 3)
+        && !categories
+            .iter()
+            .any(|c| CATEGORIES_ECARTEES.iter().any(|e| c.eq_ignore_ascii_case(e)))
+        && article(titre).is_some_and(|a| !ARTICLES_DEFENDER.contains(&a))
+}
+
+/// Les chemins « path » du fichier `libraryfolders.vdf` de Steam.
+#[must_use]
+pub fn chemins_steam(texte: &str) -> Vec<String> {
+    texte
+        .lines()
+        .filter_map(|ligne| {
+            // « "path"		"D:\\SteamLibrary" » : les morceaux entre guillemets, un sur deux.
+            let mut morceaux = ligne.split('"').skip(1).step_by(2);
+            let cle = morceaux.next()?;
+            let valeur = morceaux.next()?;
+            cle.eq_ignore_ascii_case("path")
+                .then(|| valeur.replace(r"\\", r"\"))
+                .filter(|v| !v.is_empty())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -381,6 +440,45 @@ mod tests {
         assert_eq!(hdr_ancien(0x3), (Some(true), Some(true)));
         assert_eq!(hdr_ancien(0x7), (None, Some(false)));
         assert_eq!(hdr_ancien(0x1), (None, Some(false)));
+    }
+
+    #[test]
+    fn seuls_les_correctifs_de_windows_comptent() {
+        assert_eq!(article("Mise à jour cumulative (KB5127001)"), Some("5127001"));
+        assert_eq!(
+            article("Définitions – 2267602 Ko (version 1.463)"),
+            Some("2267602")
+        );
+        assert_eq!(article("NVIDIA - Display - 32.0.15.9186"), None);
+        assert!(est_correctif(
+            1,
+            2,
+            &[],
+            "2026-10 Mise à jour (KB5127936) (26300.9818)"
+        ));
+        assert!(!est_correctif(1, 4, &[], "Mise à jour (KB5130000)"));
+        assert!(!est_correctif(2, 2, &[], "Mise à jour (KB5130000)"));
+        assert!(!est_correctif(
+            1,
+            2,
+            &[],
+            "9NRZT3Q9R3DL-Microsoft.WindowsAppRuntime.2"
+        ));
+        assert!(!est_correctif(
+            1,
+            2,
+            &[],
+            "Microsoft Defender – 2267602 Ko (version 1.463)"
+        ));
+        let pilote = vec!["ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0".to_owned()];
+        assert!(!est_correctif(1, 2, &pilote, "Pilote Intel (KB5129999)"));
+    }
+
+    #[test]
+    fn les_bibliotheques_de_steam_se_lisent() {
+        let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t}\n}";
+        assert_eq!(chemins_steam(vdf), [r"C:\Steam"]);
+        assert!(chemins_steam("rien").is_empty());
     }
 
     #[test]

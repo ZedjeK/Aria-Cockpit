@@ -2,6 +2,7 @@
 //! teste sans Windows ; seul `inventaire` interroge la machine.
 
 pub mod catalogue;
+pub mod diagnostic;
 #[cfg(windows)]
 pub mod inventaire;
 pub mod lecture;

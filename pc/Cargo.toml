@@ -18,8 +18,10 @@ windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Storage_FileSystem",
+    "Win32_System_Com",
     "Win32_System_Power",
     "Win32_System_SystemInformation",
+    "Win32_System_UpdateAgent",
 ] }
 winreg = "0.56.0"
 # WMI sans chrono : les dates de WMI se lisent à la main.

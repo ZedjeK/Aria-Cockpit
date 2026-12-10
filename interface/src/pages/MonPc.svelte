@@ -1,47 +1,33 @@
 <!--
-  « Mon PC » : ce qu'il y a dans la machine, rubrique par rubrique. Lecture seule.
+  « Mon PC » : ce qu'il y a dans la machine, rubrique par rubrique, et combien de points sont conformes. Lecture seule.
 -->
 <script lang="ts">
-  import { ASavoir, Bouton, Panneau, messageErreur } from 'aria-interface';
-  import { analyserPc, type Analyse } from '../api';
+  import { ASavoir, Bouton, Jauge, Panneau } from 'aria-interface';
+  import { etat } from '../analyse.svelte';
 
   interface Props {
-    /** La dernière analyse, gardée d'une page à l'autre. */
-    analyse: Analyse | null;
     signaler: (texte: string, erreur?: boolean) => void;
   }
 
-  let { analyse = $bindable(), signaler }: Props = $props();
-  let enCours = $state(false);
+  let { signaler }: Props = $props();
 
-  const heure = $derived(
-    analyse ? new Date(analyse.quand).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '',
-  );
-
-  async function analyser(relancer: boolean) {
-    enCours = true;
-    try {
-      analyse = await analyserPc(relancer);
-    } catch (e) {
-      signaler(messageErreur(e), true);
-    } finally {
-      enCours = false;
-    }
-  }
+  const constats = $derived(etat.analyse?.constats ?? []);
+  const conformes = $derived(constats.filter((c) => c.gravite === 'conforme').length);
+  const aCorriger = $derived(constats.filter((c) => c.gravite === 'attention' || c.gravite === 'critique').length);
 
   $effect(() => {
-    if (analyse === null) void analyser(false);
+    if (etat.analyse === null) void etat.analyser(false, signaler);
   });
 </script>
 
 <h1>Mon PC</h1>
-<p class="sous-titre">Ce qu'il y a dans ta machine, tel que Windows et le pilote le disent.</p>
+<p class="sous-titre">Ce qu'il y a dans ta machine, et si tout est réglé comme il faut.</p>
 
 <Panneau titre="Fiche du PC" accentue>
-  {#if analyse}
+  {#if etat.analyse}
     <table>
       <tbody>
-        {#each analyse.rubriques as rubrique (rubrique.titre)}
+        {#each etat.analyse.rubriques as rubrique (rubrique.titre)}
           <tr>
             <th scope="row">{rubrique.titre}</th>
             <td>
@@ -55,21 +41,34 @@
       </tbody>
     </table>
   {:else}
-    <p class="discret">{enCours ? 'Analyse en cours, quelques secondes…' : 'Pas encore d’analyse.'}</p>
+    <p class="discret">{etat.enCours ? 'Analyse en cours, quelques secondes…' : 'Pas encore d’analyse.'}</p>
   {/if}
   <div class="actions">
-    {#if analyse}<span class="discret">Analysé à {heure}</span>{/if}
-    <Bouton genre="principal" desactive={enCours} onclick={() => analyser(true)}>
-      {enCours ? 'Analyse en cours…' : 'Relancer l’analyse'}
+    {#if etat.analyse}<span class="discret">Analysé à {etat.heure}</span>{/if}
+    <Bouton genre="principal" desactive={etat.enCours} onclick={() => etat.analyser(true, signaler)}>
+      {etat.enCours ? 'Analyse en cours…' : 'Relancer l’analyse'}
     </Bouton>
   </div>
 </Panneau>
 
-{#if analyse && analyse.profil.avertissements.length > 0}
+{#if etat.analyse}
+  <Panneau titre="Conformité">
+    <Jauge
+      etiquette="Points"
+      fraction={constats.length > 0 ? conformes / constats.length : null}
+      mesure={`${conformes} conformes sur ${constats.length}`}
+    />
+    <p class="discret">
+      {aCorriger === 0 ? 'Rien à corriger.' : `${aCorriger} à corriger.`} Le détail est sur la page Diagnostic.
+    </p>
+  </Panneau>
+{/if}
+
+{#if etat.analyse && etat.analyse.profil.avertissements.length > 0}
   <ASavoir>
     Tout n'a pas pu être lu :
     <ul>
-      {#each analyse.profil.avertissements as avertissement, i (i)}
+      {#each etat.analyse.profil.avertissements as avertissement, i (i)}
         <li>{avertissement}</li>
       {/each}
     </ul>

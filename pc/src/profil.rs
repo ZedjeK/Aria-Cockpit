@@ -296,11 +296,37 @@ pub struct ProfilPareFeu {
     pub actif: bool,
 }
 
+/// Le dernier correctif installé par Windows Update ; `None` : l'historique n'en montre aucun.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Correctifs {
+    #[serde(serialize_with = "jour")]
+    pub dernier: Option<Date>,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Protections {
     pub pare_feu: Vec<ProfilPareFeu>,
     pub pare_feu_tiers: Option<String>,
+    /// `None` : l'historique n'a pas été lu.
+    pub correctifs: Option<Correctifs>,
+}
+
+/// Un dossier de jeux d'un lanceur.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BibliothequeDeJeux {
+    pub lanceur: String,
+    pub chemin: String,
+}
+
+/// La place sur un disque, en octets.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EspaceDisque {
+    pub libre: u64,
+    pub total: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -345,6 +371,8 @@ pub struct Profil {
     pub etat: EtatWindows,
     pub protections: Protections,
     pub batterie: Option<Batterie>,
+    pub jeux: Vec<BibliothequeDeJeux>,
+    pub espace_systeme: Option<EspaceDisque>,
     /// Ce qui n'a pas pu être détecté (rien de bloquant).
     pub avertissements: Vec<String>,
 }

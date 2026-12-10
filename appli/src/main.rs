@@ -34,7 +34,10 @@ const IDENTITE: Identite = Identite {
 /// Les lignes de l'appli dans le menu de l'icône de notification (appli en arrière-plan). À adapter : « Agir sans
 /// ouvrir » (`EntreeMenu::agir`, fait par `Appli::sur_menu`) et « Aller à » (`EntreeMenu::aller_a`, une page de
 /// l'interface). Voir socle/LISEZ-MOI.md du modèle, « Icône de notification : état et menu ».
-const MENU_ICONE: &[EntreeMenu] = &[EntreeMenu::aller_a("monpc", "Mon PC")];
+const MENU_ICONE: &[EntreeMenu] = &[
+    EntreeMenu::aller_a("monpc", "Mon PC"),
+    EntreeMenu::aller_a("diagnostic", "Diagnostic"),
+];
 
 // L'état de l'icône de notification, lui, vient de l'appli : à chaque changement de son métier (un service démarre,
 // s'arrête, demande attention), elle appelle `fenetre::icone::changer`. Sans cet appel, l'icône reste délavée sur
@@ -51,7 +54,7 @@ fn main() -> ExitCode {
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(
         tauri::generate_context!(),
-        tauri::generate_handler![mon_pc::analyser_pc],
+        tauri::generate_handler![mon_pc::analyser_pc, mon_pc::redemarrer_dans_le_bios],
     )
     .menu_icone(MENU_ICONE)
     .elevee_en_permanence();

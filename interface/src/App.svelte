@@ -5,13 +5,20 @@
 -->
 <script lang="ts">
   import { Fenetre, type Famille, type MotifFond, type Pastille } from 'aria-interface';
-  import type { Analyse } from './api';
+  import { etat } from './analyse.svelte';
   import logo from './logo.svg';
+  import Diagnostic from './pages/Diagnostic.svelte';
   import MonPc from './pages/MonPc.svelte';
 
-  const familles: Famille[] = [{ titre: 'Comprendre', pages: [{ id: 'monpc', titre: 'Mon PC' }] }];
-
-  let analyse = $state<Analyse | null>(null);
+  const familles: Famille[] = [
+    {
+      titre: 'Comprendre',
+      pages: [
+        { id: 'monpc', titre: 'Mon PC' },
+        { id: 'diagnostic', titre: 'Diagnostic' },
+      ],
+    },
+  ];
 
   // Balayage horizontal : un faisceau traverse la zone et allume un point orange derrière lui.
   const motif: MotifFond = ({ contexte, x, y, taille, couleur, ratio }) => {
@@ -25,11 +32,14 @@
     contexte.fill();
   };
 
+  const aCorriger = $derived(
+    etat.analyse?.constats.filter((c) => c.gravite === 'attention' || c.gravite === 'critique').length ?? null,
+  );
   const pastilles: Pastille[] = $derived([
     {
-      nom: 'Analyse',
-      detail: analyse === null ? 'à faire' : 'faite',
-      ton: analyse === null ? 'repos' : 'actif',
+      nom: 'Diagnostic',
+      detail: aCorriger === null ? 'à faire' : aCorriger === 0 ? 'rien à corriger' : `${aCorriger} à corriger`,
+      ton: aCorriger === null ? 'repos' : aCorriger === 0 ? 'actif' : 'attention',
     },
   ]);
 </script>
@@ -37,7 +47,9 @@
 <Fenetre {logo} {familles} {pastilles} {motif}>
   {#snippet contenu(page, outils)}
     {#if page === 'monpc'}
-      <MonPc bind:analyse signaler={outils.signaler} />
+      <MonPc signaler={outils.signaler} />
+    {:else if page === 'diagnostic'}
+      <Diagnostic signaler={outils.signaler} />
     {/if}
   {/snippet}
 </Fenetre>

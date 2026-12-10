@@ -152,8 +152,9 @@ pub(super) fn micrologiciel(avis: &mut Vec<String>) -> Micrologiciel {
 
 /// Le dossier System32, demandé à Windows : jamais pris dans une variable d'environnement, que tout programme de
 /// l'utilisateur peut changer.
+#[must_use]
 #[allow(unsafe_code)]
-pub(super) fn system32() -> Option<std::path::PathBuf> {
+pub fn system32() -> Option<std::path::PathBuf> {
     let mut tampon = [0_u16; 260];
     // SAFETY : la tranche donne sa taille à Windows.
     let longueur = unsafe { GetSystemDirectoryW(Some(&mut tampon)) } as usize;
@@ -217,6 +218,8 @@ pub(super) fn protections() -> Protections {
     Protections {
         pare_feu,
         pare_feu_tiers,
+        // Lu à part : l'historique de Windows Update est lent.
+        correctifs: None,
     }
 }
 

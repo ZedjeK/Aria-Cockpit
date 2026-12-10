@@ -10,11 +10,30 @@ export interface Rubrique {
   details: string[];
 }
 
+export type Gravite = 'conforme' | 'info' | 'attention' | 'critique';
+
+/** Le résultat d'une vérification du diagnostic. */
+export interface Constat {
+  id: string;
+  titre: string;
+  gravite: Gravite;
+  detail: string;
+  conseil: string | null;
+  etapes: string[];
+  /** La correction se fait dans le BIOS. */
+  bios: boolean;
+}
+
 export interface Analyse {
   /** Millisecondes depuis 1970. */
   quand: number;
   rubriques: Rubrique[];
+  constats: Constat[];
+  accesBios: string;
+  redemarrageBiosPossible: boolean;
   profil: { avertissements: string[] };
 }
 
 export const analyserPc = (relancer: boolean): Promise<Analyse> => invoke<Analyse>('analyser_pc', { relancer });
+
+export const redemarrerDansLeBios = (): Promise<void> => invoke<void>('redemarrer_dans_le_bios');

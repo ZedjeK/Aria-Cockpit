@@ -2,7 +2,9 @@
 //! reste continue.
 
 mod ecrans;
+mod jeux;
 mod materiel;
+mod mises_a_jour;
 mod peripheriques;
 mod registre;
 mod stockage;
@@ -11,7 +13,9 @@ mod wmi;
 
 use std::thread::{Scope, ScopedJoinHandle};
 
-use crate::profil::{Constructeur, Profil};
+pub use systeme::system32;
+
+use crate::profil::{Constructeur, Profil, Protections};
 
 /// Note l'échec d'une partie et garde sa valeur vide.
 fn ou_vide<T: Default>(resultat: Result<T, String>, partie: &str, avertissements: &mut Vec<String>) -> T {
@@ -77,6 +81,7 @@ pub fn collecter() -> Result<Profil, String> {
             let disques = ou_vide(stockage::disques(), "du stockage", avis);
             (disques, ecrans::lire(avis))
         });
+        let historique = sur_un_fil(fils, mises_a_jour::lire);
         let branches = sur_un_fil(fils, |avis| {
             (
                 ou_vide(peripheriques::lire(), "des périphériques", avis),
@@ -89,6 +94,13 @@ pub fn collecter() -> Result<Profil, String> {
         let (carte_mere, processeur, cartes, lien_nvidia, memoire) = reprendre(materiel, &mut avis)?;
         let (disques, ecrans) = reprendre(stockage, &mut avis)?;
         let (peripheriques, reseau) = reprendre(branches, &mut avis)?;
+        let correctifs = reprendre(historique, &mut avis)?;
+        let jeux = jeux::bibliotheques(&etat.disque_systeme, &disques);
+        let espace_systeme = jeux::espace(&etat.disque_systeme);
+        let protections = Protections {
+            correctifs,
+            ..protections
+        };
         Ok(Profil {
             systeme,
             machine,
@@ -105,6 +117,8 @@ pub fn collecter() -> Result<Profil, String> {
             etat,
             protections,
             batterie,
+            jeux,
+            espace_systeme,
             avertissements: avis,
         })
     })
@@ -121,11 +135,15 @@ mod tests {
         let depart = std::time::Instant::now();
         let profil = collecter().unwrap();
         println!("{}", serde_json::to_string_pretty(&profil).unwrap());
-        for rubrique in crate::resume::rubriques(&profil) {
+        let guide = crate::diagnostic::bios::Guide::pour(&profil.carte_mere.fabricant, &mut Vec::new());
+        for rubrique in crate::resume::rubriques(&profil, &guide) {
             println!(
                 "{} : {} {:?}",
                 rubrique.titre, rubrique.principal, rubrique.details
             );
+        }
+        for constat in crate::diagnostic::diagnostiquer(&profil, &guide, crate::diagnostic::aujourd_hui()) {
+            println!("[{:?}] {} : {}", constat.gravite, constat.titre, constat.detail);
         }
         println!("en {:?}", depart.elapsed());
         assert!(!profil.processeur.nom.is_empty());

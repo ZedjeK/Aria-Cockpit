@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use crate::catalogue;
+use crate::diagnostic::bios::Guide;
 use crate::profil::{Bus, Demarrage, Disque, GenreReseau, Profil, Support};
 
 /// Une rubrique : « Processeur », son nom, puis des précisions.
@@ -228,7 +229,7 @@ fn ecrans(profil: &Profil) -> Rubrique {
     )
 }
 
-fn carte_mere(profil: &Profil) -> Rubrique {
+fn carte_mere(profil: &Profil, guide: &Guide) -> Rubrique {
     let carte = &profil.carte_mere;
     let firmware = &profil.micrologiciel;
     let bios = carte.bios_date.map_or_else(
@@ -255,7 +256,14 @@ fn carte_mere(profil: &Profil) -> Rubrique {
     };
     rubrique(
         "Carte mère",
-        format!("{} {}", carte.fabricant, carte.produit).trim().to_owned(),
+        {
+            let marque = if guide.est_generique() {
+                &carte.fabricant
+            } else {
+                &guide.marque.nom
+            };
+            format!("{marque} {}", carte.produit).trim().to_owned()
+        },
         vec![
             bios,
             format!(
@@ -385,12 +393,12 @@ fn batterie(profil: &Profil) -> Option<Rubrique> {
 
 /// Les rubriques, dans l'ordre de la page.
 #[must_use]
-pub fn rubriques(profil: &Profil) -> Vec<Rubrique> {
+pub fn rubriques(profil: &Profil, guide: &Guide) -> Vec<Rubrique> {
     let mut toutes = vec![
         processeur(profil),
         graphique(profil),
         memoire(profil),
-        carte_mere(profil),
+        carte_mere(profil, guide),
         stockage(profil),
         ecrans(profil),
         reseau(profil),
@@ -443,7 +451,9 @@ mod tests {
     }
 
     fn rubrique_nommee(profil: &Profil, titre: &str) -> Option<Rubrique> {
-        rubriques(profil).into_iter().find(|r| r.titre == titre)
+        rubriques(profil, &Guide::pour("", &mut Vec::new()))
+            .into_iter()
+            .find(|r| r.titre == titre)
     }
 
     #[test]
@@ -488,7 +498,7 @@ mod tests {
 
     #[test]
     fn un_pc_illisible_donne_quand_meme_ses_rubriques() {
-        let rubriques = rubriques(&Profil::default());
+        let rubriques = rubriques(&Profil::default(), &Guide::pour("", &mut Vec::new()));
         assert_eq!(rubriques.len(), 8);
         assert!(rubriques.iter().any(|r| r.principal == "Non détecté"));
     }
