@@ -18,8 +18,8 @@ fn une_fausse_dll_a_cote_de_l_exe_n_est_pas_chargee() {
     let dossier = tempfile::tempdir().unwrap();
     let copie = dossier.path().join("essai.exe");
     fs::copy(env!("CARGO_BIN_EXE_aria-appli"), &copie).unwrap();
-    // Les bibliothèques que le banc ajoute et que Windows ne protège pas de lui-même.
-    for nom in ["dxgi.dll", "d3d12.dll", "pdh.dll"] {
+    // Des bibliothèques importées par l'exe et que Windows ne protège pas de lui-même.
+    for nom in ["dxgi.dll", "d3d12.dll", "pdh.dll", "version.dll", "powrprof.dll"] {
         fs::write(dossier.path().join(nom), b"pas une dll").unwrap();
     }
     // Une option refusée : l'exe démarre, répond, et n'ouvre aucune fenêtre.

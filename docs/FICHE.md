@@ -36,8 +36,11 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 
 - `%ProgramFiles%\Aria-Cockpit` : l'appli installée, les versions gardées et le travail des mises à jour.
 - Le raccourci du Bureau de l'utilisateur, sur demande.
-- Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7),
-  limite de charge (lot 5).
+- Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7).
+- Limite de charge de la batterie, sur les portables Dell et HP : un réglage du BIOS, par l'interface WMI du
+  fabricant (lot 5). Les méthodes ASUS et Lenovo de la 0.30 ne sont pas reprises.
+- Programmes au démarrage désactivés ou réactivés, là où Windows le note ; applications préinstallées retirées du
+  compte, sur demande (lot 5).
 - Registre de la machine et de l'utilisateur : les réglages que l'appli applique, après sauvegarde (lot 5).
 - Services Windows : type de démarrage de services existants, après sauvegarde ; aucun service créé (lot 5).
 - Veille prolongée (PC fixe, sur demande) coupée par `powercfg` ; point de restauration Windows (lot 5).
