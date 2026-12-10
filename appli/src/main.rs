@@ -9,7 +9,9 @@ mod commandes;
 mod disque;
 mod reprise;
 
+use std::io::Write;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use aria_coeur::fenetre::icone::EntreeMenu;
 use aria_coeur::fenetre::{self, Appli};
@@ -39,7 +41,14 @@ const MENU_ICONE: &[EntreeMenu] = &[EntreeMenu::aller_a("accueil", "Accueil")];
 // s'arrête, demande attention), elle appelle `fenetre::icone::changer`. Sans cet appel, l'icône reste délavée sur
 // « Rien d'actif », même quand l'appli travaille.
 
-fn main() {
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    // Le banc d'essai tourne dans ce processus à part, sans fenêtre de l'appli ni accès aux données.
+    if let Some((premier, reste)) = arguments.split_first()
+        && premier == "--banc"
+    {
+        return banc(reste);
+    }
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(
         tauri::generate_context!(),
@@ -53,4 +62,19 @@ fn main() {
         appli = appli.reprendre(ancien, reprise::reprendre);
     }
     fenetre::lancer(IDENTITE, appli);
+    ExitCode::SUCCESS
+}
+
+/// Lance le banc et écrit son rapport sur la sortie standard, que l'appli lit : aucun fichier n'est écrit à un chemin
+/// reçu en argument, le banc pouvant tourner en administrateur.
+fn banc(arguments: &[String]) -> ExitCode {
+    let rapport = aria_banc::passe::executer(arguments);
+    let ecrit = serde_json::to_string(&rapport)
+        .ok()
+        .is_some_and(|texte| writeln!(std::io::stdout(), "{texte}").is_ok());
+    match rapport.statut.as_str() {
+        aria_banc::passe::TERMINE if ecrit => ExitCode::SUCCESS,
+        aria_banc::passe::INTERROMPU => ExitCode::from(2),
+        _ => ExitCode::FAILURE,
+    }
 }

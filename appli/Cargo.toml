@@ -18,13 +18,15 @@ tauri-build = { version = "2.7.6", features = [] }
 # Le socle partagé des applis Aria (décision 0007). Dans le dépôt modèle, par son chemin ; init.ps1 le remplace par
 # la dépendance git du dépôt modèle, épinglée par le tag de sa version.
 # Provisoire : épinglé sur un commit tant que le modèle n'a pas publié la version qui contient les applis élevées.
+# Le banc d'essai, lancé par le même exe avec --banc.
+aria-banc = { path = "../banc" }
 aria-coeur = { git = "https://github.com/ZedjeK/Aria-Modele", rev = "95860e3dbd69dc06d6a3b6ed48f0b9ccc9627ec4", features = ["fenetre", "droits"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.12.7", features = ["tray-icon"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem"] }
+windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

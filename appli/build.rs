@@ -26,6 +26,11 @@ fn main() {
     commandes.extend_from_slice(COMMANDES_APPLI);
     let commandes = tauri_build::AppManifest::new().commands(commandes.leak());
     let mut attributs = tauri_build::Attributes::new().app_manifest(commandes);
+    // L'exe tourne en administrateur : ses bibliothèques ne se cherchent que dans System32, jamais à côté de lui
+    // (une fausse dxgi.dll posée dans le dossier d'un zip serait sinon chargée avec ses droits).
+    if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     println!("cargo:rerun-if-changed=administrateur.manifest");
     if ELEVEE_EN_PERMANENCE && std::env::var("PROFILE").is_ok_and(|p| p == "release") {
         let fenetre =

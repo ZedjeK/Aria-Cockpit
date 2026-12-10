@@ -51,6 +51,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 name = "aria-appli"
 version = "0.31.0"
 dependencies = [
+ "aria-banc",
  "aria-coeur",
  "serde",
  "serde_json",
@@ -64,6 +65,8 @@ dependencies = [
 name = "aria-banc"
 version = "0.31.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "windows",
 ]
 

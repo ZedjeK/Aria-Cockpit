@@ -4,5 +4,18 @@
 //! modifie aucun réglage de la carte.
 
 #[cfg(windows)]
+pub mod appareil;
+#[cfg(windows)]
 pub mod cuda;
+#[cfg(windows)]
+pub mod fenetre;
+pub mod images;
+pub mod mesures;
+pub mod options;
+#[cfg(windows)]
+pub mod passe;
+pub mod prereglage;
+#[cfg(windows)]
+pub mod rendu;
+pub mod scene;
 pub mod tensor;
