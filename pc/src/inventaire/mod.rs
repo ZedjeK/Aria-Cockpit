@@ -82,6 +82,7 @@ pub fn collecter() -> Result<Profil, String> {
             (disques, ecrans::lire(avis))
         });
         let historique = sur_un_fil(fils, mises_a_jour::lire);
+        let au_demarrage = sur_un_fil(fils, |_| crate::demarrage::scan::lister());
         let branches = sur_un_fil(fils, |avis| {
             (
                 ou_vide(peripheriques::lire(), "des périphériques", avis),
@@ -95,6 +96,7 @@ pub fn collecter() -> Result<Profil, String> {
         let (disques, ecrans) = reprendre(stockage, &mut avis)?;
         let (peripheriques, reseau) = reprendre(branches, &mut avis)?;
         let correctifs = reprendre(historique, &mut avis)?;
+        let demarrage = reprendre(au_demarrage, &mut avis)?;
         let jeux = jeux::bibliotheques(&etat.disque_systeme, &disques);
         let espace_systeme = jeux::espace(&etat.disque_systeme);
         let protections = Protections {
@@ -118,6 +120,7 @@ pub fn collecter() -> Result<Profil, String> {
             protections,
             batterie,
             jeux,
+            demarrage,
             espace_systeme,
             avertissements: avis,
         })

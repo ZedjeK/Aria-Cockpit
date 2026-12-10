@@ -16,6 +16,7 @@
   const onglets = [
     { id: 'Windows', titre: 'Windows' },
     { id: 'Privacy', titre: 'Confidentialité' },
+    { id: 'Startup', titre: 'Démarrage' },
     { id: 'Apps', titre: 'Applis' },
   ];
   const commentaires: Record<string, string> = {
@@ -23,6 +24,8 @@
       'Aperçu : rien n’est modifié tant que tu n’as pas cliqué sur « Appliquer ». Une sauvegarde et un point de restauration sont créés avant toute modification.',
     Privacy:
       'Limite les données envoyées à Microsoft et les publicités de Windows, et arrête des services inutiles. Aucun gain d’images par seconde : c’est pour ta vie privée.',
+    Startup:
+      'Ce qui se lance avec Windows. Désactiver ne désinstalle rien, et se défait. Garde les utilitaires de tes pilotes (audio, souris, clavier, NVIDIA…).',
     Apps: 'Les applications installées d’office par Windows ou en promotion. Seules celles présentes sont listées ; la désinstallation ne concerne que ton compte.',
   };
 

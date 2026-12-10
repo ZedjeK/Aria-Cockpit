@@ -526,6 +526,58 @@ pub(super) fn reseau_et_etat(contexte: &Contexte<'_>, constats: &mut Vec<Constat
     etat_de_windows(contexte, constats);
 }
 
+/// À partir de ce nombre de programmes désactivables, ils valent la peine d'être revus.
+const A_REVOIR: usize = 5;
+
+pub(super) fn demarrage(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
+    let actifs = contexte.profil.demarrage.iter().filter(|p| p.actif);
+    let noms = |gardes: bool| {
+        let mut noms: Vec<&str> = actifs
+            .clone()
+            .filter(|p| p.garde() == gardes)
+            .map(|p| p.affiche.as_str())
+            .collect();
+        noms.sort_by_key(|n| n.to_lowercase());
+        noms.dedup_by_key(|n| n.to_lowercase());
+        noms
+    };
+    let (libres, gardes) = (noms(false), noms(true));
+    let total = libres.len() + gardes.len();
+    if total == 0 {
+        return;
+    }
+    let programmes = if total == 1 {
+        "1 programme".to_owned()
+    } else {
+        format!("{total} programmes")
+    };
+    let titre = match libres.len() {
+        0 => format!("{programmes} au démarrage, tous gardés"),
+        1 => format!("{programmes} au démarrage, dont 1 désactivable"),
+        n => format!("{programmes} au démarrage, dont {n} désactivables"),
+    };
+    let detail = [
+        (!libres.is_empty()).then(|| format!("Désactivables : {}.", libres.join(", "))),
+        (!gardes.is_empty())
+            .then(|| format!("Gardés (sécurité de Windows, pilotes) : {}.", gardes.join(", "))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ");
+    let revoir = libres.len() >= A_REVOIR;
+    let gravite = if revoir { Gravite::Info } else { Gravite::Conforme };
+    let constat = Constat::nouveau("startup", gravite, titre, detail);
+    constats.push(if revoir {
+        constat.conseil(format!(
+            "Optimisation → Démarrage : {} programmes à revoir, désactivation réversible.",
+            libres.len()
+        ))
+    } else {
+        constat
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use time::{Date, Month};
@@ -668,5 +720,41 @@ mod tests {
         assert_eq!(constats.len(), 2);
         assert!(constats[0].titre.contains("(D:)"));
         assert!(constats[1].titre.contains("10 Go libres"));
+    }
+
+    #[test]
+    fn les_programmes_au_demarrage_se_comptent_a_part_des_gardes() {
+        use crate::demarrage::Programme;
+        let programme = |nom: &str, commande: &str, actif| Programme {
+            nom: nom.to_owned(),
+            affiche: nom.to_owned(),
+            commande: commande.to_owned(),
+            actif,
+            ..Programme::default()
+        };
+        let pilote = r"C:\windows\System32\DriverStore\FileRepository\x.inf_1\x.exe";
+        let libre = r"C:\Program Files\x\x.exe";
+        let mut profil = Profil {
+            demarrage: vec![
+                programme("Realtek", pilote, true),
+                programme("Spotify", libre, true),
+                programme("Opera GX", libre, true),
+                programme("Zoom", libre, false),
+            ],
+            ..Profil::default()
+        };
+        let constat = &jouer(demarrage, &profil)[0];
+        assert_eq!(constat.titre, "3 programmes au démarrage, dont 2 désactivables");
+        assert_eq!(
+            constat.detail,
+            "Désactivables : Opera GX, Spotify. Gardés (sécurité de Windows, pilotes) : Realtek."
+        );
+        assert_eq!((constat.gravite, &constat.conseil), (Gravite::Conforme, &None));
+        profil.demarrage = (1..=5)
+            .map(|i| programme(&format!("Outil {i}"), libre, true))
+            .collect();
+        assert_eq!(jouer(demarrage, &profil)[0].gravite, Gravite::Info);
+        profil.demarrage = vec![programme("Zoom", libre, false)];
+        assert!(jouer(demarrage, &profil).is_empty());
     }
 }

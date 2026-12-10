@@ -13,6 +13,7 @@ pub mod windows_reel;
 
 mod applis;
 mod confidentialite;
+mod demarrage;
 mod registre;
 mod windows_reglages;
 

@@ -3,6 +3,7 @@
 use serde::{Serialize, Serializer};
 use time::Date;
 
+use crate::demarrage::Programme;
 use crate::lecture;
 
 /// Une date au format AAAA-MM-JJ.
@@ -372,6 +373,8 @@ pub struct Profil {
     pub protections: Protections,
     pub batterie: Option<Batterie>,
     pub jeux: Vec<BibliothequeDeJeux>,
+    /// Ce qui se lance à l'ouverture de session.
+    pub demarrage: Vec<Programme>,
     pub espace_systeme: Option<EspaceDisque>,
     /// Ce qui n'a pas pu être détecté (rien de bloquant).
     pub avertissements: Vec<String>,
