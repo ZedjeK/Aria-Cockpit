@@ -1,0 +1,33 @@
+[package]
+name = "aria-appli"
+description = "L'appli Windows : fenêtre Tauri, interface Svelte, appels à Windows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Interface embarquée dans l'exe (build.ps1 l'active) ; sans elle, la fenêtre charge le serveur de développement.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+# Le socle partagé des applis Aria (décision 0007). Dans le dépôt modèle, par son chemin ; init.ps1 le remplace par
+# la dépendance git du dépôt modèle, épinglée par le tag de sa version.
+# Provisoire : épinglé sur un commit tant que le modèle n'a pas publié la version qui contient les applis élevées.
+aria-coeur = { git = "https://github.com/ZedjeK/Aria-Modele", rev = "95860e3dbd69dc06d6a3b6ed48f0b9ccc9627ec4", features = ["fenetre", "droits"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = { version = "2.12.7", features = ["tray-icon"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

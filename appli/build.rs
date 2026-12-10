@@ -1,0 +1,38 @@
+// Prépare la compilation Tauri : icône et version dans l'exe, et une autorisation par commande. Une commande absente
+// de ces listes n'est pas appelable depuis l'interface, même si le code Rust l'expose.
+//
+// Les commandes du socle viennent du socle lui-même (DEP_ARIA_COEUR_COMMANDES, publiée par son build.rs) : l'appli
+// ne liste que les siennes.
+
+/// Droits administrateur « en permanence » (docs/FICHE.md, décision 0017) : à passer à `true`, avec
+/// `.elevee_en_permanence()` dans main.rs. L'exe publié porte alors `administrateur.manifest` ; compilé en
+/// développement, il tourne sans droits, comme toute appli.
+const ELEVEE_EN_PERMANENCE: bool = true;
+
+/// Les commandes de l'appli (main.rs, `generate_handler!`).
+const COMMANDES_APPLI: &[&str] = &["mesurer_disque", "essayer_tache_longue"];
+
+fn main() {
+    let socle = std::env::var("DEP_ARIA_COEUR_COMMANDES").unwrap_or_default();
+    let mut commandes: Vec<&'static str> = socle
+        .split(',')
+        .filter(|c| !c.is_empty())
+        .map(|c| &*c.to_owned().leak())
+        .collect();
+    if commandes.is_empty() {
+        // Un script de build signale son échec en s'arrêtant : cargo affiche le message.
+        panic!("le socle (aria-coeur) n'a pas publié ses commandes");
+    }
+    commandes.extend_from_slice(COMMANDES_APPLI);
+    let commandes = tauri_build::AppManifest::new().commands(commandes.leak());
+    let mut attributs = tauri_build::Attributes::new().app_manifest(commandes);
+    println!("cargo:rerun-if-changed=administrateur.manifest");
+    if ELEVEE_EN_PERMANENCE && std::env::var("PROFILE").is_ok_and(|p| p == "release") {
+        let fenetre =
+            tauri_build::WindowsAttributes::new().app_manifest(include_str!("administrateur.manifest"));
+        attributs = attributs.windows_attributes(fenetre);
+    }
+    if let Err(erreur) = tauri_build::try_build(attributs) {
+        panic!("préparation de Tauri impossible : {erreur:#}");
+    }
+}

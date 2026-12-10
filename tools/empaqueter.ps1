@@ -1,86 +1,87 @@
 ﻿<#
 .SYNOPSIS
-Fabrique les deux zips d'une version d'Aria Cockpit et leurs empreintes, dans .work\release\.
+Fait le zip de la version et son empreinte, à partir de ce que build.ps1 a posé dans .work\sortie\.
 
 .DESCRIPTION
-Produit exactement ce que la release publie :
+Produit, dans .work\release\ :
+  Aria-Cockpit-<version>.zip          dossier racine Aria-Cockpit-<version>\ : ce que build.ps1 a produit,
+                                      LICENCES-TIERS.txt, BUILDINFO.txt et fichiers.txt
+  Aria-Cockpit-<version>.zip.sha256   « empreinte  nom du fichier »
 
-    Aria-Cockpit-<version>-autonome.zip   rien à installer (runtime .NET inclus)
-    Aria-Cockpit-<version>-leger.zip      pour les PC qui ont déjà le runtime .NET 10 Desktop
+fichiers.txt liste, un nom par ligne, tout ce que contient le dossier du zip (sauf lui-même). L'installation par l'exe
+et les mises à jour copient exactement cette liste ; un exe lancé sans ce fichier à côté de lui ne propose pas de
+s'installer.
 
-Chaque zip contient, à sa racine, Aria-Cockpit.exe, Aria-Bench.exe, LICENSE et THIRD-PARTY-NOTICES.txt, et rien
-d'autre : la mise à jour intégrée à l'appli cherche ces noms-là. À côté de chaque zip, un fichier .sha256
-(« empreinte  nom »).
-
-La version est celle de tools\version.ps1. Ne demande pas les droits administrateur et ne publie rien.
-
-    .\tools\empaqueter.ps1
+Commun à toutes les stacks. La version vient de tools\version.ps1.
 #>
 [CmdletBinding()]
 param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-$env:DOTNET_NOLOGO = '1'
 
 $racine = Split-Path -Parent $PSScriptRoot
+$nom = 'Aria-Cockpit'
 $version = "$(& (Join-Path $PSScriptRoot 'version.ps1') | Select-Object -Last 1)".Trim()
+# X.Y.Z, ou X.Y.Z-essai.N pour une version d'essai (décision 0014).
+if ($version -notmatch '\A\d+\.\d+\.\d+(-essai\.[1-9]\d*)?\z') {
+    throw "Version inattendue : « $version ». Attendu : X.Y.Z, ou X.Y.Z-essai.N."
+}
 
-$travail = Join-Path $racine '.work'
-$autonome = Join-Path $travail 'sortie'
-$leger = Join-Path $travail 'leger'
-$release = Join-Path $travail 'release'
+$sortie = Join-Path $racine '.work\sortie'
+if (-not (Test-Path -LiteralPath $sortie) -or -not (Get-ChildItem -LiteralPath $sortie -Force)) {
+    throw "Rien à empaqueter : .work\sortie\ est vide. Lance d'abord .\build.ps1."
+}
 
-# Une jonction à la place d'un de ces dossiers mènerait les suppressions qui suivent hors du dépôt.
-foreach ($d in $travail, $leger, $release) {
+$release = Join-Path $racine '.work\release'
+# Une jonction à la place de .work ou de .work\release mènerait la suppression qui suit hors du dépôt.
+foreach ($d in (Join-Path $racine '.work'), $release) {
     if ((Test-Path -LiteralPath $d) -and ((Get-Item -LiteralPath $d -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "$d est un lien ou une jonction : rien n'est supprimé. Retire-le, puis relance."
     }
 }
-
-# Variante autonome : c'est ce que fait build.ps1, dans .work\sortie\
-& (Join-Path $racine 'build.ps1')
-
-# Variante légère : les mêmes programmes, sans le runtime .NET
-if (Test-Path -LiteralPath $leger) { Remove-Item -LiteralPath $leger -Recurse -Force }
-& dotnet publish (Join-Path $racine 'src\Aria.Gui') -c Release '-p:SelfContained=false' -o $leger
-if ($LASTEXITCODE -ne 0) { throw "La compilation légère d'Aria Cockpit a échoué." }
-& dotnet publish (Join-Path $racine 'src\Aria.Bench') -c Release -r win-x64 '-p:SelfContained=false' -o $leger
-if ($LASTEXITCODE -ne 0) { throw "La compilation légère du banc d'essai a échoué." }
-
 if (Test-Path -LiteralPath $release) { Remove-Item -LiteralPath $release -Recurse -Force }
-New-Item -ItemType Directory -Path $release | Out-Null
+$dossier = Join-Path $release "$nom-$version"
+New-Item -ItemType Directory -Path $dossier | Out-Null
 
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$attendus = 'Aria-Bench.exe', 'Aria-Cockpit.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.txt'
-
-foreach ($variante in @{ Nom = 'autonome'; Dossier = $autonome }, @{ Nom = 'leger'; Dossier = $leger }) {
-    $fichiers = @(
-        (Join-Path $variante.Dossier 'Aria-Cockpit.exe'),
-        (Join-Path $variante.Dossier 'Aria-Bench.exe'),
-        (Join-Path $racine 'LICENSE'),
-        (Join-Path $racine 'THIRD-PARTY-NOTICES.txt')
-    )
-    foreach ($f in $fichiers) {
-        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Fichier manquant pour le zip $($variante.Nom) : $f" }
-    }
-
-    $nom = "Aria-Cockpit-$version-$($variante.Nom).zip"
-    $zip = Join-Path $release $nom
-    Compress-Archive -LiteralPath $fichiers -DestinationPath $zip
-
-    # Le zip est relu : quatre fichiers à sa racine, ceux que la mise à jour intégrée attend, et rien d'autre
-    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-    try { $contenu = @($archive.Entries | ForEach-Object { $_.FullName } | Sort-Object) }
-    finally { $archive.Dispose() }
-    if (($contenu -join '|') -ne ($attendus -join '|')) {
-        throw "$nom ne contient pas ce qui est attendu. Trouvé : $($contenu -join ', ')."
-    }
-
-    $empreinte = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath "$zip.sha256" -Value "$empreinte  $nom`n" -Encoding ascii -NoNewline
-    Write-Host ("{0}  {1}  {2:N1} Mo" -f $empreinte, $nom, ((Get-Item -LiteralPath $zip).Length / 1MB))
+Get-ChildItem -LiteralPath $sortie -Force | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $dossier -Recurse -Force
 }
+Copy-Item -LiteralPath (Join-Path $racine 'LICENCES-TIERS.txt') -Destination $dossier -Force
 
-Write-Host "Prêt : $release"
+# BUILDINFO.txt : de quoi retrouver d'où vient ce zip. La stack peut ajouter les versions de ses outils dans .work\outils.txt.
+# Sous PowerShell 5.1, une sortie d'erreur de git redirigée arrêterait le script : on la tolère le temps de l'appel.
+$ErrorActionPreference = 'Continue'
+$commit = "$(git -C $racine rev-parse HEAD 2>$null)".Trim()
+$ErrorActionPreference = 'Stop'
+$lignes = @(
+    "$nom $version",
+    "Commit : $commit",
+    "Date   : $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')) UTC"
+)
+# La taille de l'exe, à comparer au budget de la fiche projet (docs\FICHE.md).
+$exe = Join-Path $dossier "$nom.exe"
+if (Test-Path -LiteralPath $exe -PathType Leaf) {
+    $octets = (Get-Item -LiteralPath $exe).Length
+    $mo = [math]::Round($octets / 1MB, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
+    $lignes += "Taille de l'exe : $mo Mo ($octets octets)"
+}
+$outils = Join-Path $racine '.work\outils.txt'
+if (Test-Path -LiteralPath $outils) { $lignes += '', 'Outils :'; $lignes += Get-Content -LiteralPath $outils -Encoding UTF8 }
+[IO.File]::WriteAllLines((Join-Path $dossier 'BUILDINFO.txt'), [string[]]$lignes, (New-Object Text.UTF8Encoding($false)))
+
+# fichiers.txt : la liste de ce que livre cette version, pour l'installation et les mises à jour.
+# Seulement des fichiers à la racine du dossier : un sous-dossier ne se copierait pas.
+if (@(Get-ChildItem -LiteralPath $dossier -Directory).Count -gt 0) {
+    throw "Le dossier du zip contient un sous-dossier : l'installation par l'exe ne copie que des fichiers. Range tout à la racine de .work\sortie\."
+}
+$liste = @(Get-ChildItem -LiteralPath $dossier -File | ForEach-Object Name | Sort-Object)
+[IO.File]::WriteAllLines((Join-Path $dossier 'fichiers.txt'), [string[]]$liste, (New-Object Text.UTF8Encoding($false)))
+
+$zip = Join-Path $release "$nom-$version.zip"
+Compress-Archive -LiteralPath $dossier -DestinationPath $zip
+$empreinte = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$zip.sha256", "$empreinte  $nom-$version.zip`n", (New-Object Text.UTF8Encoding($false)))
+
+Write-Host "Zip       : $zip"
+Write-Host "Empreinte : $empreinte"

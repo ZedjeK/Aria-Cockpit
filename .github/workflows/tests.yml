@@ -1,7 +1,7 @@
-# Tests automatiques d'Aria Cockpit, sur une machine Windows de GitHub (sans carte NVIDIA, Windows en anglais) :
-# à chaque PR vers main et à chaque push sur main. Les tests n'utilisent ni le matériel ni le système,
-# ils doivent donc passer ici comme sur n'importe quel PC.
-
+# Tests : sur chaque PR vers main et sur chaque push sur main.
+#
+# Aucun filtre de chemins (paths, paths-ignore) : un workflow ignoré laisserait le check « tests » en attente et
+# bloquerait toute PR, puisque le ruleset de main l'exige.
 name: Tests
 
 on:
@@ -9,31 +9,69 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # Lancé par « Monter le socle » sur sa branche : une PR ouverte par le jeton d'un workflow ne déclenche rien.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  tests:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
+concurrency:
+  group: tests-${{ github.ref }}
+  # Seulement sur les PR : deux fusions rapprochées n'annulent pas le run de main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  tests: # ce nom est celui que le ruleset exige : ne jamais le renommer
+    runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          dotnet-version: 10.0.x
+          # Version exacte de Node.js dans .node-version : à monter à la main, par une PR, comme rust-toolchain.toml
+          # (Dependabot ne le suit pas).
+          node-version-file: .node-version
 
-      - name: Machine de test
+      - name: Rust (la version de rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Seule main enregistre le cache ; les PR le lisent sans pouvoir le remplacer. La release n'en restaure aucun.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # cargo-deny (tools\tester.ps1, deny.toml) et cargo-about (tools\licences-rust.ps1), à des versions exactes,
+      # binaires vérifiés par l'action : à monter à la main, par une PR (Dependabot ne suit que l'action).
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.20.2,cargo-about@0.9.3
+
+      # Règles et exceptions dans PSScriptAnalyzerSettings.psd1. Le module est installé à une version exacte :
+      # à monter à la main, par une PR, comme les autres outils (Dependabot ne le suit pas).
+      - name: Analyse des scripts PowerShell
         run: |
-          "Windows : $([Environment]::OSVersion.VersionString)"
-          "Langue : $((Get-Culture).Name)"
-          "Cartes graphiques : $((Get-CimInstance Win32_VideoController).Name -join ', ')"
+          Install-PSResource -Name PSScriptAnalyzer -Version '[1.25.0]' -Repository PSGallery -TrustRepository -Quiet
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+          $remarques = @(Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1)
+          if ($remarques.Count -gt 0) {
+            $remarques | Format-Table Severity, RuleName, ScriptName, Line, Message -AutoSize -Wrap | Out-String -Width 220 | Write-Host
+            throw "PSScriptAnalyzer : $($remarques.Count) remarque(s) à corriger."
+          }
+          Write-Host 'PSScriptAnalyzer : aucune remarque.'
 
-      - name: Lancer les tests
+      - name: Tests
+        run: ./tools/tester.ps1
+
+      # Les scripts .ps1 doivent aussi tourner sous Windows PowerShell 5.1, celui livré avec Windows.
+      # Même job : le check exigé par le ruleset garde son nom « tests ».
+      - name: Tests sous Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
         run: ./tools/tester.ps1
