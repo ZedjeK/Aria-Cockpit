@@ -14,6 +14,7 @@ use crate::images::Verification;
 use crate::mesures::{self, Resume, Temps};
 use crate::options::{Options, libelle, taille};
 use crate::rendu::Rendu;
+use crate::stabilite::{self, verdict::Stabilite};
 
 /// Intervalle entre deux images de contrôle.
 const INTERVALLE_DE_CONTROLE: Duration = Duration::from_secs(3);
@@ -52,6 +53,8 @@ pub struct Rapport {
     pub carte: Option<Carte>,
     pub contexte: Option<Contexte>,
     pub resultats: Vec<Passe>,
+    /// Le verdict d'un contrôle de stabilité, à la place des passes de rendu.
+    pub stabilite: Option<Stabilite>,
     pub remarques: Vec<String>,
     pub erreurs: Vec<String>,
 }
@@ -65,7 +68,10 @@ pub fn executer(arguments: &[String]) -> Rapport {
         options: arguments.join(" "),
         ..Rapport::default()
     };
-    let issue = Options::lire(arguments).and_then(|options| mesurer(&options, &mut rapport));
+    let issue = Options::lire(arguments).and_then(|options| match options.controle {
+        Some(controle) => stabilite::controler(controle, &options, &mut rapport),
+        None => mesurer(&options, &mut rapport),
+    });
     match issue {
         Ok(true) => TERMINE.clone_into(&mut rapport.statut),
         Ok(false) => INTERROMPU.clone_into(&mut rapport.statut),

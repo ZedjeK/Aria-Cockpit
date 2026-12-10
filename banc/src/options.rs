@@ -1,14 +1,32 @@
 //! Les options du banc, lues sur la ligne de commande. Sans option : préréglage Élevé, les trois définitions à la
-//! suite, 20 secondes chacune, en plein écran.
+//! suite, 20 secondes chacune, en plein écran. Avec un contrôle de stabilité, pas de rendu : la carte calcule et le
+//! résultat est vérifié.
 
 use std::time::Duration;
+
+use serde::Serialize;
 
 use crate::prereglage::Prereglage;
 
 const DEFINITIONS: [u32; 3] = [1080, 1440, 2160];
 const DUREE: Duration = Duration::from_secs(20);
 const CHAUFFE: Duration = Duration::from_secs(3);
-const AIDE: &str = "--banc [--qualite faible|moyen|eleve|ultra|tout] [--def 1080|1440|2160|tout] [--duree secondes] [--fenetre]";
+const AIDE: &str = "--banc [--qualite faible|moyen|eleve|ultra|tout] [--def 1080|1440|2160|tout] [--duree secondes] [--fenetre] [--calcul|--vram|--tenseurs|--transitions] [--auto-controle] [--precedent Go/s]";
+
+/// Un contrôle de stabilité, à la place du rendu 3D.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Controle {
+    /// Calcul vérifié à pleine puissance : les fautes du cœur.
+    Calcul,
+    /// Calcul seul, puis mémoire vidéo seule : données corrompues et bande passante.
+    #[default]
+    Memoire,
+    /// Calcul INT8 des cœurs Tensor, vérifié bit à bit.
+    Tenseurs,
+    /// Repos puis rafales de plus en plus chargées : la stabilité quand la carte change d'état.
+    Transitions,
+}
 
 /// Ce que le banc doit faire.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +36,12 @@ pub struct Options {
     pub duree: Duration,
     pub chauffe: Duration,
     pub fenetre: bool,
+    pub controle: Option<Controle>,
+    /// Des erreurs sont faites exprès : le contrôle doit toutes les retrouver.
+    pub auto_controle: bool,
+    /// Bande passante en lecture du palier mémoire précédent, en Go/s. Un nombre et non un fichier : le banc, qui
+    /// peut tourner en administrateur, ne lit rien à un chemin reçu de l'extérieur.
+    pub precedente_go_s: Option<f64>,
 }
 
 impl Default for Options {
@@ -28,6 +52,9 @@ impl Default for Options {
             duree: DUREE,
             chauffe: CHAUFFE,
             fenetre: false,
+            controle: None,
+            auto_controle: false,
+            precedente_go_s: None,
         }
     }
 }
@@ -120,8 +147,26 @@ impl Options {
                     options.duree = Duration::from_secs(secondes);
                 }
                 "--fenetre" => options.fenetre = true,
+                "--calcul" => options.controle = Some(Controle::Calcul),
+                "--vram" => options.controle = Some(Controle::Memoire),
+                "--tenseurs" => options.controle = Some(Controle::Tenseurs),
+                "--transitions" => options.controle = Some(Controle::Transitions),
+                "--auto-controle" => options.auto_controle = true,
+                "--precedent" => {
+                    let texte = valeur()?;
+                    let debit = texte
+                        .parse()
+                        .ok()
+                        .filter(|d: &f64| d.is_finite() && *d > 0.0)
+                        .ok_or_else(|| format!("Bande passante invalide : « {texte} » (en Go/s)."))?;
+                    options.precedente_go_s = Some(debit);
+                }
                 _ => return Err(format!("Option inconnue : « {argument} ». Utilisation : {AIDE}")),
             }
+        }
+        // Sans contrôle nommé, l'auto-contrôle porte sur la mémoire et le calcul ensemble.
+        if options.auto_controle && options.controle.is_none() {
+            options.controle = Some(Controle::Memoire);
         }
         Ok(options)
     }
@@ -160,8 +205,35 @@ mod tests {
             "--qualite",
             "--sortie a.json",
             "--def ,",
+            "--precedent -1",
+            "--precedent nan",
+            "--precedent inf",
+            "--precedent palier.json",
         ] {
             assert!(lire(faux).is_err(), "{faux}");
         }
+    }
+
+    #[test]
+    fn les_controles_de_stabilite_se_choisissent() {
+        for (texte, controle) in [
+            ("--calcul", Controle::Calcul),
+            ("--vram", Controle::Memoire),
+            ("--tenseurs", Controle::Tenseurs),
+            ("--transitions", Controle::Transitions),
+        ] {
+            assert_eq!(lire(texte).unwrap().controle, Some(controle), "{texte}");
+        }
+        let options = lire("--vram --duree 90 --precedent 702.4").unwrap();
+        assert_eq!(options.precedente_go_s, Some(702.4));
+        assert_eq!(options.duree, Duration::from_secs(90));
+    }
+
+    #[test]
+    fn l_auto_controle_seul_porte_sur_la_memoire_et_garde_un_controle_nomme() {
+        assert_eq!(lire("--auto-controle").unwrap().controle, Some(Controle::Memoire));
+        let options = lire("--transitions --auto-controle").unwrap();
+        assert_eq!(options.controle, Some(Controle::Transitions));
+        assert!(options.auto_controle);
     }
 }

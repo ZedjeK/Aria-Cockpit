@@ -24,7 +24,7 @@ const ATTENTE_MAX_MS: u32 = 10_000;
 pub type Resultat<T> = Result<T, String>;
 
 /// Explique un échec Direct3D : il veut presque toujours dire que le pilote a lâché.
-fn expliquer(code: i32) -> String {
+pub(crate) fn expliquer(code: i32) -> String {
     // La représentation des HRESULT est la même en signé et non signé.
     match u32::from_ne_bytes(code.to_ne_bytes()) {
         0x887A_0005 => {
@@ -87,6 +87,91 @@ fn nom_de(description: &[u16]) -> String {
         .to_owned()
 }
 
+/// La carte retenue, avant qu'on s'en serve.
+pub(crate) struct Choix {
+    fabrique: IDXGIFactory6,
+    pub(crate) adaptateur: IDXGIAdapter1,
+    pub(crate) device: ID3D12Device,
+    pub(crate) carte: Carte,
+    /// Identifiant local de la carte : il permet de retrouver la même côté CUDA et dans les compteurs de Windows.
+    pub(crate) luid: [u8; 8],
+    /// Mémoire dédiée de la carte, en octets.
+    pub(crate) memoire_dediee: u64,
+}
+
+/// Choisit la carte la plus performante (NVIDIA d'abord) qui sait Direct3D 12.
+pub(crate) fn choisir() -> Resultat<Choix> {
+    // SAFETY : création d'une fabrique DXGI, sans pointeur de notre part.
+    let fabrique: IDXGIFactory6 =
+        unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)) }.pendant("l'accès à DXGI")?;
+
+    let mut candidates: Vec<(IDXGIAdapter1, DXGI_ADAPTER_DESC1)> = Vec::new();
+    for rang in 0.. {
+        // SAFETY : énumération ; l'erreur marque la fin de la liste.
+        let Ok(adaptateur) = (unsafe {
+            fabrique.EnumAdapterByGpuPreference::<IDXGIAdapter1>(rang, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE)
+        }) else {
+            break;
+        };
+        // SAFETY : l'adaptateur vient d'être rendu par DXGI.
+        let description = unsafe { adaptateur.GetDesc1() }.pendant("la lecture de la carte")?;
+        let logicielle =
+            i32::try_from(description.Flags).is_ok_and(|f| f & DXGI_ADAPTER_FLAG_SOFTWARE.0 != 0);
+        if !logicielle {
+            candidates.push((adaptateur, description));
+        }
+    }
+    let cartes_detectees = candidates
+        .iter()
+        .map(|(_, d)| {
+            format!(
+                "{} ({} Mo)",
+                nom_de(&d.Description),
+                d.DedicatedVideoMemory / (1024 * 1024)
+            )
+        })
+        .collect();
+    // NVIDIA d'abord, sinon l'ordre de Windows ; la première qui accepte le niveau 12_0.
+    candidates.sort_by_key(|(_, d)| d.VendorId != VENDEUR_NVIDIA);
+    let (adaptateur, description, device) = candidates
+        .into_iter()
+        .find_map(|(adaptateur, description)| {
+            let mut device: Option<ID3D12Device> = None;
+            // SAFETY : adaptateur valide, pointeur vers une option locale.
+            unsafe { D3D12CreateDevice(&adaptateur, D3D_FEATURE_LEVEL_12_0, &mut device) }.ok()?;
+            Some((adaptateur, description, device?))
+        })
+        .ok_or("Aucune carte graphique Direct3D 12 (niveau 12_0) n'a été trouvée.")?;
+
+    // SAFETY : adaptateur valide, GUID constant.
+    let umd = unsafe { adaptateur.CheckInterfaceSupport(&IDXGIDevice::IID) };
+    let (pilote_windows, pilote_nvidia) = match umd {
+        Ok(version) => versions_du_pilote(version, description.VendorId == VENDEUR_NVIDIA),
+        Err(_) => ("inconnue".to_owned(), None),
+    };
+    let carte = Carte {
+        nom: nom_de(&description.Description),
+        vendor_id: format!("0x{:04X}", description.VendorId),
+        device_id: format!("0x{:04X}", description.DeviceId),
+        memoire_mo: u64::try_from(description.DedicatedVideoMemory / (1024 * 1024)).unwrap_or(0),
+        pilote_windows,
+        pilote_nvidia,
+        cartes_detectees,
+    };
+    let mut luid = [0_u8; 8];
+    let (bas, haut) = luid.split_at_mut(4);
+    bas.copy_from_slice(&description.AdapterLuid.LowPart.to_le_bytes());
+    haut.copy_from_slice(&description.AdapterLuid.HighPart.to_le_bytes());
+    Ok(Choix {
+        fabrique,
+        memoire_dediee: u64::try_from(description.DedicatedVideoMemory).unwrap_or(0),
+        adaptateur,
+        device,
+        carte,
+        luid,
+    })
+}
+
 /// La carte, sa file, sa chaîne d'affichage et la synchronisation.
 pub struct Appareil {
     pub(crate) device: ID3D12Device,
@@ -115,68 +200,13 @@ impl Appareil {
     /// # Errors
     /// Aucune carte Direct3D 12, ou refus de Windows.
     pub fn ouvrir(fenetre: HWND, largeur: u32, hauteur: u32, remarques: &mut Vec<String>) -> Resultat<Self> {
-        // SAFETY : création d'une fabrique DXGI, sans pointeur de notre part.
-        let fabrique: IDXGIFactory6 =
-            unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)) }.pendant("l'accès à DXGI")?;
-
-        let mut candidates: Vec<(IDXGIAdapter1, DXGI_ADAPTER_DESC1)> = Vec::new();
-        for rang in 0.. {
-            // SAFETY : énumération ; l'erreur marque la fin de la liste.
-            let Ok(adaptateur) = (unsafe {
-                fabrique
-                    .EnumAdapterByGpuPreference::<IDXGIAdapter1>(rang, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE)
-            }) else {
-                break;
-            };
-            // SAFETY : l'adaptateur vient d'être rendu par DXGI.
-            let description = unsafe { adaptateur.GetDesc1() }.pendant("la lecture de la carte")?;
-            let logicielle =
-                i32::try_from(description.Flags).is_ok_and(|f| f & DXGI_ADAPTER_FLAG_SOFTWARE.0 != 0);
-            if !logicielle {
-                candidates.push((adaptateur, description));
-            }
-        }
-        let cartes_detectees = candidates
-            .iter()
-            .map(|(_, d)| {
-                format!(
-                    "{} ({} Mo)",
-                    nom_de(&d.Description),
-                    d.DedicatedVideoMemory / (1024 * 1024)
-                )
-            })
-            .collect();
-        // NVIDIA d'abord, sinon l'ordre de Windows ; la première qui accepte le niveau 12_0.
-        candidates.sort_by_key(|(_, d)| d.VendorId != VENDEUR_NVIDIA);
-        let (adaptateur, description, device) = candidates
-            .into_iter()
-            .find_map(|(adaptateur, description)| {
-                let mut device: Option<ID3D12Device> = None;
-                // SAFETY : adaptateur valide, pointeur vers une option locale.
-                unsafe { D3D12CreateDevice(&adaptateur, D3D_FEATURE_LEVEL_12_0, &mut device) }.ok()?;
-                Some((adaptateur, description, device?))
-            })
-            .ok_or("Aucune carte graphique Direct3D 12 (niveau 12_0) n'a été trouvée.")?;
-
-        // SAFETY : adaptateur valide, GUID constant.
-        let umd = unsafe { adaptateur.CheckInterfaceSupport(&IDXGIDevice::IID) };
-        let (pilote_windows, pilote_nvidia) = match umd {
-            Ok(version) => versions_du_pilote(version, description.VendorId == VENDEUR_NVIDIA),
-            Err(_) => ("inconnue".to_owned(), None),
-        };
-        let carte = Carte {
-            nom: nom_de(&description.Description),
-            vendor_id: format!("0x{:04X}", description.VendorId),
-            device_id: format!("0x{:04X}", description.DeviceId),
-            memoire_mo: u64::try_from(description.DedicatedVideoMemory / (1024 * 1024)).unwrap_or(0),
-            pilote_windows,
-            pilote_nvidia,
-            cartes_detectees,
-        };
-        let mut luid = [0_u8; 8];
-        let (bas, haut) = luid.split_at_mut(4);
-        bas.copy_from_slice(&description.AdapterLuid.LowPart.to_le_bytes());
-        haut.copy_from_slice(&description.AdapterLuid.HighPart.to_le_bytes());
+        let Choix {
+            fabrique,
+            device,
+            carte,
+            luid,
+            ..
+        } = choisir()?;
 
         let descripteur_file = D3D12_COMMAND_QUEUE_DESC {
             Type: D3D12_COMMAND_LIST_TYPE_DIRECT,

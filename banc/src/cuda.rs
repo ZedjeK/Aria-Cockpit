@@ -4,6 +4,7 @@
 //! La bibliothèque est chargée depuis `System32` seulement : l'appli tourne en administrateur, une DLL posée à côté
 //! de l'exe ne doit pas être prise. Un contexte CUDA appartient au fil qui l'a créé : [`Contexte`] ne change pas de fil.
 
+use std::collections::BTreeSet;
 use std::ffi::{CStr, c_char, c_void};
 use std::fmt;
 use std::marker::PhantomData;
@@ -395,6 +396,8 @@ pub struct Bilan {
     pub elements_faux: u64,
     /// Écarts des premiers lancements fautifs.
     pub premiers: Vec<tensor::Ecart>,
+    /// Les warps qui ont donné au moins un résultat faux : toujours les mêmes, ou au hasard.
+    pub warps_fautifs: BTreeSet<usize>,
     /// L'auto-contrôle a-t-il vu tous les résultats d'une faute faite exprès ? `None` s'il n'était pas demandé.
     pub faute_vue: Option<bool>,
     /// Débit médian, en milliers de milliards d'opérations INT8 par seconde : une information, pas un verdict.
@@ -402,15 +405,17 @@ pub struct Bilan {
 }
 
 /// Fait travailler les cœurs Tensor tant que `continuer` le dit, et vérifie chaque résultat. Avec `auto_controle`, un
-/// lancement est d'abord fait avec un segment de plus : tous ses résultats doivent différer.
+/// lancement est d'abord fait avec un segment de plus : tous ses résultats doivent différer. `bilan` garde ce qui a été
+/// fait si la carte lâche en route.
 ///
 /// # Errors
 /// Le pilote refuse le noyau, ou la carte faute pendant le calcul.
 pub fn tester_tensor(
     contexte: &mut Contexte,
     auto_controle: bool,
+    bilan: &mut Bilan,
     mut continuer: impl FnMut() -> bool,
-) -> Result<Bilan, Erreur> {
+) -> Result<(), Erreur> {
     let reservoir = tensor::Reservoir::nouveau();
     let totaux = reservoir.totaux();
     let noyau = contexte.charger_noyau()?;
@@ -450,7 +455,6 @@ pub fn tester_tensor(
     let segments = (DUREE_VISEE.as_secs_f64() / par_segment).clamp(1.0, 4096.0) as u32;
     let attendus = tensor::attendus(&totaux, segments);
 
-    let mut bilan = Bilan::default();
     let par_lancement_u64 = u64::try_from(par_lancement).unwrap_or(0);
     if auto_controle {
         contexte.lancer(noyau, blocs, arguments(premiere, segments + 1))?;
@@ -479,6 +483,7 @@ pub fn tester_tensor(
             contexte.relire(sortie, &mut obtenus)?;
             let ecarts = tensor::comparer(&obtenus, &attendus);
             bilan.elements_faux += ecarts.elements_faux;
+            bilan.warps_fautifs.extend(ecarts.warps_fautifs);
             let place = 16_usize.saturating_sub(bilan.premiers.len());
             bilan.premiers.extend(ecarts.premiers.into_iter().take(place));
             bilan.executions += 1;
@@ -487,7 +492,7 @@ pub fn tester_tensor(
     }
     debits.sort_by(f64::total_cmp);
     bilan.tops_median = debits.get(debits.len() / 2).copied().unwrap_or(0.0);
-    Ok(bilan)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -509,7 +514,11 @@ mod tests {
         let mut contexte = Contexte::ouvrir(None).unwrap();
         println!("{} (capacité {})", contexte.nom(), contexte.capacite());
         let depart = Instant::now();
-        let bilan = tester_tensor(&mut contexte, true, || depart.elapsed() < Duration::from_secs(5)).unwrap();
+        let mut bilan = Bilan::default();
+        tester_tensor(&mut contexte, true, &mut bilan, || {
+            depart.elapsed() < Duration::from_secs(5)
+        })
+        .unwrap();
         println!("{bilan:?}");
         assert_eq!(bilan.faute_vue, Some(true), "la faute faite exprès doit être vue");
         assert!(bilan.executions >= 4);

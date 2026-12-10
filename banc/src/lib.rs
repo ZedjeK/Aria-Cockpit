@@ -18,4 +18,5 @@ pub mod prereglage;
 #[cfg(windows)]
 pub mod rendu;
 pub mod scene;
+pub mod stabilite;
 pub mod tensor;
