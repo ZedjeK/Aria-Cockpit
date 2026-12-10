@@ -2,6 +2,7 @@
 //! et les tests en donnent une imitation.
 
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
+use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
 
 /// La ruche du registre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -69,6 +70,16 @@ pub trait Systeme: Send + Sync {
     fn ecrire_bios_dell(&self, attribut: &str, valeur: &str) -> Issue;
     /// Change le « Battery Health Manager » d'un BIOS HP, parmi les choix qu'il propose.
     fn ecrire_bios_hp(&self, valeur: &str) -> Issue;
+
+    /// Un réglage du profil global du pilote NVIDIA.
+    fn pilote_lire(&self, identifiant: u32) -> Issue<ValeurPilote>;
+    fn pilote_ecrire(&self, identifiant: u32, valeur: u32) -> Issue;
+    /// Remet la valeur d'usine : le réglage quitte le profil.
+    fn pilote_retablir(&self, identifiant: u32) -> Issue;
+    /// L'état G-SYNC d'un écran, relu à chaque appel.
+    fn vrr(&self, sortie: &str) -> Option<EtatVrr>;
+    fn couleurs(&self, sortie: &str) -> Issue<Couleurs>;
+    fn regler_couleurs(&self, sortie: &str, politique: Politique, plage: Plage) -> Issue;
 
     /// Crée un point de restauration ; rend ce qui s'est passé, dans les deux cas.
     fn point_de_restauration(&self, description: &str) -> (bool, String);

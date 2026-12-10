@@ -6,6 +6,7 @@ use time::Date;
 use crate::charge::LimiteDeCharge;
 use crate::demarrage::Programme;
 use crate::lecture;
+use crate::pilote::PiloteNvidia;
 
 /// Une date au format AAAA-MM-JJ.
 fn jour<S: Serializer>(date: &Option<Date>, s: S) -> Result<S::Ok, S::Error> {
@@ -374,6 +375,8 @@ pub struct Profil {
     pub protections: Protections,
     pub batterie: Option<Batterie>,
     pub limite_de_charge: Option<LimiteDeCharge>,
+    /// Ce que le pilote NVIDIA a répondu ; absent sans carte NVIDIA.
+    pub pilote_nvidia: Option<PiloteNvidia>,
     pub jeux: Vec<BibliothequeDeJeux>,
     /// Ce qui se lance à l'ouverture de session.
     pub demarrage: Vec<Programme>,

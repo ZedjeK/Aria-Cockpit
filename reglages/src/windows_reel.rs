@@ -33,8 +33,10 @@ use winreg::{RegKey, RegValue};
 use wmi::{Variant, WMIConnection};
 
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
+use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
 
 use crate::systeme::{Donnee, Issue, Ruche, Systeme};
+use crate::windows_pilote;
 
 /// Aucune fenêtre de console pour les programmes lancés.
 const SANS_FENETRE: u32 = 0x0800_0000;
@@ -554,6 +556,30 @@ impl Systeme for Windows {
         Err(format!(
             "Le BIOS HP a refusé « {valeur} » ({motif}, code {code})."
         ))
+    }
+
+    fn pilote_lire(&self, identifiant: u32) -> Issue<ValeurPilote> {
+        aria_pc::nvapi::Session::ouvrir()?.lire(identifiant)
+    }
+
+    fn pilote_ecrire(&self, identifiant: u32, valeur: u32) -> Issue {
+        windows_pilote::ecrire(identifiant, valeur)
+    }
+
+    fn pilote_retablir(&self, identifiant: u32) -> Issue {
+        windows_pilote::retablir(identifiant)
+    }
+
+    fn vrr(&self, sortie: &str) -> Option<EtatVrr> {
+        aria_pc::nvapi::lire_vrr(sortie)
+    }
+
+    fn couleurs(&self, sortie: &str) -> Issue<Couleurs> {
+        aria_pc::nvapi::lire_couleurs(sortie)
+    }
+
+    fn regler_couleurs(&self, sortie: &str, politique: Politique, plage: Plage) -> Issue {
+        windows_pilote::regler_couleurs(sortie, politique, plage)
     }
 
     fn point_de_restauration(&self, description: &str) -> (bool, String) {

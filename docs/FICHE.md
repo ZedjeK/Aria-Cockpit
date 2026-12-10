@@ -39,6 +39,7 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7).
 - Limite de charge de la batterie, sur les portables Dell et HP : un réglage du BIOS, par l'interface WMI du
   fabricant (lot 5). Les méthodes ASUS et Lenovo de la 0.30 ne sont pas reprises.
+- Profil global du pilote NVIDIA et plage dynamique des écrans, après sauvegarde (lot 6).
 - Programmes au démarrage désactivés ou réactivés, là où Windows le note ; applications préinstallées retirées du
   compte, sur demande (lot 5).
 - Registre de la machine et de l'utilisateur : les réglages que l'appli applique, après sauvegarde (lot 5).

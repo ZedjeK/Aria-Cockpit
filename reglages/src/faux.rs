@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
+use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
 
 use crate::systeme::{Donnee, Issue, Ruche, Systeme};
 
@@ -28,6 +29,9 @@ pub(crate) struct Etat {
     pub(crate) recall: bool,
     pub(crate) charge: Option<LimiteDeCharge>,
     pub(crate) bios: Vec<String>,
+    pub(crate) pilote: BTreeMap<u32, u32>,
+    pub(crate) vrr: Option<EtatVrr>,
+    pub(crate) couleurs: Option<Couleurs>,
 }
 
 #[derive(Default)]
@@ -229,6 +233,43 @@ impl Systeme for Faux {
 
     fn ecrire_bios_hp(&self, valeur: &str) -> Issue {
         self.etat().bios.push(valeur.to_owned());
+        Ok(())
+    }
+
+    fn pilote_lire(&self, identifiant: u32) -> Issue<ValeurPilote> {
+        let valeur = self.etat().pilote.get(&identifiant).copied();
+        Ok(ValeurPilote {
+            valeur,
+            choisie: valeur.is_some(),
+        })
+    }
+
+    fn pilote_ecrire(&self, identifiant: u32, valeur: u32) -> Issue {
+        self.etat().pilote.insert(identifiant, valeur);
+        Ok(())
+    }
+
+    fn pilote_retablir(&self, identifiant: u32) -> Issue {
+        self.etat().pilote.remove(&identifiant);
+        Ok(())
+    }
+
+    fn vrr(&self, _: &str) -> Option<EtatVrr> {
+        self.etat().vrr
+    }
+
+    fn couleurs(&self, _: &str) -> Issue<Couleurs> {
+        self.etat()
+            .couleurs
+            .ok_or_else(|| "Couleurs illisibles".to_owned())
+    }
+
+    fn regler_couleurs(&self, _: &str, politique: Politique, plage: Plage) -> Issue {
+        self.etat().couleurs = Some(Couleurs {
+            politique,
+            plage,
+            rgb: true,
+        });
         Ok(())
     }
 

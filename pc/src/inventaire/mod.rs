@@ -104,6 +104,11 @@ pub fn collecter() -> Result<Profil, String> {
         let (peripheriques, reseau) = reprendre(branches, &mut avis)?;
         let correctifs = reprendre(historique, &mut avis)?;
         let demarrage = reprendre(au_demarrage, &mut avis)?;
+        // Après les écrans : le pilote répond pour ceux qu'il pilote.
+        let pilote_nvidia = cartes
+            .iter()
+            .any(|c| c.constructeur == Constructeur::Nvidia)
+            .then(|| crate::nvapi::analyser(&ecrans));
         let jeux = jeux::bibliotheques(&etat.disque_systeme, &disques);
         let espace_systeme = jeux::espace(&etat.disque_systeme);
         let protections = Protections {
@@ -127,6 +132,7 @@ pub fn collecter() -> Result<Profil, String> {
             protections,
             batterie,
             limite_de_charge,
+            pilote_nvidia,
             jeux,
             demarrage,
             espace_systeme,

@@ -16,11 +16,14 @@
   const tousLesOnglets = [
     { id: 'Windows', titre: 'Windows' },
     { id: 'Battery', titre: 'Batterie' },
+    { id: 'Nvidia', titre: 'NVIDIA' },
     { id: 'Privacy', titre: 'Confidentialité' },
     { id: 'Startup', titre: 'Démarrage' },
     { id: 'Apps', titre: 'Applis' },
   ];
   const commentaires: Record<string, string> = {
+    Nvidia:
+      'Le profil global du pilote : il vaut pour tous les jeux sans réglage propre. Ferme l’application NVIDIA avant d’appliquer, puis relis la page.',
     Battery: 'La limite de charge s’écrit dans le BIOS : elle reste après un redémarrage, et se défait ici.',
     Windows:
       'Aperçu : rien n’est modifié tant que tu n’as pas cliqué sur « Appliquer ». Une sauvegarde et un point de restauration sont créés avant toute modification.',
@@ -38,8 +41,10 @@
   let confirmer = $state(false);
   let bilan = $state<Bilan | null>(null);
 
-  // « Batterie » n’apparaît que sur un portable dont le BIOS expose sa limite de charge.
-  const onglets = $derived(tousLesOnglets.filter((o) => o.id !== 'Battery' || plan?.some((r) => r.categorie === 'Battery')));
+  // « Batterie » et « NVIDIA » n’apparaissent que si ce PC a de quoi les remplir.
+  const onglets = $derived(
+    tousLesOnglets.filter((o) => (o.id !== 'Battery' && o.id !== 'Nvidia') || plan?.some((r) => r.categorie === o.id)),
+  );
   const lignes = $derived((plan ?? []).filter((r) => r.categorie === onglet));
   const proposes = $derived(lignes.filter((r) => r.aChanger));
   const autres = $derived(lignes.filter((r) => !r.aChanger));

@@ -10,7 +10,10 @@ pub mod fiche;
 pub mod inventaire;
 pub mod lecture;
 #[cfg(windows)]
+pub mod nvapi;
+#[cfg(windows)]
 pub mod nvml;
+pub mod pilote;
 pub mod profil;
 pub mod resume;
 pub mod telemetrie;

@@ -15,7 +15,9 @@ mod applis;
 mod charge;
 mod confidentialite;
 mod demarrage;
+mod nvidia;
 mod registre;
+mod windows_pilote;
 mod windows_reglages;
 
 #[cfg(test)]

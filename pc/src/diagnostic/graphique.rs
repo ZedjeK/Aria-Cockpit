@@ -2,6 +2,7 @@
 
 use super::{Constat, Contexte, Gravite, date_fr, jours};
 use crate::catalogue;
+use crate::pilote::relie_a_nvidia;
 use crate::profil::{Connexion, Demarrage, Ecran, Profil};
 
 /// Le nombre de modèle qui suit « RTX », « GTX » ou « GT » : « RTX A4000 » → 4000.
@@ -420,10 +421,91 @@ pub(super) fn pilote(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
     });
 }
 
+/// Sans le pilote, les réglages NVIDIA ne sont pas proposés.
+pub(super) fn acces_au_pilote(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
+    let Some(pilote) = &contexte.profil.pilote_nvidia else {
+        return;
+    };
+    if let Some(erreur) = &pilote.erreur {
+        constats.push(
+            Constat::nouveau(
+                "nvidia.nvapi",
+                Gravite::Info,
+                "Réglages NVIDIA indisponibles",
+                format!(
+                    "Le pilote NVIDIA ne répond pas ({erreur}) : les réglages NVIDIA ne sont pas proposés."
+                ),
+            )
+            .conseil("Installe ou réinstalle le pilote NVIDIA, puis relance l'analyse."),
+        );
+    } else if let Some(erreur) = &pilote.erreur_reglages {
+        constats.push(
+            Constat::nouveau(
+                "nvidia.nvapi",
+                Gravite::Info,
+                "Réglages du pilote NVIDIA illisibles",
+                format!(
+                    "Lecture du profil global impossible ({erreur}) : seule la plage dynamique des écrans est proposée."
+                ),
+            )
+            .conseil("Ferme le Panneau de configuration NVIDIA et l'application NVIDIA, puis relance l'analyse."),
+        );
+    }
+}
+
+/// G-SYNC possible mais éteint : le réglage « G-SYNC » le rallume ; s'il est déjà sur un mode actif, c'est
+/// l'application NVIDIA qui le coupe.
+pub(super) fn g_sync(contexte: &Contexte<'_>, constats: &mut Vec<Constat>) {
+    let Some(pilote) = &contexte.profil.pilote_nvidia else {
+        return;
+    };
+    for ecran in contexte.profil.ecrans.iter().filter(|e| relie_a_nvidia(e)) {
+        let Some(vrr) = pilote.ecran(&ecran.sortie).and_then(|e| e.vrr) else {
+            continue;
+        };
+        if vrr.allume() {
+            constats.push(Constat::nouveau(
+                "nvidia.gsync",
+                Gravite::Conforme,
+                format!("G-SYNC actif : {}", ecran.nom),
+                format!(
+                    "Fréquence adaptative jusqu'à {} Hz : ni déchirure ni saccade quand les images par seconde varient.",
+                    ecran.frequence_max
+                ),
+            ));
+        } else if vrr.possible {
+            let gravite = if ecran.principal {
+                Gravite::Attention
+            } else {
+                Gravite::Info
+            };
+            constats.push(
+                Constat::nouveau(
+                    "nvidia.gsync",
+                    gravite,
+                    format!("G-SYNC disponible mais désactivé : {}", ecran.nom),
+                    "L'écran et son branchement permettent G-SYNC (ou G-SYNC Compatible), mais il n'est pas activé.",
+                )
+                .conseil("L'activer, puis relancer l'analyse : Aria proposera la synchronisation et la limite adaptées.")
+                .etapes(
+                    [
+                        "Optimisation → NVIDIA → réglage « G-SYNC » : le cocher, puis Appliquer",
+                        "S'il est déjà sur un mode actif : Application NVIDIA → Système → Écrans → G-SYNC, activer",
+                        "Ou Panneau de configuration NVIDIA → Affichage → Configurer G-SYNC → Activer G-SYNC, G-SYNC \
+                         Compatible, puis « Activer pour le mode plein écran »",
+                    ]
+                    .map(str::to_owned),
+                ),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::essais::jouer;
     use super::*;
+    use crate::pilote::{EcranNvidia, EtatVrr, PiloteNvidia};
     use crate::profil::{CarteGraphique, Constructeur, GenreMachine, LienNvidia, Processeur};
 
     fn tour() -> Profil {
@@ -450,6 +532,42 @@ mod tests {
             },
             ..Profil::default()
         }
+    }
+
+    #[test]
+    fn g_sync_coupe_est_a_corriger_sur_l_ecran_principal() {
+        let mut profil = tour();
+        profil.ecrans.push(Ecran {
+            sortie: "D1".to_owned(),
+            nom: "LG".to_owned(),
+            carte: "NVIDIA GeForce RTX 4080 SUPER".to_owned(),
+            principal: true,
+            ..Ecran::default()
+        });
+        let etat = |demande| {
+            Some(PiloteNvidia {
+                ecrans: vec![EcranNvidia {
+                    sortie: "D1".to_owned(),
+                    vrr: Some(EtatVrr {
+                        possible: true,
+                        demande,
+                        ..EtatVrr::default()
+                    }),
+                    couleurs: None,
+                }],
+                ..PiloteNvidia::default()
+            })
+        };
+        profil.pilote_nvidia = etat(false);
+        assert_eq!(jouer(g_sync, &profil)[0].gravite, Gravite::Attention);
+        profil.pilote_nvidia = etat(true);
+        assert_eq!(jouer(g_sync, &profil)[0].gravite, Gravite::Conforme);
+        assert!(jouer(acces_au_pilote, &profil).is_empty());
+        profil.pilote_nvidia = Some(PiloteNvidia {
+            erreur: Some("absent".to_owned()),
+            ..PiloteNvidia::default()
+        });
+        assert_eq!(jouer(acces_au_pilote, &profil)[0].id, "nvidia.nvapi");
     }
 
     #[test]
