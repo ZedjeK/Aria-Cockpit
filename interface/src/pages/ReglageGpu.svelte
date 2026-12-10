@@ -16,18 +16,15 @@
     type VueReglage,
   } from '../api';
 
-  interface Props {
-    signaler: (texte: string, erreur?: boolean) => void;
-  }
-
-  let { signaler }: Props = $props();
-
   let vue = $state<VueReglage | null>(null);
   let erreur = $state('');
   let enCours = $state(false);
   let confirmer = $state<'appliquer' | 'origine' | null>(null);
   let nom = $state('');
   let aSupprimer = $state<string | null>(null);
+  // Le résultat reste visible où qu'on soit : le message du socle, en bas de page, sort de l'écran ici.
+  // Contournement de ZedjeK/Aria-Modele#203 : à retirer quand le socle montrera son message à l'écran.
+  let retour = $state<{ texte: string; erreur: boolean } | null>(null);
 
   let puissance = $state(0);
   let plafonne = $state(false);
@@ -90,16 +87,20 @@
 
   async function agir(action: () => Promise<void>, fait: string) {
     confirmer = null;
+    retour = null;
     enCours = true;
+    let refus = '';
     try {
       await action();
-      signaler(fait);
     } catch (e) {
-      signaler(messageErreur(e), true);
+      refus = messageErreur(e);
     } finally {
       enCours = false;
     }
     await lire();
+    // Après un refus aussi, on dit ce qui est lu sur la carte : un échec tardif (la tâche) peut suivre une écriture.
+    const lu = vue ? ` Sur la carte : ${vue.actuelTexte}.` : '';
+    retour = { texte: `${refus || fait}${lu}`, erreur: refus !== '' };
   }
 
   $effect(() => {
@@ -263,6 +264,10 @@
   </Panneau>
 {/if}
 
+{#if retour}
+  <p class="retour" class:erreur={retour.erreur} role="status">{retour.texte}</p>
+{/if}
+
 {#if aSupprimer !== null}
   <Dialogue titre="Supprimer le profil ?" fermer={() => (aSupprimer = null)}>
     <p>« {aSupprimer} » est supprimé pour de bon. Le réglage en place sur la carte ne change pas.</p>
@@ -383,6 +388,19 @@
 
   .nommer label {
     flex: 1;
+  }
+
+  .retour {
+    position: sticky;
+    bottom: 0;
+    margin: 12px 0 0;
+    padding: 10px 14px;
+    background: var(--fond);
+    border: 1px solid var(--ligne);
+  }
+
+  .retour.erreur {
+    color: var(--rouge);
   }
 
   .actions {

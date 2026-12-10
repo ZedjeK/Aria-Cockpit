@@ -72,7 +72,7 @@
     {:else if page === 'optimisation'}
       <Optimisation signaler={outils.signaler} />
     {:else if page === 'reglagegpu'}
-      <ReglageGpu signaler={outils.signaler} />
+      <ReglageGpu />
     {:else if page === 'restauration'}
       <Restauration signaler={outils.signaler} />
     {/if}
