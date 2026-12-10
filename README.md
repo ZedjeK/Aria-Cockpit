@@ -32,7 +32,8 @@
 
 **Rien n'est modifié sans ton accord.** Chaque changement est récapitulé avant d'être appliqué. Aria Cockpit sauvegarde
 d'abord les valeurs d'origine et crée un point de restauration Windows : tout se restaure en quelques clics. Le BIOS
-n'est jamais modifié, seulement lu et expliqué.
+n'est jamais mis à jour ; le seul réglage qu'Aria Cockpit peut y écrire est la limite de charge de la batterie des
+portables Dell et HP, quand tu l'appliques et le confirmes.
 
 ## Installation
 
@@ -759,7 +760,8 @@ rapport) : elle peut donc elle-même être annulée.
   travail restent dans son dossier, sous `cache\`.
 - **La table des cartes NVIDIA vient d'un dépôt tiers**, lu en ligne. Si la lecture échoue, l'appli utilise la copie
   qu'elle embarque, qui peut être plus ancienne.
-- **Le BIOS n'est jamais modifié**, seulement lu et expliqué.
+- **Le BIOS n'est jamais mis à jour.** Aria Cockpit le lit et explique les réglages à y faire ; le seul qu'il peut y
+  écrire est la limite de charge de la batterie des portables Dell et HP, quand tu l'appliques et le confirmes.
 
 Projet personnel, sans audit de sécurité indépendant. La liste complète de ce que l'appli écrit et des adresses qu'elle
 contacte est dans [docs/FICHE.md](docs/FICHE.md).

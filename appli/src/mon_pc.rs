@@ -84,7 +84,7 @@ pub fn analyser_pc(app: AppHandle, etat: State<'_, Etat>, relancer: bool) -> Res
     analyse(&app, &etat, relancer)
 }
 
-/// Redémarre le PC dans 10 secondes, droit sur le BIOS. L'appli ne modifie jamais le BIOS : elle y mène seulement.
+/// Redémarre le PC dans 10 secondes, droit sur le BIOS. Rien n'y est écrit ici : l'appli y mène seulement.
 /// La confirmation se demande dans l'interface.
 #[tauri::command(async)]
 pub fn redemarrer_dans_le_bios(etat: State<'_, Etat>) -> Result<(), String> {

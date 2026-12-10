@@ -87,7 +87,7 @@
 
 {#if etat.analyse && bios}
   <Panneau titre="Accès au BIOS">
-    <p class="discret">{etat.analyse.accesBios} Aria ne modifie jamais le BIOS.</p>
+    <p class="discret">{etat.analyse.accesBios} Aria ne fait pas ces réglages à ta place.</p>
     {#if etat.analyse.redemarrageBiosPossible}
       <div class="actions">
         <Bouton onclick={() => (confirmer = true)}>Redémarrer dans le BIOS</Bouton>

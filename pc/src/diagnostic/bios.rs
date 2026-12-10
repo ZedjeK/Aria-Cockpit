@@ -1,5 +1,6 @@
 //! Où trouver chaque option dans le BIOS, selon la marque de la carte mère (`config/bios`). Un dossier `bios` à côté
-//! de l'exe remplace un fichier sans recompiler. L'appli ne modifie jamais le BIOS.
+//! de l'exe remplace un fichier sans recompiler. L'appli explique ces réglages sans les écrire ; le seul du BIOS qu'elle
+//! écrit, la limite de charge Dell et HP, passe par `crate::charge`.
 
 use std::collections::BTreeMap;
 use std::fs;

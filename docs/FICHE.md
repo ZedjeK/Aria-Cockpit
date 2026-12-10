@@ -26,7 +26,7 @@ jour quand l'appli change.
 | Composants tiers embarqués | Tauri, Svelte, polices Space Grotesk et IBM Plex Mono, crates Rust de `Cargo.lock` (détail : `LICENCES-TIERS.txt`) ; table des cartes NVIDIA (lot 4) |
 | Réussite de la v0.1 | sans objet : l'appli a dépassé la 0.1 |
 | Prochaine version : objectif | 0.31.0 : retrouver sur le socle les fonctions gardées de la 0.30, avec sur la même carte le même réglage Équilibre à un palier près et les mêmes FPS au banc à 5 % près |
-| Non-objectifs | pas de réglage par jeu ni de FPS mesurés en jeu ; BIOS jamais modifié ; pas de ray tracing ni de DLSS ; pas de déverrouillage de la tension ou de la puissance du GPU |
+| Non-objectifs | pas de réglage par jeu ni de FPS mesurés en jeu ; BIOS jamais mis à jour, aucun de ses réglages écrit hormis la limite de charge Dell et HP ; pas de ray tracing ni de DLSS ; pas de déverrouillage de la tension ou de la puissance du GPU |
 | Plateformes | Windows 11 x64 ; carte NVIDIA pour le réglage GPU et le banc |
 | Budget | taille de l'exe, mémoire au repos et délai d'ouverture : relevés à la première recette, qui fixe les plafonds |
 
