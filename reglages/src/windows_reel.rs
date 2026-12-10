@@ -187,8 +187,20 @@ struct IssueDePoint {
 #[derive(Deserialize)]
 struct SystemRestore;
 
+/// Un refus de WMI dit en clair : un code seul ne dit pas quoi faire.
+fn motif_wmi(erreur: &wmi::WMIError) -> String {
+    /// `WBEM_E_ACCESS_DENIED`.
+    const ACCES_REFUSE: i32 = 0x8004_1003_u32.cast_signed();
+    match erreur {
+        wmi::WMIError::HResultError { hres } if *hres == ACCES_REFUSE => {
+            "il faut les droits administrateur".to_owned()
+        }
+        autre => autre.to_string(),
+    }
+}
+
 fn demander_un_point(description: &str) -> Issue<(bool, String)> {
-    let connexion = WMIConnection::with_namespace_path(r"ROOT\DEFAULT").map_err(|e| e.to_string())?;
+    let connexion = WMIConnection::with_namespace_path(r"ROOT\DEFAULT").map_err(|e| motif_wmi(&e))?;
     let nom = format!("{description} ({})", aria_pc::diagnostic::maintenant().time());
     let issue: IssueDePoint = connexion
         .exec_class_method::<SystemRestore, _>(
@@ -200,7 +212,7 @@ fn demander_un_point(description: &str) -> Issue<(bool, String)> {
                 event_type: 100,
             },
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| motif_wmi(&e))?;
     match issue.return_value {
         0 => {}
         1058 => {
@@ -605,7 +617,7 @@ fn appeler_le_bios(
     retour: &str,
     entrees: Vec<(&str, Variant)>,
 ) -> Issue<i64> {
-    let absent = |e: wmi::WMIError| format!("Interface de réglage du BIOS indisponible : {e}");
+    let absent = |e: wmi::WMIError| format!("Interface de réglage du BIOS indisponible : {}", motif_wmi(&e));
     let wmi = WMIConnection::with_namespace_path(espace).map_err(absent)?;
     let instance = wmi
         .exec_query(format!("SELECT * FROM {classe}"))
@@ -636,6 +648,16 @@ fn appeler_le_bios(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_acces_refuse_dit_quoi_faire() {
+        let refus = wmi::WMIError::HResultError {
+            hres: 0x8004_1003_u32.cast_signed(),
+        };
+        assert_eq!(motif_wmi(&refus), "il faut les droits administrateur");
+        let autre = wmi::WMIError::HResultError { hres: 5 };
+        assert_ne!(motif_wmi(&autre), "il faut les droits administrateur");
+    }
 
     #[test]
     fn un_identifiant_fait_l_aller_retour() {

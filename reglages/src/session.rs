@@ -173,10 +173,17 @@ pub fn examiner(
             };
             restaurable.nom.clone_from(&reglage.fiche().nom);
             restaurable.valeur = reglage.decrire(&entree.raw);
-            restaurable.actuelle = reglage.lire(systeme).ok().map(|v| v.affiche);
+            let actuelle = reglage.lire(systeme).ok();
             if restaurable.valeur.is_none() {
                 restaurable.impossible = Some("Valeur sauvegardée non recevable.".to_owned());
+            } else if actuelle
+                .as_ref()
+                .is_some_and(|a| reglage.atteint(&a.brut, &entree.raw))
+            {
+                // La restauration la sauterait : autant le dire avant qu'on la coche.
+                restaurable.impossible = Some("Déjà en place : rien à remettre.".to_owned());
             }
+            restaurable.actuelle = actuelle.map(|v| v.affiche);
             restaurable
         })
         .collect()
@@ -284,6 +291,13 @@ mod tests {
         assert!(
             retour.resultats.iter().all(|r| r.statut == Statut::Modifie),
             "{retour:?}"
+        );
+        // Une fois tout remis, la même sauvegarde n'a plus rien à proposer.
+        let vues = examiner(&reglages, &faux, &sauvegarde);
+        assert!(
+            vues.iter()
+                .all(|r| r.impossible.as_deref() == Some("Déjà en place : rien à remettre.")),
+            "{vues:?}"
         );
         // « b » n'existait pas : la valeur est effacée, pas remise à zéro.
         assert_eq!(faux.valeur(Ruche::Machine, "Cle", "B"), None);
