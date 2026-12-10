@@ -61,6 +61,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "aria-banc"
+version = "0.31.0"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "aria-coeur"
 version = "2.7.0"
 source = "git+https://github.com/ZedjeK/Aria-Modele?rev=95860e3dbd69dc06d6a3b6ed48f0b9ccc9627ec4#95860e3dbd69dc06d6a3b6ed48f0b9ccc9627ec4"

@@ -3,7 +3,7 @@
 # La version de l'appli vit ici, dans [workspace.package], et nulle part ailleurs : tools\version.ps1 la lit, Tauri
 # la reprend pour l'exe, et le tag vX.Y.Z doit lui correspondre.
 [workspace]
-members = ["appli"]
+members = ["appli", "banc"]
 resolver = "3"
 
 [workspace.package]
