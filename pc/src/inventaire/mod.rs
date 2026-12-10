@@ -1,0 +1,134 @@
+//! L'inventaire de la machine. Chaque partie est isolée : si une détection échoue, un avertissement est noté et le
+//! reste continue.
+
+mod ecrans;
+mod materiel;
+mod peripheriques;
+mod registre;
+mod stockage;
+mod systeme;
+mod wmi;
+
+use std::thread::{Scope, ScopedJoinHandle};
+
+use crate::profil::{Constructeur, Profil};
+
+/// Note l'échec d'une partie et garde sa valeur vide.
+fn ou_vide<T: Default>(resultat: Result<T, String>, partie: &str, avertissements: &mut Vec<String>) -> T {
+    resultat.unwrap_or_else(|e| {
+        avertissements.push(format!("Détection {partie} impossible : {e}"));
+        T::default()
+    })
+}
+
+/// Lance une partie de l'inventaire sur un fil à elle : COM s'y initialise sans gêner les autres, et les requêtes
+/// lentes de WMI ne s'attendent pas les unes les autres.
+fn sur_un_fil<'a, T: Send + 'a>(
+    fils: &'a Scope<'a, '_>,
+    partie: impl FnOnce(&mut Vec<String>) -> T + Send + 'a,
+) -> ScopedJoinHandle<'a, (T, Vec<String>)> {
+    fils.spawn(move || {
+        let mut avis = Vec::new();
+        let resultat = partie(&mut avis);
+        (resultat, avis)
+    })
+}
+
+/// Reprend le résultat d'un fil et ses avertissements.
+fn reprendre<T>(fil: ScopedJoinHandle<'_, (T, Vec<String>)>, avis: &mut Vec<String>) -> Result<T, String> {
+    let (resultat, les_siens) = fil
+        .join()
+        .map_err(|_| "La détection du matériel s'est arrêtée de façon inattendue.".to_owned())?;
+    avis.extend(les_siens);
+    Ok(resultat)
+}
+
+/// Photographie le PC.
+///
+/// # Errors
+/// Une partie de la détection s'est arrêtée de façon inattendue.
+pub fn collecter() -> Result<Profil, String> {
+    std::thread::scope(|fils| {
+        let windows = sur_un_fil(fils, |avis| {
+            let machine = ou_vide(systeme::machine(), "du type de machine", avis);
+            let batterie = machine.batterie.then(systeme::batterie).flatten();
+            (
+                ou_vide(systeme::windows(), "du système", avis),
+                machine,
+                batterie,
+                systeme::micrologiciel(avis),
+                systeme::etat(),
+                systeme::protections(),
+            )
+        });
+        let materiel = sur_un_fil(fils, |avis| {
+            let cartes = ou_vide(materiel::cartes_graphiques(), "des cartes graphiques", avis);
+            let nvidia = cartes.iter().any(|c| c.constructeur == Constructeur::Nvidia);
+            let lien = nvidia.then(|| materiel::lien_nvidia(avis)).flatten();
+            (
+                ou_vide(materiel::carte_mere(), "de la carte mère", avis),
+                ou_vide(materiel::processeur(), "du processeur", avis),
+                cartes,
+                lien,
+                ou_vide(materiel::memoire(), "de la mémoire", avis),
+            )
+        });
+        let stockage = sur_un_fil(fils, |avis| {
+            let disques = ou_vide(stockage::disques(), "du stockage", avis);
+            (disques, ecrans::lire(avis))
+        });
+        let branches = sur_un_fil(fils, |avis| {
+            (
+                ou_vide(peripheriques::lire(), "des périphériques", avis),
+                ou_vide(peripheriques::reseau(), "du réseau", avis),
+            )
+        });
+
+        let mut avis = Vec::new();
+        let (systeme, machine, batterie, micrologiciel, etat, protections) = reprendre(windows, &mut avis)?;
+        let (carte_mere, processeur, cartes, lien_nvidia, memoire) = reprendre(materiel, &mut avis)?;
+        let (disques, ecrans) = reprendre(stockage, &mut avis)?;
+        let (peripheriques, reseau) = reprendre(branches, &mut avis)?;
+        Ok(Profil {
+            systeme,
+            machine,
+            carte_mere,
+            micrologiciel,
+            processeur,
+            cartes,
+            lien_nvidia,
+            memoire,
+            disques,
+            ecrans,
+            peripheriques,
+            reseau,
+            etat,
+            protections,
+            batterie,
+            avertissements: avis,
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Sur la vraie machine : `cargo test -p aria-pc -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "lit le matériel de ce PC"]
+    fn l_inventaire_de_ce_pc() {
+        let depart = std::time::Instant::now();
+        let profil = collecter().unwrap();
+        println!("{}", serde_json::to_string_pretty(&profil).unwrap());
+        for rubrique in crate::resume::rubriques(&profil) {
+            println!(
+                "{} : {} {:?}",
+                rubrique.titre, rubrique.principal, rubrique.details
+            );
+        }
+        println!("en {:?}", depart.elapsed());
+        assert!(!profil.processeur.nom.is_empty());
+        assert!(!profil.memoire.is_empty());
+    }
+}
