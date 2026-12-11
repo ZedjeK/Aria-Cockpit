@@ -431,6 +431,9 @@ impl Systeme for Windows {
         unsafe {
             let code = PowerGetActiveScheme(None, &mut pointeur);
             accepte(code.0, "La lecture du plan d'alimentation")?;
+            if pointeur.is_null() {
+                return Err("La lecture du plan d'alimentation n'a rien rendu.".to_owned());
+            }
             let plan = *pointeur;
             LocalFree(Some(HLOCAL(pointeur.cast())));
             Ok(texte_guid(plan))

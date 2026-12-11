@@ -113,8 +113,15 @@ fn version(chemin: &str) -> (Option<String>, Option<String>) {
             &mut longueur,
         )
     };
-    let langue = if trouve.as_bool() && longueur >= 4 {
-        // SAFETY : au moins quatre octets, dans `bloc` ; lecture sans contrainte d'alignement.
+    // Windows rend un pointeur DANS `bloc` : un pointeur nul ou hors du bloc n'est pas lu.
+    let debut = bloc.as_ptr() as usize;
+    let dans_le_bloc = !pointeur.is_null()
+        && (pointeur as usize)
+            .checked_sub(debut)
+            .and_then(|decalage| decalage.checked_add(4))
+            .is_some_and(|fin| fin <= bloc.len());
+    let langue = if trouve.as_bool() && longueur >= 4 && dans_le_bloc {
+        // SAFETY : au moins quatre octets, dans `bloc` (vérifié ci-dessus) ; lecture sans contrainte d'alignement.
         unsafe { pointeur.cast::<u32>().read_unaligned() }
     } else {
         // Anglais des États-Unis, page de code Unicode.
