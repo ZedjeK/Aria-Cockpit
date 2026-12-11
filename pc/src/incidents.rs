@@ -58,6 +58,8 @@ pub struct Incident {
     pub le: OffsetDateTime,
     pub genre: Genre,
     pub evenements: usize,
+    /// Les lignes du journal de Windows qui le composent, de la plus ancienne à la plus récente.
+    pub lignes: Vec<Evenement>,
 }
 
 /// Les incidents, du plus ancien au plus récent.
@@ -73,16 +75,32 @@ pub fn grouper(mut evenements: Vec<Evenement>) -> Vec<Incident> {
             Some(incident) => {
                 incident.genre = incident.genre.max(genre);
                 incident.evenements += 1;
+                incident.lignes.push(evenement.clone());
             }
             None => incidents.push(Incident {
                 le: evenement.le,
                 genre,
                 evenements: 1,
+                lignes: vec![evenement.clone()],
             }),
         }
         dernier = Some(evenement.le);
     }
     incidents
+}
+
+/// La clé d'un incident : l'heure de sa première ligne, à la seconde (« 2026-12-10T21:30:05 »).
+#[must_use]
+pub fn cle(le: OffsetDateTime) -> String {
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        le.year(),
+        u8::from(le.month()),
+        le.day(),
+        le.hour(),
+        le.minute(),
+        le.second()
+    )
 }
 
 /// « 10/12 à 21:30 », à l'heure du PC.
@@ -212,17 +230,25 @@ pub fn lire(jours: u32) -> Vec<Incident> {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IncidentVu {
+    pub cle: String,
     pub quand: String,
     pub genre: &'static str,
     pub evenements: usize,
+    /// Le réglage d'Aria en place à ce moment-là, d'après son journal.
+    pub reglage: Option<String>,
+    /// Ce que la personne faisait, noté par elle.
+    pub note: String,
 }
 
 impl From<&Incident> for IncidentVu {
     fn from(incident: &Incident) -> Self {
         Self {
+            cle: cle(incident.le),
             quand: quand(incident.le),
             genre: incident.genre.decrire(),
             evenements: incident.evenements,
+            reglage: None,
+            note: String::new(),
         }
     }
 }

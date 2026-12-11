@@ -9,10 +9,13 @@ use std::time::Duration;
 use aria_coeur::fenetre::Etat;
 use aria_coeur::journal;
 use aria_pc::incidents::{self, IncidentVu};
+use aria_pc::rapport_incidents::{self, Entree};
 use aria_pc::reglage_gpu::{EtatGpu, Identite, Limites};
+use aria_reglages::assistant::equilibre::Equilibre;
 use aria_reglages::assistant::interruption;
 use aria_reglages::gpu::{Moment, Reglages};
 use aria_reglages::windows_gpu::{CarteReelle, commande_de_la_tache};
+use aria_reglages::{fichiers, incidents_notes};
 use serde::Serialize;
 use tauri::State;
 
@@ -20,6 +23,21 @@ const PAS_DE_CARTE: &str =
     "Aucune carte NVIDIA réglable : il faut une carte récente avec son pilote installé.";
 const JOURS: u32 = 30;
 const INCIDENTS_MAX: usize = 50;
+/// Le journal des réglages, lu en entier pour dire ce qui était en place à chaque incident.
+const JOURNAL: &str = "gpu-profile.log";
+const JOURNAL_MAX: u64 = 2 * 1024 * 1024;
+
+/// Les lignes du journal des réglages, les plus anciennes d'abord ; aucune s'il ne se lit pas.
+fn lignes_du_journal(donnees: &std::path::Path) -> Vec<String> {
+    fichiers::lire_borne(donnees, JOURNAL, JOURNAL_MAX)
+        .map(|t| {
+            t.trim_start_matches('\u{feff}')
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 /// Agit sur la carte, une seule modification du PC à la fois.
 fn avec<T>(etat: &Etat, agir: impl FnOnce(&Reglages<'_>) -> Result<T, String>) -> Result<T, String> {
@@ -80,6 +98,8 @@ pub struct VueReglage {
     pub tache_a_reparer: Option<String>,
     /// Pourquoi « Garder au démarrage » n'est pas possible.
     pub demarrage_impossible: Option<String>,
+    /// L'overclock de NVIDIA App, quand il est actif : il se superpose au réglage d'Aria.
+    pub nvidia_app: Option<String>,
 }
 
 /// La tâche voulue est-elle bien là, et lance-t-elle cet exe ?
@@ -145,18 +165,78 @@ pub fn etat_du_reglage_gpu(etat: State<'_, Etat>) -> Result<VueReglage, String> 
             demarrage_impossible: r.gpu.tache_possible().err(),
             origine_texte: r.origine().map(|o| o.decrire()),
             autre_carte: r.autre_carte(),
-            incidents: incidents
-                .iter()
-                .rev()
-                .take(INCIDENTS_MAX)
-                .map(IncidentVu::from)
-                .collect(),
+            incidents: {
+                let journal = lignes_du_journal(r.donnees);
+                let notes = incidents_notes::charger(r.donnees);
+                incidents
+                    .iter()
+                    .rev()
+                    .take(INCIDENTS_MAX)
+                    .map(|i| {
+                        let mut vu = IncidentVu::from(i);
+                        vu.reglage = rapport_incidents::reglage_a(&journal, i.le);
+                        vu.note = notes.get(&vu.cle).cloned().unwrap_or_default();
+                        vu
+                    })
+                    .collect()
+            },
+            nvidia_app: aria_pc::nvidia_app::lire()
+                .ok()
+                .flatten()
+                .and_then(|reglage| reglage.decrire()),
             actuel_texte: actuel.decrire(),
             actuel,
             bornes,
             identite,
             profils,
         })
+    })
+}
+
+/// Garde ce que la personne faisait pendant un incident (une note vide l'efface).
+#[tauri::command(async)]
+pub fn noter_un_incident(etat: State<'_, Etat>, cle: String, note: String) -> Result<(), String> {
+    incidents_notes::noter(etat.dossier.racine(), &cle, &note)
+}
+
+/// Le rapport d'incidents du pilote, en Markdown, à coller dans une IA : rien d'identifiant. Lecture seule.
+#[tauri::command(async)]
+pub fn rapport_des_incidents(etat: State<'_, Etat>) -> Result<String, String> {
+    let les_incidents = incidents::lire(JOURS);
+    avec(&etat, |r| {
+        let identite = r.gpu.identite();
+        let actuel = r.lire().ok().map(|e| e.decrire());
+        let usine = r.origine().map(|o| o.decrire());
+        let pose_le = r.pose().and_then(|p| p.pose_le());
+        let equilibre = Equilibre::charger(r.donnees, &identite)
+            .and_then(|e| e.reglage().map(|g| format!("{} : {}", e.jour(), g.decrire())))
+            .map(|texte| format!("du {texte}"));
+        let profils: Vec<(String, String)> = r
+            .profils()
+            .into_iter()
+            .filter_map(|p| Some((p.name, EtatGpu::depuis_brut(&p.state)?.decrire())))
+            .collect();
+        let courbe = crate::ventilation::courbe_en_place();
+        let journal = lignes_du_journal(r.donnees);
+        let notes = incidents_notes::charger(r.donnees);
+        let windows = aria_pc::inventaire::windows_en_une_ligne();
+        Ok(rapport_incidents::construire(&Entree {
+            genere_le: aria_pc::diagnostic::maintenant(),
+            version_appli: env!("CARGO_PKG_VERSION"),
+            carte: &identite.nom,
+            pilote: &identite.pilote,
+            windows: &windows,
+            en_place: actuel.as_deref(),
+            pose_le,
+            usine: usine.as_deref(),
+            equilibre: equilibre.as_deref(),
+            courbe: courbe.as_deref(),
+            profils: &profils,
+            journal: &journal,
+            incidents: &les_incidents,
+            notes: &notes,
+            jours: JOURS,
+        }))
     })
 }
 

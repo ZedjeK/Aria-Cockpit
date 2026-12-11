@@ -4,6 +4,7 @@
 
 pub mod catalogue;
 pub mod fichiers;
+pub mod incidents_notes;
 pub mod moteur;
 pub mod sauvegarde;
 pub mod session;

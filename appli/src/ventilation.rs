@@ -21,7 +21,7 @@ use aria_reglages::windows_gpu::exe_installe;
 use aria_reglages::windows_ventilateurs::{Capacites, VraisVentilateurs};
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Manager, RunEvent, Runtime, State};
+use tauri::{AppHandle, Manager, RunEvent, State, Wry};
 
 /// L'argument par lequel l'appli relance son exe pour tenir la courbe.
 pub const ARGUMENT: &str = "--ventilation";
@@ -127,6 +127,8 @@ static PARTAGE: Mutex<Option<Partage>> = Mutex::new(None);
 /// Un départ ou un arrêt à la fois.
 static OPERATION: Mutex<()> = Mutex::new(());
 static CAPACITES: OnceLock<Capacites> = OnceLock::new();
+/// L'appli, pour redessiner l'icône de notification depuis les fils de la courbe.
+static APPLI: OnceLock<AppHandle<Wry>> = OnceLock::new();
 
 fn partage() -> MutexGuard<'static, Option<Partage>> {
     PARTAGE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -140,9 +142,36 @@ fn une_operation() -> MutexGuard<'static, ()> {
     OPERATION.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Le nom de la courbe que l'appli tient, s'il y en a une.
+pub fn courbe_en_place() -> Option<String> {
+    avec(|p| p.en_place.as_ref().map(|c| c.nom.clone()))
+}
+
 /// La courbe tourne-t-elle ?
 pub fn en_cours() -> bool {
     avec(|p| p.tenue.is_some())
+}
+
+/// L'icône de notification dit ce que fait la courbe : pleine tant qu'elle tient les ventilateurs, orange quand elle
+/// s'est arrêtée sans qu'on le lui demande.
+fn montrer_dans_l_icone() {
+    let Some(app) = APPLI.get() else {
+        return;
+    };
+    let (actif, attention) = avec(|p| {
+        (
+            p.en_place
+                .as_ref()
+                .map(|c| format!("courbe de ventilation « {} »", c.nom)),
+            p.echec
+                .as_ref()
+                .map(|_| "courbe de ventilation arrêtée".to_owned()),
+        )
+    });
+    aria_coeur::fenetre::icone::changer(app, |etat| {
+        etat.actif = actif;
+        etat.attention = attention;
+    });
 }
 
 fn consigner(dossier: &Dossier, texte: &str) {
@@ -328,6 +357,7 @@ fn fin_inattendue(generation: u64, erreur: Option<String>, donnees: &Path, dossi
             erreur.as_deref().unwrap_or("sans raison donnée"),
         ),
     );
+    montrer_dans_l_icone();
 }
 
 /// Attend la fin du processus, puis le tue s'il ne vient pas.
@@ -368,6 +398,7 @@ fn arreter(donnees: &Path, par_la_personne: bool, dossier: &Dossier) {
             "appli fermée : ventilateurs rendus au pilote"
         },
     );
+    montrer_dans_l_icone();
 }
 
 /// Lance le processus, lui donne la courbe et attend qu'il dise qu'il la tient.
@@ -475,6 +506,8 @@ fn lancer(
             avec(|p| p.echec.clone()).unwrap_or_else(|| "La courbe s'est arrêtée aussitôt.".to_owned())
         );
     }
+    montrer_dans_l_icone();
+    montrer_dans_l_icone();
     consigner(
         dossier,
         &format!(
@@ -520,9 +553,13 @@ fn reprendre(donnees: &Path, dossier: &Dossier) {
 
 /// Le greffon qui suit la vie de l'appli : la courbe gardée repart à l'ouverture, les ventilateurs sont rendus au pilote
 /// à la fermeture.
-pub fn greffon<R: Runtime>() -> TauriPlugin<R> {
+pub fn greffon() -> TauriPlugin<Wry> {
     Builder::new("ventilation")
-        .on_event(|app: &AppHandle<R>, evenement: &RunEvent| match evenement {
+        .setup(|app, _| {
+            let _ = APPLI.set(app.clone());
+            Ok(())
+        })
+        .on_event(|app: &AppHandle<Wry>, evenement: &RunEvent| match evenement {
             RunEvent::Ready => {
                 let dossier = app.state::<Etat>().dossier.clone();
                 let donnees = dossier.racine().to_path_buf();

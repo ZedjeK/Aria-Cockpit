@@ -48,6 +48,22 @@ fn reprendre<T>(fil: ScopedJoinHandle<'_, (T, Vec<String>)>, avis: &mut Vec<Stri
     Ok(resultat)
 }
 
+/// Windows en une ligne (« Windows 11 Pro 25H2, build 26300 »), pour un rapport à partager : rien d'identifiant.
+#[must_use]
+pub fn windows_en_une_ligne() -> String {
+    match systeme::windows() {
+        Ok(w) => {
+            let version = if w.version_affichee.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", w.version_affichee)
+            };
+            format!("{}{version}, build {}", w.nom, w.build)
+        }
+        Err(_) => "Windows (version illisible)".to_owned(),
+    }
+}
+
 /// Photographie le PC.
 ///
 /// # Errors

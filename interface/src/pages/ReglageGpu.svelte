@@ -11,7 +11,9 @@
     appliquerLeReglageGpu,
     enregistrerUnProfilGpu,
     etatDuReglageGpu,
+    noterUnIncident,
     oublierLeReglageGpu,
+    rapportDesIncidents,
     reparerLaTacheGpu,
     reprendreApresInterruption,
     revenirAuReglageDOrigine,
@@ -118,6 +120,22 @@
     retour = { texte: `${refus || fait}${lu}`, erreur: refus !== '' };
   }
 
+  // Ce que la personne faisait pendant chaque incident : le texte saisi, par repère d'incident, tant qu'il n'est pas gardé.
+  let notes = $state<Record<string, string>>({});
+
+  async function copierLeRapport() {
+    retour = null;
+    enCours = true;
+    try {
+      await navigator.clipboard.writeText(await rapportDesIncidents());
+      retour = { texte: 'Rapport copié : colle-le dans une IA ou envoie-le à quelqu’un. Rien d’identifiant n’y figure.', erreur: false };
+    } catch (e) {
+      retour = { texte: messageErreur(e), erreur: true };
+    } finally {
+      enCours = false;
+    }
+  }
+
   let reprise = $state('');
   async function reprendre(remettre: boolean) {
     reprise = '';
@@ -203,6 +221,12 @@
   {/if}
   {#if vue.conseil !== null}
     <ASavoir titre="Incidents du pilote">{vue.conseil}</ASavoir>
+  {/if}
+  {#if vue.nvidiaApp !== null && onglet === 'curseurs'}
+    <ASavoir titre="NVIDIA App">
+      {vue.nvidiaApp}. Il se superpose à ton réglage : désactive-le dans NVIDIA App avant de mesurer ou de régler, sinon les
+      résultats ne sont pas ceux de ta carte seule.
+    </ASavoir>
   {/if}
 
   {#if onglet === 'curseurs'}
@@ -335,13 +359,41 @@
       <p class="discret">Aucun plantage du pilote noté par Windows.</p>
     {:else}
       <ul>
-        {#each vue.incidents as i, rang (rang)}
-          <li>
-            <span class="nom">{i.quand} · {i.genre}</span>
-            <small>{i.evenements} événement(s)</small>
+        {#each vue.incidents as i (i.cle)}
+          <li class="incident">
+            <span class="nom">
+              <strong>{i.quand} · {i.genre}</strong>
+              <small>{i.evenements} événement(s) · réglage en place : {i.reglage ?? 'inconnu (aucun réglage d’Aria noté avant)'}</small>
+              <span class="nommer">
+                <label>
+                  <span>Ce que tu faisais</span>
+                  <input
+                    type="text"
+                    maxlength="500"
+                    placeholder="En jeu sur tel titre, IA locale, au repos…"
+                    value={notes[i.cle] ?? i.note}
+                    oninput={(e) => (notes[i.cle] = e.currentTarget.value)}
+                  />
+                </label>
+                <Bouton
+                  petit
+                  desactive={enCours || (notes[i.cle] ?? i.note) === i.note}
+                  onclick={() => void agir(() => noterUnIncident(i.cle, notes[i.cle] ?? ''), 'Note gardée.')}
+                >
+                  Noter
+                </Bouton>
+              </span>
+            </span>
           </li>
         {/each}
       </ul>
+      <div class="actions">
+        <Bouton desactive={enCours} onclick={() => void copierLeRapport()}>Copier le rapport</Bouton>
+      </div>
+      <p class="discret">
+        Le rapport décrit ta carte, le réglage en place, l’historique des réglages et chaque incident : fait pour être collé dans
+        une IA, qui t’aidera à savoir si ton réglage est en cause. Ni nom de PC ni nom d’utilisateur n’y figurent.
+      </p>
     {/if}
   </Panneau>
   {/if}

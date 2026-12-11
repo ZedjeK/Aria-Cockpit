@@ -379,6 +379,7 @@ mod tests {
             le,
             genre,
             evenements: 1,
+            lignes: Vec::new(),
         };
         // Les paliers refusés à tort au premier essai : l'erreur tombait deux secondes après la mesure.
         let apres = datetime!(2026-12-11 12:01:43 +1);

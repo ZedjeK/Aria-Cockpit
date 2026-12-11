@@ -21,6 +21,7 @@ pub mod nvidia_app;
 pub mod nvml;
 pub mod pilote;
 pub mod profil;
+pub mod rapport_incidents;
 pub mod reglage_gpu;
 pub mod resume;
 pub mod telemetrie;

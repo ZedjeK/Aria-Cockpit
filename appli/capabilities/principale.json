@@ -27,6 +27,8 @@
     "allow-revenir-au-reglage-d-origine",
     "allow-supprimer-un-profil-gpu",
     "allow-appliquer-la-courbe",
+    "allow-noter-un-incident",
+    "allow-rapport-des-incidents",
     "allow-direct-de-la-ventilation",
     "allow-enregistrer-une-courbe",
     "allow-etat-de-la-ventilation",

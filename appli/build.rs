@@ -35,6 +35,8 @@ const COMMANDES_APPLI: &[&str] = &[
     "revenir_au_reglage_d_origine",
     "supprimer_un_profil_gpu",
     "appliquer_la_courbe",
+    "noter_un_incident",
+    "rapport_des_incidents",
     "direct_de_la_ventilation",
     "enregistrer_une_courbe",
     "etat_de_la_ventilation",

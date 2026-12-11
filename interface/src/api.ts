@@ -143,10 +143,25 @@ export interface VueReglage {
   origineTexte: string | null;
   autreCarte: string | null;
   profils: { nom: string; etat: EtatGpu; texte: string; details: string }[];
-  incidents: { quand: string; genre: string; evenements: number }[];
+  incidents: IncidentGpu[];
   conseil: string | null;
   tacheAReparer: string | null;
   demarrageImpossible: string | null;
+  /** L'overclock de NVIDIA App, quand il est actif : il se superpose au réglage d'Aria. */
+  nvidiaApp: string | null;
+}
+
+/** Un plantage du pilote noté par Windows, avec ce que la personne en dit. */
+export interface IncidentGpu {
+  /** Repère l'incident pour sa note : l'heure de sa première ligne. */
+  cle: string;
+  quand: string;
+  genre: string;
+  evenements: number;
+  /** Le réglage d'Aria en place à ce moment-là. */
+  reglage: string | null;
+  /** Ce que la personne faisait. */
+  note: string;
 }
 
 export const etatDuReglageGpu = (): Promise<VueReglage> => invoke<VueReglage>('etat_du_reglage_gpu');
@@ -156,6 +171,8 @@ export const oublierLeReglageGpu = (): Promise<void> => invoke<void>('oublier_le
 export const enregistrerUnProfilGpu = (nom: string, cible: EtatGpu): Promise<void> =>
   invoke<void>('enregistrer_un_profil_gpu', { nom, cible });
 export const supprimerUnProfilGpu = (nom: string): Promise<void> => invoke<void>('supprimer_un_profil_gpu', { nom });
+export const noterUnIncident = (cle: string, note: string): Promise<void> => invoke<void>('noter_un_incident', { cle, note });
+export const rapportDesIncidents = (): Promise<string> => invoke<string>('rapport_des_incidents');
 export const reparerLaTacheGpu = (): Promise<void> => invoke<void>('reparer_la_tache_gpu');
 
 export type Objectif = 'equilibre' | 'economie' | 'performance';
