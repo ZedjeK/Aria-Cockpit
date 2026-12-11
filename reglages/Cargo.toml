@@ -28,6 +28,8 @@ winreg = "0.56.0"
 wmi = { version = "0.18.4", default-features = false }
 
 [dev-dependencies]
+# Le vrai rapport du banc, pour que sa lecture par l'assistant ne dérive pas.
+aria-banc = { path = "../banc" }
 tempfile = "3.27.0"
 
 [lints]

@@ -8,6 +8,7 @@ use std::ffi::{CStr, c_void};
 
 use crate::nvml::Nvml;
 use crate::reglage_gpu::{Identite, Limites};
+use crate::telemetrie::Releve;
 
 pub type Appareil = *mut c_void;
 pub const HORLOGE_COEUR: u32 = 0;
@@ -113,6 +114,26 @@ impl Carte {
             uuid: self.texte(c"nvmlDeviceGetUUID"),
             pilote,
         }
+    }
+
+    /// Un relevé de la carte et les raisons qui brident ses horloges (`nvmlClocksEventReasons`).
+    #[must_use]
+    pub fn relever(&self) -> (Releve, Option<u64>) {
+        let releve = self
+            .nvml
+            .carte(0)
+            .map(|c| self.nvml.relever(c))
+            .unwrap_or_default();
+        // SAFETY : signature (appareil, *mut unsigned long long), sous l'un ou l'autre de ses noms.
+        let lire: Option<unsafe extern "C" fn(Appareil, *mut u64) -> i32> = unsafe {
+            self.nvml
+                .fonction(c"nvmlDeviceGetCurrentClocksEventReasons")
+                .or_else(|| self.nvml.fonction(c"nvmlDeviceGetCurrentClocksThrottleReasons"))
+        };
+        let mut raisons = 0_u64;
+        // SAFETY : appareil valide, entier local.
+        let lu = lire.is_some_and(|f| unsafe { f(self.appareil, &raw mut raisons) } == 0);
+        (releve, lu.then_some(raisons))
     }
 
     /// La limite de puissance posée, ou à défaut celle appliquée.

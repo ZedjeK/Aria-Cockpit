@@ -108,6 +108,7 @@ dependencies = [
 name = "aria-reglages"
 version = "0.31.0"
 dependencies = [
+ "aria-banc",
  "aria-pc",
  "serde",
  "serde_json",
