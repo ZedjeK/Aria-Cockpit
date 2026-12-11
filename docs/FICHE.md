@@ -63,4 +63,7 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
   recherche se décoche).
 - `gfwsl.geforce.com` : dernière version du pilote NVIDIA (lot 4).
 - `raw.githubusercontent.com` : table des cartes NVIDIA, tenue par un dépôt tiers, avec une copie embarquée (lot 4).
+- `www.google.com`, `www.nvidia.com`, `us.download.nvidia.com`, `uk.download.nvidia.com`, `support.microsoft.com`, `go.microsoft.com` et `learn.microsoft.com` : pages ouvertes dans le
+  navigateur, sur un clic (recherche d'un BIOS, notes et téléchargement d'un pilote, article d'une mise à jour) ; aucune
+  requête de l'appli, c'est le navigateur qui les charge.
 - Windows Update et winget : appelés par Windows, à la demande (lot 10).

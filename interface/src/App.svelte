@@ -9,6 +9,7 @@
   import { carte } from './carte.svelte';
   import logo from './logo.svg';
   import Diagnostic from './pages/Diagnostic.svelte';
+  import MisesAJour from './pages/MisesAJour.svelte';
   import MonPc from './pages/MonPc.svelte';
   import Nettoyage from './pages/Nettoyage.svelte';
   import Optimisation from './pages/Optimisation.svelte';
@@ -34,6 +35,7 @@
     {
       titre: 'Entretien',
       pages: [
+        { id: 'misesajour', titre: 'Mises à jour' },
         { id: 'nettoyage', titre: 'Nettoyage' },
         { id: 'restauration', titre: 'Restauration' },
       ],
@@ -91,6 +93,8 @@
       <Optimisation signaler={outils.signaler} />
     {:else if page === 'reglagegpu'}
       <ReglageGpu />
+    {:else if page === 'misesajour'}
+      <MisesAJour />
     {:else if page === 'nettoyage'}
       <Nettoyage />
     {:else if page === 'restauration'}

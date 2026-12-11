@@ -4,6 +4,11 @@
   "windows": ["principale"],
   "permissions": [
     "allow-analyser-pc",
+    "allow-chercher-les-mises-a-jour-windows",
+    "allow-historique-de-windows-update",
+    "allow-installer-les-mises-a-jour-windows",
+    "allow-situer-le-bios",
+    "allow-verifier-le-pilote-nvidia",
     "allow-analyser-le-nettoyage",
     "allow-nettoyer-le-pc",
     "allow-arreter-la-mesure",

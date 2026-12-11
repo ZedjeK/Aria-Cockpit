@@ -370,3 +370,101 @@ export const analyserLeNettoyage = (): Promise<{ elements: ElementNettoyage[] }>
   invoke<{ elements: ElementNettoyage[] }>('analyser_le_nettoyage');
 export const nettoyerLePc = (genres: GenreNettoyage[]): Promise<BilanNettoyage> =>
   invoke<BilanNettoyage>('nettoyer_le_pc', { genres });
+
+/** Le dernier pilote Game Ready publié par NVIDIA. */
+export interface PiloteGameReady {
+  version: string;
+  /** « 06/10/2026 » ; vide si la date n'a pas pu se lire. */
+  date: string;
+  /** Vide si le service n'a pas donné d'adresse HTTPS. */
+  telechargement: string;
+  details: string | null;
+  taille: string | null;
+}
+
+export interface VuePiloteNvidia {
+  carte: string;
+  installe: string | null;
+  dernier: PiloteGameReady | null;
+  plusRecent: boolean;
+  /** Pourquoi la vérification n'a pas abouti. */
+  erreur: string | null;
+}
+
+export interface VueBios {
+  version: string;
+  detail: string;
+  /** Une recherche chez le fabricant, à ouvrir dans le navigateur. */
+  recherche: string;
+}
+
+/** `null` : pas de carte NVIDIA. Une connexion vers le site de NVIDIA, à la demande. */
+export const verifierLePiloteNvidia = (): Promise<VuePiloteNvidia | null> =>
+  invoke<VuePiloteNvidia | null>('verifier_le_pilote_nvidia');
+export const situerLeBios = (): Promise<VueBios> => invoke<VueBios>('situer_le_bios');
+
+export interface DrapeauxMiseAJour {
+  securite: boolean;
+  redemarrage: boolean;
+  /** Une nouvelle version de Windows. */
+  majeure: boolean;
+  /** Une préversion facultative. */
+  facultative: boolean;
+  pilote: boolean;
+  definitions: boolean;
+}
+
+/** Une mise à jour proposée par Windows Update. */
+export interface MiseAJourWindows {
+  cle: string;
+  titre: string;
+  kb: string | null;
+  raison: string;
+  octets: number;
+  drapeaux: DrapeauxMiseAJour;
+  /** Cochée d'office : jamais un pilote, une nouvelle version de Windows ni une préversion. */
+  parDefaut: boolean;
+  details: string | null;
+  lien: string | null;
+  failles: string[];
+}
+
+export interface ResultatWindowsUpdate {
+  cle: string;
+  titre: string;
+  statut: 'installee' | 'dejaAJour' | 'echec' | 'annulee';
+  erreur: string | null;
+  redemarrage: boolean;
+}
+
+export interface BilanWindowsUpdate {
+  resultats: ResultatWindowsUpdate[];
+  /** Le point de restauration créé avant, ou la raison pour laquelle il ne l'a pas été. */
+  pointDeRestauration: string;
+  pointCree: boolean;
+  redemarrage: boolean;
+}
+
+export interface OperationWindowsUpdate {
+  quand: string;
+  titre: string;
+  desinstallation: boolean;
+  issue: 'reussie' | 'reussieAvecErreurs' | 'echouee' | 'interrompue' | 'enCours';
+  /** Installée depuis Aria Cockpit, et non par Windows lui-même en arrière-plan. */
+  parAria: boolean;
+  lien: string | null;
+}
+
+export interface HistoriqueWindowsUpdate {
+  operations: OperationWindowsUpdate[];
+  /** Définitions de Defender masquées : seule la plus récente est gardée. */
+  definitionsRegroupees: number;
+}
+
+/** Une recherche de 10 à 60 s, vers les serveurs de Microsoft : à la demande. */
+export const chercherLesMisesAJourWindows = (): Promise<MiseAJourWindows[]> =>
+  invoke<MiseAJourWindows[]>('chercher_les_mises_a_jour_windows');
+export const installerLesMisesAJourWindows = (cles: string[]): Promise<BilanWindowsUpdate> =>
+  invoke<BilanWindowsUpdate>('installer_les_mises_a_jour_windows', { cles });
+export const historiqueDeWindowsUpdate = (): Promise<HistoriqueWindowsUpdate> =>
+  invoke<HistoriqueWindowsUpdate>('historique_de_windows_update');

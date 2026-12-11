@@ -7,6 +7,7 @@
 
 mod assistant;
 mod bandeau;
+mod mises_a_jour;
 mod mon_pc;
 mod nettoyage;
 mod optimisation;
@@ -82,6 +83,11 @@ fn main() -> ExitCode {
             assistant::interruption_de_l_assistant,
             assistant::reprendre_apres_interruption,
             assistant::repondre_a_l_assistant,
+            mises_a_jour::chercher_les_mises_a_jour_windows,
+            mises_a_jour::historique_de_windows_update,
+            mises_a_jour::installer_les_mises_a_jour_windows,
+            mises_a_jour::situer_le_bios,
+            mises_a_jour::verifier_le_pilote_nvidia,
             mon_pc::analyser_pc,
             nettoyage::analyser_le_nettoyage,
             nettoyage::nettoyer_le_pc,
@@ -113,6 +119,8 @@ fn main() -> ExitCode {
     )
     // La courbe gardée repart à l'ouverture ; les ventilateurs sont rendus au pilote à la fermeture.
     .preparer(|constructeur| constructeur.plugin(ventilation::greffon()))
+    // Les pages que l'appli ouvre dans le navigateur, sur clic (docs/FICHE.md, « Connexions sortantes »).
+    .liens(mises_a_jour::HOTES_DES_LIENS)
     .menu_icone(MENU_ICONE)
     .empecher_mise_a_jour(|_| assistant::en_cours().then(|| "l'assistant travaille sur la carte".to_owned()))
     .elevee_en_permanence();

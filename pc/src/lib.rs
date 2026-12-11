@@ -8,6 +8,7 @@ pub mod charge;
 pub mod demarrage;
 pub mod diagnostic;
 pub mod fiche;
+pub mod game_ready;
 pub mod incidents;
 #[cfg(windows)]
 pub mod inventaire;
@@ -25,3 +26,4 @@ pub mod rapport_incidents;
 pub mod reglage_gpu;
 pub mod resume;
 pub mod telemetrie;
+pub mod windows_update;

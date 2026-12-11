@@ -12,6 +12,11 @@ const ELEVEE_EN_PERMANENCE: bool = true;
 /// Les commandes de l'appli (main.rs, `generate_handler!`).
 const COMMANDES_APPLI: &[&str] = &[
     "analyser_pc",
+    "chercher_les_mises_a_jour_windows",
+    "historique_de_windows_update",
+    "installer_les_mises_a_jour_windows",
+    "situer_le_bios",
+    "verifier_le_pilote_nvidia",
     "analyser_le_nettoyage",
     "nettoyer_le_pc",
     "arreter_la_mesure",
