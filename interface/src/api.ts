@@ -217,3 +217,16 @@ export const repondreALAssistant = (numero: number, choix: Choix): Promise<void>
   invoke<void>('repondre_a_l_assistant', { numero, choix });
 
 export const arreterLaMesure = (): Promise<void> => invoke<void>('arreter_la_mesure');
+
+/** Un assistant n'est pas allé au bout : le réglage qu'on peut remettre. */
+export interface Interrompu {
+  /** « 11/12 à 21:00 ». */
+  quand: string | null;
+  avant: string;
+}
+
+export const interruptionDeLAssistant = (): Promise<Interrompu | null> =>
+  invoke<Interrompu | null>('interruption_de_l_assistant');
+
+export const reprendreApresInterruption = (remettre: boolean): Promise<void> =>
+  invoke<void>('reprendre_apres_interruption', { remettre });

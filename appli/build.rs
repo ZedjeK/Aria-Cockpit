@@ -15,6 +15,8 @@ const COMMANDES_APPLI: &[&str] = &[
     "arreter_la_mesure",
     "commencer_l_assistant",
     "etat_de_l_assistant",
+    "interruption_de_l_assistant",
+    "reprendre_apres_interruption",
     "repondre_a_l_assistant",
     "exporter_la_fiche",
     "mesurer_la_carte",

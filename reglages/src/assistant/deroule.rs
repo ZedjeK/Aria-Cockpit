@@ -116,6 +116,12 @@ pub trait Poste {
     /// Écrit, ou réécrit, le rapport du passage.
     fn ecrire_rapport(&mut self, passage: &Passage);
     fn ouvrir_le_rapport(&mut self);
+    /// Note le réglage d'avant, pour le proposer de nouveau si l'assistant ne va pas au bout.
+    ///
+    /// # Errors
+    /// La marque ne s'écrit pas : l'assistant ne touche alors pas à la carte.
+    fn marquer(&mut self, avant: EtatGpu) -> Result<(), String>;
+    fn effacer_la_marque(&mut self);
     /// # Errors
     /// Le profil ne s'écrit pas.
     fn garder_profil(&mut self, etat: EtatGpu, note: &str) -> Result<String, String>;
@@ -247,6 +253,9 @@ struct Deroule<'a, P: Poste> {
     notes: Vec<String>,
     etapes: Vec<Etape>,
     avis: Option<Avis>,
+    marque: bool,
+    /// La carte a accepté au moins un réglage.
+    a_ecrit: bool,
 }
 
 /// Mène l'assistant jusqu'au bout. La carte revient à son réglage d'avant en cas d'abandon ou de refus.
@@ -278,14 +287,21 @@ pub fn derouler<P: Poste>(poste: &mut P, contexte: &Contexte, objectif: Objectif
         notes: Vec::new(),
         etapes: Vec::new(),
         avis: None,
+        marque: false,
+        a_ecrit: false,
     };
     if !deroule.controler_avant() {
         return;
     }
-    match deroule.parcourir() {
-        Ok(()) => {}
+    // La marque reste quand la carte n'a pas pu revenir à son réglage d'avant : elle sera proposée au prochain
+    // lancement.
+    let rendue = match deroule.parcourir() {
+        Ok(()) => true,
         Err(Arret::Abandon) => deroule.abandonner(),
         Err(Arret::Refus(pourquoi)) => deroule.interrompre(&pourquoi),
+    };
+    if deroule.marque && rendue {
+        deroule.poste.effacer_la_marque();
     }
 }
 
@@ -1684,7 +1700,13 @@ impl<P: Poste> Deroule<'_, P> {
         if self.poste.abandon() {
             return Err(Arret::Abandon);
         }
-        self.poste.appliquer(etat).map_err(Arret::Refus)
+        if !self.marque {
+            self.poste.marquer(self.c.avant).map_err(Arret::Refus)?;
+            self.marque = true;
+        }
+        self.poste.appliquer(etat).map_err(Arret::Refus)?;
+        self.a_ecrit = true;
+        Ok(())
     }
 
     fn demander(&mut self, ecran: Ecran) -> Issue<Choix> {
@@ -1929,9 +1951,11 @@ impl<P: Poste> Deroule<'_, P> {
         })
     }
 
-    fn abandonner(&mut self) {
+    /// Vrai si la carte a retrouvé son réglage d'avant, ou ne l'a jamais quitté.
+    fn abandonner(&mut self) -> bool {
         let etape = self.etape();
         let remis = self.remettre_avant();
+        let rendue = remis.is_ok() || !self.a_ecrit;
         let texte = match remis {
             Ok(()) => format!(
                 "Assistant abandonné ({etape}) : la carte est revenue à son réglage d'avant ({}).",
@@ -1943,11 +1967,12 @@ impl<P: Poste> Deroule<'_, P> {
             ),
         };
         self.ecrire_rapport(true, &texte);
+        rendue
     }
 
-    fn interrompre(&mut self, pourquoi: &str) {
+    fn interrompre(&mut self, pourquoi: &str) -> bool {
         // Le moteur est revenu au palier d'avant le refus ; on revient plus loin, au réglage d'avant l'assistant.
-        let _ = self.remettre_avant();
+        let rendue = self.remettre_avant().is_ok() || !self.a_ecrit;
         let texte = format!("Le pilote a refusé un réglage : {pourquoi}");
         self.ecrire_rapport(true, &texte);
         let ecran = Ecran::nouveau(Vue::Termine, "ASSISTANT INTERROMPU", texte)
@@ -1955,6 +1980,7 @@ impl<P: Poste> Deroule<'_, P> {
         while self.poste.demander(ecran.clone()) == Choix::VoirLeRapport {
             self.poste.ouvrir_le_rapport();
         }
+        rendue
     }
 }
 

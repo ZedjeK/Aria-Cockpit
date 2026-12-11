@@ -17,6 +17,7 @@ use aria_reglages::assistant::banc::definition_pour;
 use aria_reglages::assistant::deroule::{Contexte, Execution, Overclock, Passe, Poste, derouler};
 use aria_reglages::assistant::ecran::{Choix, Ecran};
 use aria_reglages::assistant::equilibre::Equilibre;
+use aria_reglages::assistant::interruption::{self, Interruption};
 use aria_reglages::assistant::mesure::Echantillon;
 use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Mesure, mesurer};
 use aria_reglages::assistant::paliers::Objectif;
@@ -240,6 +241,19 @@ impl Poste for PosteReel {
         }
     }
 
+    fn marquer(&mut self, avant: EtatGpu) -> Result<(), String> {
+        interruption::marquer(
+            &self.donnees,
+            &self.carte.identite(),
+            &avant,
+            aria_pc::diagnostic::maintenant(),
+        )
+    }
+
+    fn effacer_la_marque(&mut self) {
+        interruption::effacer(&self.donnees);
+    }
+
     fn garder_profil(&mut self, etat: EtatGpu, note: &str) -> Result<String, String> {
         let quand = aria_pc::diagnostic::maintenant();
         let nom = format!(
@@ -270,6 +284,79 @@ impl Drop for Fin {
         p.progres = None;
         p.reponse = None;
     }
+}
+
+/// Ce qu'un assistant interrompu permet de remettre sur cette carte.
+fn proposition(reglages: &Reglages<'_>) -> Option<Interruption> {
+    let limites = reglages.gpu.limites()?.prudentes();
+    let actuel = reglages.lire().ok()?;
+    interruption::a_proposer(reglages.donnees, &reglages.gpu.identite(), &limites, &actuel)
+}
+
+/// La proposition, telle que la page la montre.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InterrompuVu {
+    /// « 11/12 à 21:00 ».
+    pub quand: Option<String>,
+    pub avant: String,
+}
+
+/// Un assistant interrompu attend-il une réponse ? Lecture seule.
+#[tauri::command(async)]
+pub fn interruption_de_l_assistant(etat: State<'_, Etat>) -> Option<InterrompuVu> {
+    if en_cours() {
+        return None;
+    }
+    let carte = CarteReelle::ouvrir()?;
+    let vu = proposition(&Reglages {
+        gpu: &carte,
+        donnees: etat.dossier.racine(),
+    })?;
+    Some(InterrompuVu {
+        quand: vu.le.map(incidents::quand),
+        avant: vu.avant.decrire(),
+    })
+}
+
+/// La réponse à la proposition : remettre le réglage d'avant, ou laisser la carte comme elle est.
+#[tauri::command(async)]
+pub fn reprendre_apres_interruption(etat: State<'_, Etat>, remettre: bool) -> Result<(), String> {
+    libre()?;
+    let donnees = etat.dossier.racine();
+    if !remettre {
+        interruption::effacer(donnees);
+        journal::consigner(
+            &etat.dossier,
+            "assistant",
+            "interruption : la carte reste comme elle est",
+        );
+        return Ok(());
+    }
+    let _seule = crate::optimisation::EN_COURS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let carte = carte_utilisable()?;
+    let reglages = Reglages { gpu: &carte, donnees };
+    let Some(vu) = proposition(&reglages) else {
+        return Ok(());
+    };
+    let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
+    let moment = Moment {
+        quand: aria_pc::diagnostic::maintenant(),
+        ordinateur: &ordinateur,
+    };
+    let issue = reglages.appliquer(moment, &vu.avant, true);
+    let ligne = match &issue {
+        Ok(()) => format!("interruption : réglage d'avant remis ({})", vu.avant.decrire()),
+        Err(e) => format!("interruption : réglage d'avant non remis : {e}"),
+    };
+    journal::consigner(&etat.dossier, "assistant", &ligne);
+    // La marque reste après un refus : la proposition reviendra.
+    if issue.is_ok() {
+        interruption::effacer(donnees);
+    }
+    issue
 }
 
 /// Le résultat d'Équilibre, tel que la page le montre.
@@ -399,6 +486,13 @@ fn preparer(app: &AppHandle, dossier: Dossier) -> Result<(Contexte, PosteReel), 
         .limites()
         .ok_or("Les plages de la carte ne se lisent pas.")?
         .prudentes();
+    // Sans réponse à la proposition, un nouveau départ prendrait le palier resté sur la carte pour le réglage d'avant.
+    if proposition(&reglages).is_some() {
+        return Err(
+            "Un assistant a été interrompu : réponds d'abord à sa proposition, en haut de la page."
+                .to_owned(),
+        );
+    }
     let identite = carte.identite();
     let hauteur = app
         .primary_monitor()

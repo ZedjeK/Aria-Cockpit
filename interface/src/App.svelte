@@ -12,6 +12,7 @@
   import MonPc from './pages/MonPc.svelte';
   import Optimisation from './pages/Optimisation.svelte';
   import ReglageGpu from './pages/ReglageGpu.svelte';
+  import { interruption } from './interruption.svelte';
   import Restauration from './pages/Restauration.svelte';
 
   const familles: Famille[] = [
@@ -48,6 +49,10 @@
     etat.analyse?.constats.filter((c) => c.gravite === 'attention' || c.gravite === 'critique').length ?? null,
   );
   $effect(() => carte.suivre());
+  // Dès l'ouverture : un assistant interrompu doit se voir sans aller le chercher.
+  $effect(() => {
+    void interruption.lire();
+  });
 
   // Le socle garde le défilement d'une page à l'autre : sans ceci, on arrive sur une page là où la précédente en était.
   // Contournement de ZedjeK/Aria-Modele#205 : à retirer quand le socle remontera de lui-même.
@@ -56,8 +61,9 @@
   const pastilles: Pastille[] = $derived([
     {
       nom: 'GPU',
-      detail: carte.resume || 'pas de mesure',
-      ton: carte.mesures.some((m) => m.chaud) ? 'attention' : carte.mesures.length > 0 ? 'actif' : 'repos',
+      detail: interruption.vue ? 'assistant interrompu' : carte.resume || 'pas de mesure',
+      ton:
+        interruption.vue || carte.mesures.some((m) => m.chaud) ? 'attention' : carte.mesures.length > 0 ? 'actif' : 'repos',
     },
     {
       nom: 'Diagnostic',

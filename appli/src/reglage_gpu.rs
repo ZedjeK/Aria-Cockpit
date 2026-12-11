@@ -10,6 +10,7 @@ use aria_coeur::fenetre::Etat;
 use aria_coeur::journal;
 use aria_pc::incidents::{self, IncidentVu};
 use aria_pc::reglage_gpu::{EtatGpu, Identite, Limites};
+use aria_reglages::assistant::interruption;
 use aria_reglages::gpu::{Moment, Reglages};
 use aria_reglages::windows_gpu::{CarteReelle, commande_de_la_tache};
 use serde::Serialize;
@@ -168,14 +169,19 @@ pub fn appliquer_le_reglage_gpu(etat: State<'_, Etat>, cible: EtatGpu) -> Result
             .ok_or("Les plages de la carte ne se lisent pas.")?
             .prudentes()
             .permet(&cible)?;
-        r.appliquer(moment, &cible, true)
+        r.appliquer(moment, &cible, true)?;
+        // Un réglage posé à la main : la proposition d'après interruption n'a plus d'objet.
+        interruption::effacer(r.donnees);
+        Ok(())
     })
 }
 
 #[tauri::command(async)]
 pub fn revenir_au_reglage_d_origine(etat: State<'_, Etat>) -> Result<(), String> {
     modifier(&etat, "Retour au réglage d'origine", |r, moment| {
-        r.revenir_d_origine(moment)
+        r.revenir_d_origine(moment)?;
+        interruption::effacer(r.donnees);
+        Ok(())
     })
 }
 

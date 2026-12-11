@@ -5,6 +5,7 @@ pub mod banc;
 pub mod deroule;
 pub mod ecran;
 pub mod equilibre;
+pub mod interruption;
 pub mod mesure;
 pub mod mesurer;
 pub mod paliers;

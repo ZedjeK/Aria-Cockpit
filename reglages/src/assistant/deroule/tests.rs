@@ -21,6 +21,10 @@ struct Faux {
     abandon_apres: Option<usize>,
     /// Le pilote refuse tout décalage au-delà.
     refuse_au_dela: Option<i32>,
+    /// La marque d'interruption, telle qu'elle est sur le disque.
+    marque: Option<EtatGpu>,
+    /// Le pilote ne répond plus après ce nombre de réglages acceptés.
+    refuse_apres: Option<usize>,
 }
 
 fn limites() -> Limites {
@@ -148,6 +152,8 @@ impl Faux {
             overclock: Overclock::Aucun,
             abandon_apres: None,
             refuse_au_dela: None,
+            marque: None,
+            refuse_apres: None,
         }
     }
 
@@ -167,6 +173,11 @@ impl Faux {
 
 impl Poste for Faux {
     fn appliquer(&mut self, etat: EtatGpu) -> Result<(), String> {
+        // La marque précède toute écriture.
+        assert!(self.marque.is_some(), "carte touchée sans marque");
+        if self.refuse_apres.is_some_and(|n| self.poses.len() >= n) {
+            return Err("le pilote ne répond plus".to_owned());
+        }
         if self.refuse_au_dela.is_some_and(|s| etat.decalage_coeur > s) {
             return Err("il faut les droits administrateur".to_owned());
         }
@@ -227,6 +238,15 @@ impl Poste for Faux {
     }
 
     fn ouvrir_le_rapport(&mut self) {}
+
+    fn marquer(&mut self, avant: EtatGpu) -> Result<(), String> {
+        self.marque = Some(avant);
+        Ok(())
+    }
+
+    fn effacer_la_marque(&mut self) {
+        self.marque = None;
+    }
 
     fn garder_profil(&mut self, _etat: EtatGpu, _note: &str) -> Result<String, String> {
         Ok("Équilibre du 11/12".to_owned())
@@ -501,6 +521,25 @@ fn des_images_plafonnees_font_monter_la_definition() {
     }));
     derouler(&mut poste, &contexte(None), Objectif::Equilibre);
     assert_eq!(poste.equilibre.as_ref().unwrap().bench_definition, Some(2160));
+}
+
+#[test]
+fn la_marque_ne_reste_que_si_la_carte_n_a_pas_retrouve_son_reglage() {
+    // Au bout, abandon, refus dès la première écriture : plus de marque.
+    let mut fin = Faux::avec(Box::new(tout_tient));
+    derouler(&mut fin, &contexte(None), Objectif::Equilibre);
+    let mut abandon = Faux::avec(Box::new(tout_tient));
+    abandon.abandon_apres = Some(4);
+    derouler(&mut abandon, &contexte(None), Objectif::Equilibre);
+    let mut refus = Faux::avec(Box::new(tout_tient));
+    refus.refuse_apres = Some(0);
+    derouler(&mut refus, &contexte(None), Objectif::Equilibre);
+    assert_eq!((fin.marque, abandon.marque, refus.marque), (None, None, None));
+    // Le pilote cesse de répondre en route : le réglage d'avant reste à remettre.
+    let mut perdu = Faux::avec(Box::new(tout_tient));
+    perdu.refuse_apres = Some(2);
+    derouler(&mut perdu, &contexte(None), Objectif::Equilibre);
+    assert_eq!(perdu.marque, Some(usine()));
 }
 
 #[test]

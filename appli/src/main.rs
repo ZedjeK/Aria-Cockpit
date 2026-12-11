@@ -70,6 +70,8 @@ fn main() -> ExitCode {
             assistant::arreter_la_mesure,
             assistant::commencer_l_assistant,
             assistant::etat_de_l_assistant,
+            assistant::interruption_de_l_assistant,
+            assistant::reprendre_apres_interruption,
             assistant::repondre_a_l_assistant,
             mon_pc::analyser_pc,
             mon_pc::exporter_la_fiche,

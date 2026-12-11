@@ -7,6 +7,8 @@
     "allow-arreter-la-mesure",
     "allow-commencer-l-assistant",
     "allow-etat-de-l-assistant",
+    "allow-interruption-de-l-assistant",
+    "allow-reprendre-apres-interruption",
     "allow-repondre-a-l-assistant",
     "allow-exporter-la-fiche",
     "allow-mesurer-la-carte",

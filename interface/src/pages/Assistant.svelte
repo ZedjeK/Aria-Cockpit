@@ -13,6 +13,7 @@
     type Objectif,
     type VueAssistant,
   } from '../api';
+  import { interruption } from '../interruption.svelte';
 
   /** Entre deux lectures pendant que l'assistant travaille, en millisecondes. */
   const RELECTURE = 500;
@@ -27,8 +28,11 @@
   async function lire() {
     if (enLecture) return;
     enLecture = true;
+    const travaillait = vue?.enCours ?? false;
     try {
       vue = await etatDeLAssistant();
+      // L'assistant vient de finir : la carte n'a peut-être pas retrouvé son réglage.
+      if (travaillait && !vue.enCours) await interruption.lire();
     } catch (e) {
       erreur = messageErreur(e);
     } finally {
@@ -198,11 +202,15 @@
   {#each modes as m (m.id)}
     <Panneau titre={m.titre} accentue={m.id === 'equilibre'}>
       <p>{m.texte}</p>
-      {#if !m.ouvert}<p class="discret">Fais d’abord Équilibre.</p>{/if}
+      {#if interruption.vue !== null}
+        <p class="discret">Réponds d’abord à la proposition en haut de la page.</p>
+      {:else if !m.ouvert}
+        <p class="discret">Fais d’abord Équilibre.</p>
+      {/if}
       <div class="actions">
         <Bouton
           genre={m.id === 'equilibre' ? 'principal' : 'discret'}
-          desactive={envoi || !m.ouvert}
+          desactive={envoi || !m.ouvert || interruption.vue !== null}
           onclick={() => (aCommencer = m.id)}
         >
           Commencer {m.titre}

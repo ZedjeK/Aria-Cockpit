@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { ASavoir, Bouton, Dialogue, Panneau, SousOnglets, messageErreur } from 'aria-interface';
+  import { interruption } from '../interruption.svelte';
   import Assistant from './Assistant.svelte';
   import {
     appliquerLeReglageGpu,
@@ -11,6 +12,7 @@
     etatDuReglageGpu,
     oublierLeReglageGpu,
     reparerLaTacheGpu,
+    reprendreApresInterruption,
     revenirAuReglageDOrigine,
     supprimerUnProfilGpu,
     type EtatGpu,
@@ -114,6 +116,27 @@
     retour = { texte: `${refus || fait}${lu}`, erreur: refus !== '' };
   }
 
+  let reprise = $state('');
+  async function reprendre(remettre: boolean) {
+    reprise = '';
+    enCours = true;
+    try {
+      await reprendreApresInterruption(remettre);
+      reprise = remettre ? 'Réglage d’avant remis.' : 'La carte reste comme elle est.';
+    } catch (e) {
+      reprise = messageErreur(e);
+    } finally {
+      enCours = false;
+    }
+    await interruption.lire();
+    if (onglet !== 'assistant') await lire();
+  }
+
+  // La proposition se relit à chaque onglet : l'assistant a pu s'arrêter entre-temps.
+  $effect(() => {
+    if (onglet !== '') void interruption.lire();
+  });
+
   // La carte se relit en quittant l'assistant, qui a pu la régler ; pas entre les autres onglets, pour garder les
   // curseurs tels qu'on les a placés.
   let precedent = 'assistant';
@@ -126,6 +149,18 @@
 
 <h1>Réglage GPU</h1>
 <p class="sous-titre">Puissance et fréquences de ta carte, avec retour arrière.</p>
+
+{#if interruption.vue}
+  <ASavoir titre="Assistant interrompu">
+    L’assistant{interruption.vue.quand ? ` commencé le ${interruption.vue.quand}` : ''} n’est pas allé au bout. Avant lui, ta
+    carte était réglée ainsi : <strong>{interruption.vue.avant}</strong>.
+    <div class="actions">
+      <Bouton petit genre="discret" desactive={enCours} onclick={() => void reprendre(false)}>Laisser la carte comme ça</Bouton>
+      <Bouton petit genre="principal" desactive={enCours} onclick={() => void reprendre(true)}>Remettre ce réglage</Bouton>
+    </div>
+  </ASavoir>
+{/if}
+{#if reprise}<p role="status">{reprise}</p>{/if}
 
 <SousOnglets {onglets} bind:actif={onglet} />
 
