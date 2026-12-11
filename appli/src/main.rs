@@ -7,6 +7,7 @@
 
 mod assistant;
 mod bandeau;
+mod console;
 mod mises_a_jour;
 mod mon_pc;
 mod nettoyage;
@@ -60,6 +61,12 @@ fn main() -> ExitCode {
         && premier == "--banc"
     {
         return banc(reste);
+    }
+    // La version console : le même exe, sans fenêtre, pour régler le PC dans un terminal.
+    if let Some((premier, reste)) = arguments.split_first()
+        && premier == console::ARGUMENT
+    {
+        return console::lancer(reste);
     }
     // La courbe de ventilation tourne dans ce processus à part : il rend les ventilateurs au pilote quand l'appli
     // disparaît, même brutalement.

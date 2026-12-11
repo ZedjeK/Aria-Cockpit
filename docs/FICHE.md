@@ -18,6 +18,7 @@ jour quand l'appli change.
 | Droits administrateur | oui, « en permanence » (décision 0017) : registre de la machine, services, pilote NVIDIA, tâches planifiées, courbe de ventilation tenue en continu |
 | Démarrage automatique | oui, désactivé par défaut |
 | Installation | dans `%USERPROFILE%\.Aria-Cockpit\programme`, comme toute appli Aria (décision 0008) ; dans `%ProgramFiles%\Aria-Cockpit` si les droits administrateur sont « en permanence » (décision 0017) |
+| Version console | `Aria-Cockpit.exe --console` : le même exe, sans fenêtre (diagnostic, réglages, restauration), pour régler le PC dans un terminal ; elle ouvre sa propre console et suit les mêmes sauvegardes et le même point de restauration |
 | Port local (interface web) | aucun |
 | Données de l'utilisateur | `%USERPROFILE%\.Aria-Cockpit`, traité comme non fiable ; secrètes : aucune |
 | Écritures hors du dossier de données | voir la liste ci-dessous |
