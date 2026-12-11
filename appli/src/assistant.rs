@@ -505,6 +505,7 @@ fn preparer(app: &AppHandle, dossier: Dossier) -> Result<(Contexte, PosteReel), 
         reglage_d_aria: reglages.origine().is_some(),
         equilibre: Equilibre::charger(&donnees, &identite),
         definition: definition_pour(hauteur),
+        demarrage_possible: carte.tache_possible().is_ok(),
         identite,
     };
     let poste = PosteReel {

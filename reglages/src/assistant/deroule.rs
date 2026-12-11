@@ -141,6 +141,8 @@ pub struct Contexte {
     pub equilibre: Option<Equilibre>,
     /// La définition du banc d'après l'écran.
     pub definition: u32,
+    /// La tâche de démarrage peut être créée : l'exe est installé.
+    pub demarrage_possible: bool,
 }
 
 /// Pourquoi le déroulé s'arrête avant son terme.
@@ -1913,7 +1915,11 @@ impl<P: Poste> Deroule<'_, P> {
             choix.push(Choix::Valider);
         }
         if change {
-            choix.extend([Choix::GarderAuDemarrage, Choix::GarderJusquAuRedemarrage]);
+            // Un refus de la tâche annulerait tout : elle n'est proposée que si elle peut être créée.
+            if self.c.demarrage_possible {
+                choix.push(Choix::GarderAuDemarrage);
+            }
+            choix.push(Choix::GarderJusquAuRedemarrage);
         }
         if retour && !deconseille {
             choix.push(Choix::RetourEquilibre);

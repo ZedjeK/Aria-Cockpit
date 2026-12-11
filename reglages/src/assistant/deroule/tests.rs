@@ -62,6 +62,7 @@ fn contexte(equilibre: Option<Equilibre>) -> Contexte {
         reglage_d_aria: false,
         equilibre,
         definition: 1440,
+        demarrage_possible: true,
     }
 }
 
@@ -540,6 +541,19 @@ fn la_marque_ne_reste_que_si_la_carte_n_a_pas_retrouve_son_reglage() {
     perdu.refuse_apres = Some(2);
     derouler(&mut perdu, &contexte(None), Objectif::Equilibre);
     assert_eq!(perdu.marque, Some(usine()));
+}
+
+#[test]
+fn le_demarrage_ne_se_propose_que_si_la_tache_peut_se_creer() {
+    for possible in [true, false] {
+        let mut poste = Faux::avec(Box::new(tout_tient));
+        let mut c = contexte(None);
+        c.demarrage_possible = possible;
+        derouler(&mut poste, &c, Objectif::Equilibre);
+        let fin = poste.ecrans.last().unwrap();
+        assert_eq!(fin.propose(Choix::GarderAuDemarrage), possible);
+        assert!(fin.propose(Choix::GarderJusquAuRedemarrage));
+    }
 }
 
 #[test]
