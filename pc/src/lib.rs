@@ -12,8 +12,11 @@ pub mod incidents;
 #[cfg(windows)]
 pub mod inventaire;
 pub mod lecture;
+pub mod memoire_video;
 #[cfg(windows)]
 pub mod nvapi;
+#[cfg(windows)]
+pub mod nvidia_app;
 #[cfg(windows)]
 pub mod nvml;
 pub mod pilote;

@@ -1,0 +1,492 @@
+//! L'assistant côté appli : un fil mène le déroulé de `aria-reglages` ; la page lit l'écran courant et répond par ses
+//! boutons. Tout ce qui touche au PC passe par ici, rien ne se décide dans la page.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use aria_coeur::donnees::Dossier;
+use aria_coeur::fenetre::{Etat, taches};
+use aria_coeur::journal;
+use aria_pc::carte_gpu::Carte;
+use aria_pc::incidents::{self, Incident};
+use aria_pc::reglage_gpu::EtatGpu;
+use aria_reglages::assistant::banc::definition_pour;
+use aria_reglages::assistant::deroule::{Contexte, Execution, Overclock, Passe, Poste, derouler};
+use aria_reglages::assistant::ecran::{Choix, Ecran};
+use aria_reglages::assistant::equilibre::Equilibre;
+use aria_reglages::assistant::mesure::Echantillon;
+use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Mesure, mesurer};
+use aria_reglages::assistant::paliers::Objectif;
+use aria_reglages::assistant::rapport::{Passage, nom_du_mode};
+use aria_reglages::fichiers;
+use aria_reglages::gpu::{Gpu, Moment, Reglages};
+use aria_reglages::windows_gpu::CarteReelle;
+use serde::Serialize;
+use tauri::{AppHandle, State};
+use time::OffsetDateTime;
+
+/// Ce que la page et le fil du déroulé se partagent.
+struct Partage {
+    en_cours: bool,
+    /// Change à chaque écran : une réponse à un écran dépassé ne compte pas.
+    numero: u64,
+    ecran: Option<Ecran>,
+    /// Secondes relevées et secondes prévues de la mesure en cours.
+    progres: Option<(u64, u64)>,
+    reponse: Option<Sender<Choix>>,
+    rapport: Option<PathBuf>,
+}
+
+static PARTAGE: Mutex<Partage> = Mutex::new(Partage {
+    en_cours: false,
+    numero: 0,
+    ecran: None,
+    progres: None,
+    reponse: None,
+    rapport: None,
+});
+static ABANDON: AtomicBool = AtomicBool::new(false);
+static ARRET: AtomicBool = AtomicBool::new(false);
+
+fn partage() -> MutexGuard<'static, Partage> {
+    PARTAGE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// L'assistant travaille-t-il ?
+pub fn en_cours() -> bool {
+    partage().en_cours
+}
+
+/// Pendant l'assistant, rien d'autre ne règle le PC.
+///
+/// # Errors
+/// L'assistant travaille.
+pub fn libre() -> Result<(), String> {
+    if en_cours() {
+        Err("L'assistant travaille sur la carte : termine-le ou abandonne-le d'abord.".to_owned())
+    } else {
+        Ok(())
+    }
+}
+
+fn montrer_l_ecran(ecran: Ecran, progres: Option<(u64, u64)>) -> u64 {
+    let mut p = partage();
+    p.numero += 1;
+    p.ecran = Some(ecran);
+    p.progres = progres;
+    p.numero
+}
+
+struct PosteReel {
+    donnees: PathBuf,
+    journal: Dossier,
+    carte: CarteReelle,
+    releve: Carte,
+    programme: PathBuf,
+}
+
+impl PosteReel {
+    fn consigner(&self, texte: &str) {
+        journal::consigner(&self.journal, "assistant", texte);
+    }
+
+    fn reglages(&self) -> Reglages<'_> {
+        Reglages {
+            gpu: &self.carte,
+            donnees: &self.donnees,
+        }
+    }
+}
+
+impl Poste for PosteReel {
+    fn appliquer(&mut self, etat: EtatGpu) -> Result<(), String> {
+        let _seule = crate::optimisation::EN_COURS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
+        let moment = Moment {
+            quand: aria_pc::diagnostic::maintenant(),
+            ordinateur: &ordinateur,
+        };
+        let issue = self.reglages().appliquer(moment, &etat, true);
+        if let Err(e) = &issue {
+            self.consigner(&format!("réglage refusé : {} : {e}", etat.decrire()));
+        }
+        issue
+    }
+
+    fn executer(&mut self, passe: &Passe, ecran: Ecran) -> Execution {
+        ARRET.store(false, Ordering::SeqCst);
+        // L'abandon a pu être demandé juste avant que le drapeau d'arrêt soit remis.
+        if ABANDON.load(Ordering::SeqCst) {
+            return Execution::default();
+        }
+        let secondes = u64::from(passe.secondes());
+        let numero = montrer_l_ecran(ecran, Some((0, secondes)));
+        let avance = match passe {
+            Passe::Rendu { .. } => AVANCE_DU_BANC,
+            Passe::Controle { .. } => Duration::ZERO,
+        };
+        let arguments = passe.arguments();
+        let debut = aria_pc::diagnostic::maintenant();
+        let releve = &self.releve;
+        let (rapport, statistiques) = mesurer(
+            &Mesure {
+                programme: &self.programme,
+                arguments: &arguments,
+                avance,
+                duree: Duration::from_secs(secondes),
+            },
+            &mut || Echantillon::de(releve.relever()),
+            &ARRET,
+            &mut |faites| {
+                let mut p = partage();
+                if p.numero == numero {
+                    p.progres = Some((faites, secondes));
+                }
+            },
+        );
+        let plantage = !self.incidents_depuis(debut).is_empty();
+        Execution {
+            rapport,
+            statistiques,
+            plantage,
+        }
+    }
+
+    fn demander(&mut self, ecran: Ecran) -> Choix {
+        let (envoyer, recevoir): (Sender<Choix>, Receiver<Choix>) = mpsc::channel();
+        {
+            let mut p = partage();
+            p.numero += 1;
+            p.ecran = Some(ecran);
+            p.progres = None;
+            p.reponse = Some(envoyer);
+        }
+        if ABANDON.load(Ordering::SeqCst) {
+            return Choix::ToutAnnuler;
+        }
+        // Le canal ne se ferme que si l'appli s'arrête : on abandonne.
+        recevoir.recv().unwrap_or(Choix::ToutAnnuler)
+    }
+
+    fn abandon(&self) -> bool {
+        ABANDON.load(Ordering::SeqCst)
+    }
+
+    fn overclock_nvidia(&mut self) -> Overclock {
+        match aria_pc::nvidia_app::lire() {
+            Ok(Some(reglage)) => reglage.decrire().map_or(Overclock::Aucun, Overclock::Actif),
+            Ok(None) => Overclock::Aucun,
+            Err(e) => Overclock::Illisible(e),
+        }
+    }
+
+    fn ouvrir_nvidia_app(&mut self) {
+        // Par l'Explorateur : NVIDIA App n'a pas à hériter des droits de l'appli.
+        if let Some(appli) = aria_pc::nvidia_app::appli() {
+            crate::mon_pc::montrer(&appli);
+        }
+    }
+
+    fn memoire_occupee(&mut self) -> Vec<String> {
+        aria_pc::memoire_video::lire()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    fn maintenant(&self) -> OffsetDateTime {
+        aria_pc::diagnostic::maintenant()
+    }
+
+    fn incidents_depuis(&mut self, debut: OffsetDateTime) -> Vec<Incident> {
+        incidents::lire(1).into_iter().filter(|i| i.le >= debut).collect()
+    }
+
+    fn garder_equilibre(&mut self, equilibre: &Equilibre) -> Result<(), String> {
+        equilibre.enregistrer(&self.donnees)
+    }
+
+    fn ecrire_rapport(&mut self, passage: &Passage) {
+        let d = passage.debut;
+        let nom = format!(
+            "reglage-gpu_{:04}-{:02}-{:02}_{:02}{:02}{:02}.txt",
+            d.year(),
+            u8::from(d.month()),
+            d.day(),
+            d.hour(),
+            d.minute(),
+            d.second()
+        );
+        let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
+        let texte = format!("\u{feff}{}", passage.texte(&ordinateur));
+        match fichiers::reecrire(&self.donnees.join("Rapports"), &nom, texte.as_bytes()) {
+            Ok(chemin) => {
+                self.consigner(&format!("{} ; rapport : Rapports\\{nom}", passage.bilan()));
+                partage().rapport = Some(chemin);
+            }
+            Err(e) => self.consigner(&format!("rapport non écrit : {e}")),
+        }
+    }
+
+    fn ouvrir_le_rapport(&mut self) {
+        let rapport = partage().rapport.clone();
+        if let Some(chemin) = rapport {
+            crate::mon_pc::montrer(&chemin);
+        }
+    }
+
+    fn garder_profil(&mut self, etat: EtatGpu, note: &str) -> Result<String, String> {
+        let quand = aria_pc::diagnostic::maintenant();
+        let nom = format!(
+            "{} du {:02}/{:02} {:02}:{:02}",
+            note.split(" · ")
+                .next()
+                .unwrap_or_default()
+                .trim_start_matches("Assistant "),
+            quand.day(),
+            u8::from(quand.month()),
+            quand.hour(),
+            quand.minute()
+        );
+        self.reglages()
+            .enregistrer_profil(quand, &nom, &etat, note)
+            .map(|()| nom)
+    }
+}
+
+/// Rend la main à l'assistant quand le fil finit, quoi qu'il arrive.
+struct Fin;
+
+impl Drop for Fin {
+    fn drop(&mut self) {
+        let mut p = partage();
+        p.en_cours = false;
+        p.ecran = None;
+        p.progres = None;
+        p.reponse = None;
+    }
+}
+
+/// Le résultat d'Équilibre, tel que la page le montre.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EquilibreVu {
+    /// Mesuré au banc d'essai : Économie et Performance sont possibles.
+    pub debloque: bool,
+    pub texte: String,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CarteVue {
+    pub sans_plafond: bool,
+    pub puissance_max_w: u32,
+    pub puissance_usine_w: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VueAssistant {
+    pub en_cours: bool,
+    /// Pourquoi l'assistant ne peut pas démarrer.
+    pub indisponible: Option<String>,
+    pub numero: u64,
+    pub ecran: Option<Ecran>,
+    pub faites: Option<u64>,
+    pub prevues: Option<u64>,
+    pub equilibre: Option<EquilibreVu>,
+    pub carte: CarteVue,
+    pub sur_batterie: bool,
+}
+
+/// La carte, si l'assistant peut s'en servir.
+fn carte_utilisable() -> Result<CarteReelle, String> {
+    let carte = CarteReelle::ouvrir()
+        .ok_or("Aucune carte NVIDIA réglable : il faut une carte récente avec son pilote installé.")?;
+    // L'exe publié tourne en administrateur et se relance pour le banc d'essai : seulement depuis Program Files.
+    if !cfg!(debug_assertions) {
+        carte
+            .tache_possible()
+            .map_err(|_| "Installe Aria Cockpit pour utiliser l'assistant.".to_owned())?;
+    }
+    Ok(carte)
+}
+
+fn equilibre_vu(equilibre: &Equilibre, pilote: &str) -> Option<EquilibreVu> {
+    let reglage = equilibre.reglage()?;
+    let jour = equilibre.jour();
+    if equilibre.bench_fps.is_none() {
+        return Some(EquilibreVu {
+            debloque: false,
+            texte: format!(
+                "L'Équilibre du {jour} a été mesuré en jeu : refais-le, au banc d'essai, pour débloquer Économie et \
+                 Performance."
+            ),
+        });
+    }
+    let plafond_seul = if equilibre.found_offset {
+        ""
+    } else {
+        " Aucun décalage stable trouvé : plafond seul."
+    };
+    let change = if !equilibre.driver_version.is_empty() && equilibre.driver_version != pilote {
+        " Le pilote NVIDIA a changé depuis : refaire Équilibre est conseillé."
+    } else {
+        ""
+    };
+    Some(EquilibreVu {
+        debloque: true,
+        texte: format!(
+            "Équilibre du {jour} : {}.{plafond_seul}{change}",
+            reglage.decrire()
+        ),
+    })
+}
+
+/// L'écran courant, ou ce qu'il faut pour commencer. Lecture seule.
+#[tauri::command(async)]
+pub fn etat_de_l_assistant(etat: State<'_, Etat>) -> VueAssistant {
+    let mut vue = {
+        let p = partage();
+        VueAssistant {
+            en_cours: p.en_cours,
+            indisponible: None,
+            numero: p.numero,
+            ecran: p.ecran.clone(),
+            faites: p.progres.map(|(f, _)| f),
+            prevues: p.progres.map(|(_, t)| t),
+            equilibre: None,
+            carte: CarteVue::default(),
+            sur_batterie: false,
+        }
+    };
+    if vue.en_cours {
+        return vue;
+    }
+    vue.sur_batterie = aria_pc::inventaire::sur_batterie();
+    match carte_utilisable() {
+        Ok(carte) => {
+            if let Some(limites) = carte.limites() {
+                vue.carte = CarteVue {
+                    sans_plafond: !limites.plafond_possible,
+                    puissance_max_w: limites.puissance_max_mw / 1000,
+                    puissance_usine_w: limites.puissance_usine_mw / 1000,
+                };
+            }
+            let identite = carte.identite();
+            vue.equilibre = Equilibre::charger(etat.dossier.racine(), &identite)
+                .and_then(|e| equilibre_vu(&e, &identite.pilote));
+        }
+        Err(raison) => vue.indisponible = Some(raison),
+    }
+    vue
+}
+
+fn preparer(app: &AppHandle, dossier: Dossier) -> Result<(Contexte, PosteReel), String> {
+    let carte = carte_utilisable()?;
+    let releve = Carte::ouvrir().ok_or("La carte graphique ne répond pas.")?;
+    let donnees = dossier.racine().to_path_buf();
+    let reglages = Reglages {
+        gpu: &carte,
+        donnees: &donnees,
+    };
+    let limites = carte
+        .limites()
+        .ok_or("Les plages de la carte ne se lisent pas.")?
+        .prudentes();
+    let identite = carte.identite();
+    let hauteur = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map_or(1080, |m| m.size().height);
+    let contexte = Contexte {
+        limites,
+        avant: reglages.lire()?,
+        reglage_d_aria: reglages.origine().is_some(),
+        equilibre: Equilibre::charger(&donnees, &identite),
+        definition: definition_pour(hauteur),
+        identite,
+    };
+    let poste = PosteReel {
+        programme: std::env::current_exe().map_err(|e| e.to_string())?,
+        journal: dossier,
+        donnees,
+        carte,
+        releve,
+    };
+    Ok((contexte, poste))
+}
+
+/// Lance l'assistant ; la page suit ensuite ses écrans.
+#[tauri::command(async)]
+pub fn commencer_l_assistant(app: AppHandle, etat: State<'_, Etat>, objectif: String) -> Result<(), String> {
+    let objectif = match objectif.as_str() {
+        "equilibre" => Objectif::Equilibre,
+        "economie" => Objectif::Economie,
+        "performance" => Objectif::Performance,
+        _ => return Err("Mode inconnu.".to_owned()),
+    };
+    {
+        let mut p = partage();
+        if p.en_cours {
+            return Err("L'assistant travaille déjà.".to_owned());
+        }
+        p.en_cours = true;
+        p.ecran = None;
+        p.rapport = None;
+    }
+    let fin = Fin;
+    ABANDON.store(false, Ordering::SeqCst);
+    let dossier = etat.dossier.clone();
+    let (pret, preparation) = mpsc::channel();
+    // La carte s'ouvre dans le fil qui s'en servira ; la commande attend de savoir s'il peut commencer.
+    std::thread::spawn(move || {
+        let _fin = fin;
+        let (contexte, mut poste) = match preparer(&app, dossier) {
+            Ok(prets) => prets,
+            Err(e) => {
+                let _ = pret.send(Err(e));
+                return;
+            }
+        };
+        let _ = pret.send(Ok(()));
+        poste.consigner(&format!("démarrage : {}", nom_du_mode(objectif)));
+        let tache = taches::commencer(&app, "Assistant GPU");
+        derouler(&mut poste, &contexte, objectif);
+        poste.consigner("terminé");
+        tache.finir(Ok(String::new()));
+    });
+    preparation
+        .recv()
+        .unwrap_or_else(|_| Err("L'assistant n'a pas pu démarrer.".to_owned()))
+}
+
+/// La réponse à l'écran `numero`. « Tout annuler » vaut aussi pendant une mesure.
+#[tauri::command(async)]
+pub fn repondre_a_l_assistant(numero: u64, choix: Choix) -> Result<(), String> {
+    let mut p = partage();
+    if p.numero != numero || !p.ecran.as_ref().is_some_and(|e| e.propose(choix)) {
+        return Err("Cet écran n'est plus d'actualité.".to_owned());
+    }
+    if choix == Choix::ToutAnnuler {
+        ABANDON.store(true, Ordering::SeqCst);
+        ARRET.store(true, Ordering::SeqCst);
+    }
+    if let Some(envoyer) = p.reponse.take() {
+        // Le fil attend : s'il est parti, il n'y a plus rien à faire.
+        let _ = envoyer.send(choix);
+    }
+    Ok(())
+}
+
+/// Arrête la mesure en cours : ce qui a été relevé reste, le palier n'est pas jugé.
+#[tauri::command(async)]
+pub fn arreter_la_mesure() {
+    ARRET.store(true, Ordering::SeqCst);
+}

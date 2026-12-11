@@ -38,6 +38,7 @@ fn modifier(
     quoi: &str,
     agir: impl FnOnce(&Reglages<'_>, Moment<'_>) -> Result<(), String>,
 ) -> Result<(), String> {
+    crate::assistant::libre()?;
     let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
     let moment = Moment {
         quand: aria_pc::diagnostic::maintenant(),
@@ -191,7 +192,7 @@ pub fn enregistrer_un_profil_gpu(etat: State<'_, Etat>, nom: String, cible: Etat
             .ok_or("Les plages de la carte ne se lisent pas.")?
             .prudentes()
             .permet(&cible)?;
-        r.enregistrer_profil(aria_pc::diagnostic::maintenant(), &nom, &cible)
+        r.enregistrer_profil(aria_pc::diagnostic::maintenant(), &nom, &cible, "Réglage manuel")
     })
 }
 

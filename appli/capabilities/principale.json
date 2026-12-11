@@ -4,6 +4,10 @@
   "windows": ["principale"],
   "permissions": [
     "allow-analyser-pc",
+    "allow-arreter-la-mesure",
+    "allow-commencer-l-assistant",
+    "allow-etat-de-l-assistant",
+    "allow-repondre-a-l-assistant",
     "allow-exporter-la-fiche",
     "allow-mesurer-la-carte",
     "allow-redemarrer-dans-le-bios",

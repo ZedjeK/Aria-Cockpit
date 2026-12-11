@@ -154,13 +154,23 @@ pub(super) fn micrologiciel(avis: &mut Vec<String>) -> Micrologiciel {
 /// l'utilisateur peut changer.
 #[must_use]
 pub fn programmes() -> Option<std::path::PathBuf> {
+    dossier_connu(&windows::Win32::UI::Shell::FOLDERID_ProgramFiles)
+}
+
+/// Le dossier `ProgramData`, demandé à Windows : une variable d'environnement se détourne sans droits.
+#[must_use]
+pub fn donnees_communes() -> Option<std::path::PathBuf> {
+    dossier_connu(&windows::Win32::UI::Shell::FOLDERID_ProgramData)
+}
+
+#[allow(unsafe_code)]
+fn dossier_connu(dossier: &windows::core::GUID) -> Option<std::path::PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
     // SAFETY : Windows alloue le chemin ; il est copié puis libéré ici.
-    #[allow(unsafe_code)]
     unsafe {
-        let chemin = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None).ok()?;
+        let chemin = SHGetKnownFolderPath(dossier, KF_FLAG_DEFAULT, None).ok()?;
         let texte = chemin.to_string().ok();
         CoTaskMemFree(Some(chemin.0.cast_const().cast()));
         texte.map(std::path::PathBuf::from)
@@ -244,6 +254,12 @@ fn capacite(classe: &str, propriete: &str) -> u64 {
     wmi::lire(MATERIEL, &format!("SELECT {propriete} FROM {classe}"))
         .map(|lignes| lignes.iter().map(|l| l.naturel(propriete)).sum())
         .unwrap_or(0)
+}
+
+/// Le PC tourne sur sa batterie : la carte y est bridée.
+#[must_use]
+pub fn sur_batterie() -> bool {
+    charge_et_secteur().1 == Some(false)
 }
 
 #[allow(unsafe_code)]

@@ -2,8 +2,11 @@
 //! disent d'un palier, l'avis final et le résultat gardé. Rien ici ne touche à la carte : c'est `gpu` qui écrit.
 
 pub mod banc;
+pub mod deroule;
+pub mod ecran;
 pub mod equilibre;
 pub mod mesure;
 pub mod mesurer;
 pub mod paliers;
+pub mod rapport;
 pub mod verdict;

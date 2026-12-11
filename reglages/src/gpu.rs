@@ -318,7 +318,7 @@ impl Reglages<'_> {
     ///
     /// # Errors
     /// Nom vide ou trop long, trop de profils, ou écriture impossible.
-    pub fn enregistrer_profil(&self, quand: OffsetDateTime, nom: &str, etat: &EtatGpu) -> Issue {
+    pub fn enregistrer_profil(&self, quand: OffsetDateTime, nom: &str, etat: &EtatGpu, note: &str) -> Issue {
         let nom = nom.trim();
         if nom.is_empty() || nom.chars().count() > 60 || nom.chars().any(char::is_control) {
             return Err("Donne un nom de 1 à 60 caractères.".to_owned());
@@ -335,7 +335,7 @@ impl Reglages<'_> {
             gpu_uuid: identite.uuid,
             gpu_name: identite.nom,
             driver_version: identite.pilote,
-            note: "Réglage manuel".to_owned(),
+            note: note.chars().take(200).collect(),
         });
         self.ecrire_les_profils(&profils)
     }
@@ -560,13 +560,17 @@ mod tests {
             donnees: dossier.path(),
         };
         reglages
-            .enregistrer_profil(MOMENT.quand, "Calme", &voulu())
+            .enregistrer_profil(MOMENT.quand, "Calme", &voulu(), "Réglage manuel")
             .unwrap();
         reglages
-            .enregistrer_profil(MOMENT.quand, " calme ", &voulu())
+            .enregistrer_profil(MOMENT.quand, " calme ", &voulu(), "Réglage manuel")
             .unwrap();
         assert_eq!(reglages.profils().len(), 1);
-        assert!(reglages.enregistrer_profil(MOMENT.quand, "  ", &voulu()).is_err());
+        assert!(
+            reglages
+                .enregistrer_profil(MOMENT.quand, "  ", &voulu(), "Réglage manuel")
+                .is_err()
+        );
         reglages.supprimer_profil("CALME").unwrap();
         assert!(reglages.profils().is_empty());
     }

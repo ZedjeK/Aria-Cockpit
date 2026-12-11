@@ -5,6 +5,7 @@
 // Pas de console derrière la fenêtre, sauf en débogage.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assistant;
 mod mon_pc;
 mod optimisation;
 mod reglage_gpu;
@@ -66,6 +67,10 @@ fn main() -> ExitCode {
     let mut appli = Appli::new(
         tauri::generate_context!(),
         tauri::generate_handler![
+            assistant::arreter_la_mesure,
+            assistant::commencer_l_assistant,
+            assistant::etat_de_l_assistant,
+            assistant::repondre_a_l_assistant,
             mon_pc::analyser_pc,
             mon_pc::exporter_la_fiche,
             mon_pc::mesurer_la_carte,
@@ -86,6 +91,7 @@ fn main() -> ExitCode {
         ],
     )
     .menu_icone(MENU_ICONE)
+    .empecher_mise_a_jour(|_| assistant::en_cours().then(|| "l'assistant travaille sur la carte".to_owned()))
     .elevee_en_permanence();
     // La version C# rangeait ses données dans le même dossier : elles se reprennent sur place, une fois.
     if let Some(profil) = std::env::var_os("USERPROFILE") {

@@ -31,7 +31,23 @@ pub struct Stabilite {
     pub pas_plus_rapide: bool,
     pub bande_passante_lecture_mediane_go_s: Option<f64>,
     pub executions_calcul: u64,
+    pub ecarts_calcul: u64,
     pub executions_tenseurs: u64,
+    pub ecarts_tenseurs: u64,
+    pub debit_tenseurs_tops: Option<f64>,
+    pub tenseurs_non_testes: Option<String>,
+    pub passes: u64,
+    pub mots_faux: u64,
+    pub cycles_transitions: u64,
+    pub mots_faux_transitions: u64,
+    pub ecarts_calcul_transitions: u64,
+    pub changements_etat: Option<u32>,
+    pub etats_observes: Vec<String>,
+    #[serde(rename = "plageCoeurMHz")]
+    pub plage_coeur_mhz: Option<String>,
+    #[serde(rename = "plageMemoireMHz")]
+    pub plage_memoire_mhz: Option<String>,
+    pub avertissements: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -59,6 +75,15 @@ impl Rapport {
                     "Le banc d'essai s'est arrêté sans écrire son journal (plantage probable du pilote).",
                 )
             })
+    }
+
+    /// Un rapport vide et terminé, auquel réunir des contrôles passés sans banc 3D.
+    #[must_use]
+    pub fn termine_vide() -> Self {
+        Self {
+            statut: "terminé".to_owned(),
+            ..Self::default()
+        }
     }
 
     #[must_use]

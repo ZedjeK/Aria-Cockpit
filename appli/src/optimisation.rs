@@ -110,6 +110,7 @@ pub fn appliquer_les_reglages(
     etat: State<'_, Etat>,
     ids: Vec<String>,
 ) -> Result<Bilan, String> {
+    crate::assistant::libre()?;
     verifier_les_choix(&ids)?;
     let (reglages, _) = reglages_de(&app, &etat)?;
     Ok(modifier(&app, &etat, "Optimisation", |contexte, progres| {
@@ -176,6 +177,7 @@ pub fn restaurer_la_sauvegarde(
     nom: String,
     ids: Vec<String>,
 ) -> Result<Bilan, String> {
+    crate::assistant::libre()?;
     verifier_les_choix(&ids)?;
     let sauvegarde = sauvegarde::charger(&dossier(&etat), &nom)?;
     let (reglages, _) = reglages_de(&app, &etat)?;

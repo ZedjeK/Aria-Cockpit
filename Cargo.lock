@@ -60,6 +60,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tempfile",
+ "time",
  "windows",
 ]
 

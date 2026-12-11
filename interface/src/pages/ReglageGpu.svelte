@@ -1,9 +1,10 @@
 <!--
-  « Réglage GPU » : puissance, plafond et décalages de fréquence de la carte NVIDIA, profils nommés, retour d'origine
-  et incidents du pilote. Rien n'est envoyé à la carte sans confirmation.
+  « Réglage GPU » : l'assistant, les curseurs (puissance, plafond, décalages), les profils nommés, le retour d'origine
+  et les incidents du pilote. Rien n'est envoyé à la carte sans confirmation.
 -->
 <script lang="ts">
-  import { ASavoir, Bouton, Dialogue, Panneau, messageErreur } from 'aria-interface';
+  import { ASavoir, Bouton, Dialogue, Panneau, SousOnglets, messageErreur } from 'aria-interface';
+  import Assistant from './Assistant.svelte';
   import {
     appliquerLeReglageGpu,
     enregistrerUnProfilGpu,
@@ -15,6 +16,16 @@
     type EtatGpu,
     type VueReglage,
   } from '../api';
+
+  const onglets = [
+    { id: 'assistant', titre: 'Assistant' },
+    { id: 'curseurs', titre: 'Curseurs' },
+    { id: 'profils', titre: 'Mes profils' },
+    { id: 'gardefou', titre: 'Garde-fou' },
+  ];
+  let onglet = $state('assistant');
+  // Les curseurs restent verrouillés tant que les risques ne sont pas pris à son compte, à chaque ouverture de l'appli.
+  let accepte = $state(false);
 
   let vue = $state<VueReglage | null>(null);
   let erreur = $state('');
@@ -103,20 +114,29 @@
     retour = { texte: `${refus || fait}${lu}`, erreur: refus !== '' };
   }
 
+  // La carte se relit en quittant l'assistant, qui a pu la régler ; pas entre les autres onglets, pour garder les
+  // curseurs tels qu'on les a placés.
+  let precedent = 'assistant';
   $effect(() => {
-    if (vue === null && erreur === '') void lire();
+    const courant = onglet;
+    if (precedent === 'assistant' && courant !== 'assistant') void lire();
+    precedent = courant;
   });
 </script>
 
 <h1>Réglage GPU</h1>
 <p class="sous-titre">Puissance et fréquences de ta carte, avec retour arrière.</p>
 
+<SousOnglets {onglets} bind:actif={onglet} />
+
 <ASavoir>
   Par l’interface officielle du pilote NVIDIA. Le pilote garde la main sur la tension : le matériel ne risque rien, au
   pire un jeu ou le pilote plante. Un réglage non gardé au démarrage disparaît au redémarrage.
 </ASavoir>
 
-{#if erreur}
+{#if onglet === 'assistant'}
+  <Assistant />
+{:else if erreur}
   <ASavoir titre="Indisponible">{erreur}</ASavoir>
 {:else if vue === null}
   <p class="discret">Lecture de la carte…</p>
@@ -139,6 +159,7 @@
     <ASavoir titre="Incidents du pilote">{vue.conseil}</ASavoir>
   {/if}
 
+  {#if onglet === 'curseurs'}
   <Panneau titre={vue.identite.nom}>
     <p>Sur la carte : <strong>{vue.actuelTexte}</strong></p>
     {#if vue.origineTexte !== null}
@@ -149,7 +170,17 @@
     {/if}
   </Panneau>
 
+  <ASavoir titre="Attention">
+    Les curseurs sont à tes risques et périls : un réglage trop poussé peut faire planter le jeu, le pilote ou le PC, et te
+    faire perdre un travail non enregistré. Mieux vaut passer par l’assistant, qui mesure et vérifie la stabilité.
+    <label class="case">
+      <input type="checkbox" bind:checked={accepte} />
+      <span>J’ai pris connaissance des risques et je règle ma carte moi-même</span>
+    </label>
+  </ASavoir>
+
   <Panneau titre="Réglage manuel" accentue>
+    <fieldset disabled={!accepte}>
     <label>
       <span>Limite de puissance</span>
       <output>{puissance} W{usineW > 0 ? ` · ${Math.round((puissance * 100) / usineW)} % de l’usine` : ''}</output>
@@ -214,10 +245,13 @@
       <Bouton genre="discret" desactive={enCours || !change} onclick={() => vue && (placer(vue.actuel), (auDemarrage = vue.actuel.auDemarrage))}>
         Remettre les curseurs
       </Bouton>
-      <Bouton genre="principal" desactive={enCours || !change} onclick={() => (confirmer = 'appliquer')}>Appliquer</Bouton>
+      <Bouton genre="principal" desactive={!accepte || enCours || !change} onclick={() => (confirmer = 'appliquer')}>
+        Appliquer
+      </Bouton>
     </div>
+    </fieldset>
   </Panneau>
-
+  {:else if onglet === 'profils'}
   <Panneau titre="Mes profils">
     <div class="nommer">
       <label>
@@ -238,7 +272,7 @@
         {#each vue.profils as p (p.nom)}
           <li>
             <span class="nom"><strong>{p.nom}</strong><small>{p.texte}</small><small>{p.details}</small></span>
-            <Bouton petit onclick={() => placer(p.etat)}>Dans les curseurs</Bouton>
+            <Bouton petit onclick={() => (placer(p.etat), (onglet = 'curseurs'))}>Dans les curseurs</Bouton>
             <Bouton petit genre="discret" desactive={enCours} onclick={() => (aSupprimer = p.nom)}>
               Supprimer
             </Bouton>
@@ -248,6 +282,7 @@
     {/if}
   </Panneau>
 
+  {:else}
   <Panneau titre="Incidents du pilote (30 jours)">
     {#if vue.incidents.length === 0}
       <p class="discret">Aucun plantage du pilote noté par Windows.</p>
@@ -262,9 +297,10 @@
       </ul>
     {/if}
   </Panneau>
+  {/if}
 {/if}
 
-{#if retour}
+{#if retour && onglet !== 'assistant'}
   <p class="retour" class:erreur={retour.erreur} role="status">{retour.texte}</p>
 {/if}
 
@@ -401,6 +437,13 @@
 
   .retour.erreur {
     color: var(--rouge);
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 
   .actions {

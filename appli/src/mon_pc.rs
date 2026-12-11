@@ -144,7 +144,7 @@ fn masque() -> Masque {
 
 /// Ouvre la fiche avec le navigateur de l'utilisateur, sans les droits de l'appli : c'est l'Explorateur, déjà ouvert
 /// sans eux, qui la lance.
-fn montrer(chemin: &Path) -> bool {
+pub fn montrer(chemin: &Path) -> bool {
     aria_pc::inventaire::system32()
         .and_then(|d| d.parent().map(|windows| windows.join("explorer.exe")))
         .is_some_and(|explorateur| {

@@ -36,6 +36,15 @@ pub struct Equilibre {
 }
 
 impl Equilibre {
+    /// « 10/12 », d'après la date notée ; la date telle quelle si elle n'en est pas une.
+    #[must_use]
+    pub fn jour(&self) -> String {
+        match (self.at.get(5..7), self.at.get(8..10)) {
+            (Some(mois), Some(jour)) => format!("{jour}/{mois}"),
+            _ => self.at.clone(),
+        }
+    }
+
     #[must_use]
     pub fn reglage(&self) -> Option<EtatGpu> {
         EtatGpu::depuis_brut(&self.result)

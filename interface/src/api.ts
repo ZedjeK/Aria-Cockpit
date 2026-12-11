@@ -157,3 +157,63 @@ export const enregistrerUnProfilGpu = (nom: string, cible: EtatGpu): Promise<voi
   invoke<void>('enregistrer_un_profil_gpu', { nom, cible });
 export const supprimerUnProfilGpu = (nom: string): Promise<void> => invoke<void>('supprimer_un_profil_gpu', { nom });
 export const reparerLaTacheGpu = (): Promise<void> => invoke<void>('reparer_la_tache_gpu');
+
+export type Objectif = 'equilibre' | 'economie' | 'performance';
+
+/** La réponse à un écran de l'assistant. */
+export type Choix =
+  | 'ouvrirNvidia'
+  | 'verifier'
+  | 'continuer'
+  | 'fermer'
+  | 'oui'
+  | 'non'
+  | 'garderCePalier'
+  | 'plusPrudent'
+  | 'refaire'
+  | 'testerMemoire'
+  | 'baisserLesWatts'
+  | 'terminer'
+  | 'retourEquilibre'
+  | 'valider'
+  | 'garderAuDemarrage'
+  | 'garderJusquAuRedemarrage'
+  | 'voirLeRapport'
+  | 'enregistrerProfil'
+  | 'toutAnnuler';
+
+export interface Ecran {
+  vue: 'controle' | 'mesure' | 'verdict' | 'question' | 'termine';
+  titre: string;
+  texte: string;
+  detail: string;
+  tuiles: { titre: string; valeur: string; unite: string; note: string }[];
+  alertes: { titre: string; detail: string; conseil: string }[];
+  avis: { genre: 'inconnu' | 'neVautPasLeCoup' | 'cher' | 'vautLeCoup'; titre: string; details: string[] } | null;
+  boutons: { choix: Choix; libelle: string; principal: boolean }[];
+}
+
+export interface VueAssistant {
+  enCours: boolean;
+  /** Pourquoi l'assistant ne peut pas démarrer. */
+  indisponible: string | null;
+  /** Change à chaque écran. */
+  numero: number;
+  ecran: Ecran | null;
+  /** Secondes relevées et prévues de la mesure en cours. */
+  faites: number | null;
+  prevues: number | null;
+  equilibre: { debloque: boolean; texte: string } | null;
+  carte: { sansPlafond: boolean; puissanceMaxW: number; puissanceUsineW: number };
+  surBatterie: boolean;
+}
+
+export const etatDeLAssistant = (): Promise<VueAssistant> => invoke<VueAssistant>('etat_de_l_assistant');
+
+export const commencerLAssistant = (objectif: Objectif): Promise<void> =>
+  invoke<void>('commencer_l_assistant', { objectif });
+
+export const repondreALAssistant = (numero: number, choix: Choix): Promise<void> =>
+  invoke<void>('repondre_a_l_assistant', { numero, choix });
+
+export const arreterLaMesure = (): Promise<void> => invoke<void>('arreter_la_mesure');
