@@ -25,6 +25,12 @@
     "allow-oublier-le-reglage-gpu",
     "allow-reparer-la-tache-gpu",
     "allow-revenir-au-reglage-d-origine",
-    "allow-supprimer-un-profil-gpu"
+    "allow-supprimer-un-profil-gpu",
+    "allow-appliquer-la-courbe",
+    "allow-direct-de-la-ventilation",
+    "allow-enregistrer-une-courbe",
+    "allow-etat-de-la-ventilation",
+    "allow-rendre-la-main-au-pilote",
+    "allow-supprimer-une-courbe"
   ]
 }

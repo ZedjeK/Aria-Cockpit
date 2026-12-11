@@ -42,6 +42,10 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Profil global du pilote NVIDIA et plage dynamique des écrans, après sauvegarde (lot 6).
 - Réglage de la carte graphique (puissance, fréquences) par NVML, après sauvegarde (lot 7), à la main ou par
   l'assistant (lot 8), dont les paliers d'essai ne sont jamais reposés au démarrage.
+- Ventilateurs de la carte : vitesse imposée par NVML tant qu'une courbe tourne, rendue au pilote NVIDIA quand on l'arrête,
+  quand l'appli se ferme ou plante (lot 9). La courbe tourne dans un second processus du même exe (`--ventilation`),
+  lancé depuis l'exe installé seulement ; `ventilateur.json` et `ventilateur-profils.json` gardent la courbe choisie et
+  les courbes enregistrées.
 - Programmes au démarrage désactivés ou réactivés, là où Windows le note ; applications préinstallées retirées du
   compte, sur demande (lot 5).
 - Registre de la machine et de l'utilisateur : les réglages que l'appli applique, après sauvegarde (lot 5).

@@ -253,3 +253,57 @@ export const interruptionDeLAssistant = (): Promise<Interrompu | null> =>
 
 export const reprendreApresInterruption = (remettre: boolean): Promise<void> =>
   invoke<void>('reprendre_apres_interruption', { remettre });
+
+/** Un point d'une courbe de ventilation : à `temperature` °C, les ventilateurs tournent à `vitesse` %. */
+export interface PointCourbe {
+  temperature: number;
+  vitesse: number;
+}
+
+export interface CourbeVue {
+  nom: string;
+  points: PointCourbe[];
+  /** Une des courbes toutes faites, que la personne ne modifie pas. */
+  faite: boolean;
+}
+
+/** La courbe qui tient les ventilateurs. */
+export interface CourbeEnPlace {
+  nom: string;
+  points: PointCourbe[];
+  /** Elle repart à chaque ouverture de l'appli. */
+  garder: boolean;
+}
+
+/** Ce que la courbe fait à l'instant : relu chaque seconde, sans toucher la carte. */
+export interface DirectVentilation {
+  enPlace: CourbeEnPlace | null;
+  releve: { temperature: number | null; imposee: number | null } | null;
+  /** Pourquoi la courbe s'est arrêtée sans qu'on le lui demande. */
+  echec: string | null;
+}
+
+export interface VueVentilation {
+  indisponible: string | null;
+  ventilateurs: number;
+  min: number;
+  max: number;
+  direct: DirectVentilation;
+  /** La dernière courbe choisie, tenue ou non. */
+  derniere: CourbeEnPlace | null;
+  toutesFaites: CourbeVue[];
+  mesCourbes: CourbeVue[];
+  /** Un autre outil, ou un arrêt brutal, a laissé les ventilateurs en manuel. */
+  autreOutil: boolean;
+  note: string | null;
+}
+
+export const etatDeLaVentilation = (): Promise<VueVentilation> => invoke<VueVentilation>('etat_de_la_ventilation');
+export const directDeLaVentilation = (): Promise<DirectVentilation> =>
+  invoke<DirectVentilation>('direct_de_la_ventilation');
+export const appliquerLaCourbe = (nom: string, points: PointCourbe[], garder: boolean): Promise<void> =>
+  invoke<void>('appliquer_la_courbe', { nom, points, garder });
+export const rendreLaMainAuPilote = (): Promise<void> => invoke<void>('rendre_la_main_au_pilote');
+export const enregistrerUneCourbe = (nom: string, points: PointCourbe[]): Promise<void> =>
+  invoke<void>('enregistrer_une_courbe', { nom, points });
+export const supprimerUneCourbe = (nom: string): Promise<void> => invoke<void>('supprimer_une_courbe', { nom });

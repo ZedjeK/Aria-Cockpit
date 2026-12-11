@@ -6,6 +6,7 @@
   import { ASavoir, Bouton, Dialogue, Panneau, SousOnglets, messageErreur } from 'aria-interface';
   import { interruption } from '../interruption.svelte';
   import Assistant from './Assistant.svelte';
+  import Ventilation from './Ventilation.svelte';
   import {
     appliquerLeReglageGpu,
     enregistrerUnProfilGpu,
@@ -24,6 +25,7 @@
     { id: 'curseurs', titre: 'Curseurs' },
     { id: 'profils', titre: 'Mes profils' },
     { id: 'gardefou', titre: 'Garde-fou' },
+    { id: 'ventilateur', titre: 'Ventilateur' },
   ];
   let onglet = $state('assistant');
   // Les curseurs restent verrouillés tant que les risques ne sont pas pris à son compte, à chaque ouverture de l'appli.
@@ -164,13 +166,22 @@
 
 <SousOnglets {onglets} bind:actif={onglet} />
 
-<ASavoir>
-  Par l’interface officielle du pilote NVIDIA. Le pilote garde la main sur la tension : le matériel ne risque rien, au
-  pire un jeu ou le pilote plante. Un réglage non gardé au démarrage disparaît au redémarrage.
-</ASavoir>
+{#if onglet === 'ventilateur'}
+  <ASavoir>
+    Choisis une courbe toute faite ou dessine la tienne : Aria Cockpit la tient tant qu’il tourne, et le pilote NVIDIA
+    reprend la main dès qu’il se ferme.
+  </ASavoir>
+{:else}
+  <ASavoir>
+    Par l’interface officielle du pilote NVIDIA. Le pilote garde la main sur la tension : le matériel ne risque rien, au
+    pire un jeu ou le pilote plante. Un réglage non gardé au démarrage disparaît au redémarrage.
+  </ASavoir>
+{/if}
 
 {#if onglet === 'assistant'}
   <Assistant />
+{:else if onglet === 'ventilateur'}
+  <Ventilation partie="page" />
 {:else if erreur}
   <ASavoir titre="Indisponible">{erreur}</ASavoir>
 {:else if vue === null}
@@ -316,6 +327,7 @@
       </ul>
     {/if}
   </Panneau>
+  <Ventilation partie="courbes" />
 
   {:else}
   <Panneau titre="Incidents du pilote (30 jours)">

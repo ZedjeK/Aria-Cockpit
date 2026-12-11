@@ -48,8 +48,11 @@ impl CarteReelle {
     }
 }
 
-/// L'exe installé, seul digne d'une tâche administrateur.
-fn exe_installe() -> Issue<PathBuf> {
+/// L'exe installé, seul digne d'une tâche administrateur ou d'un processus lancé avec ses droits.
+///
+/// # Errors
+/// L'exe n'est pas dans `Program Files`, que seuls les administrateurs modifient.
+pub fn exe_installe() -> Issue<PathBuf> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let programmes = aria_pc::inventaire::programmes().ok_or("Le dossier Program Files est introuvable.")?;
     if exe.starts_with(&programmes) {

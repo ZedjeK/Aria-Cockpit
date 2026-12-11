@@ -73,7 +73,20 @@ impl Carte {
         (unsafe { lire(self.appareil, &raw mut valeur) } == 0).then_some(valeur)
     }
 
-    fn paire(&self, nom: &CStr) -> Option<(u32, u32)> {
+    /// La température du GPU, en °C : le seul relevé que la courbe de ventilation fait chaque seconde.
+    #[must_use]
+    pub fn temperature(&self) -> Option<u32> {
+        // SAFETY : nvmlDeviceGetTemperature(appareil, capteur, *mut unsigned int) ; capteur 0 : le GPU.
+        let lire: unsafe extern "C" fn(Appareil, u32, *mut u32) -> i32 =
+            unsafe { self.nvml.fonction(c"nvmlDeviceGetTemperature") }?;
+        let mut valeur = 0;
+        // SAFETY : appareil valide, pointeur vers un entier local.
+        (unsafe { lire(self.appareil, 0, &raw mut valeur) } == 0).then_some(valeur)
+    }
+
+    /// Deux entiers de la carte, comme `nvmlDeviceGetMinMaxFanSpeed`.
+    #[must_use]
+    pub fn paire(&self, nom: &CStr) -> Option<(u32, u32)> {
         // SAFETY : signature (appareil, *mut u32, *mut u32).
         let lire: unsafe extern "C" fn(Appareil, *mut u32, *mut u32) -> i32 =
             unsafe { self.nvml.fonction(nom) }?;

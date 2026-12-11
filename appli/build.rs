@@ -34,6 +34,12 @@ const COMMANDES_APPLI: &[&str] = &[
     "reparer_la_tache_gpu",
     "revenir_au_reglage_d_origine",
     "supprimer_un_profil_gpu",
+    "appliquer_la_courbe",
+    "direct_de_la_ventilation",
+    "enregistrer_une_courbe",
+    "etat_de_la_ventilation",
+    "rendre_la_main_au_pilote",
+    "supprimer_une_courbe",
 ];
 
 fn main() {

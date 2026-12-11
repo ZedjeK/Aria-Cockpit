@@ -11,6 +11,7 @@ mod mon_pc;
 mod optimisation;
 mod reglage_gpu;
 mod reprise;
+mod ventilation;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -57,6 +58,11 @@ fn main() -> ExitCode {
     {
         return banc(reste);
     }
+    // La courbe de ventilation tourne dans ce processus à part : il rend les ventilateurs au pilote quand l'appli
+    // disparaît, même brutalement.
+    if arguments.first().is_some_and(|a| a == ventilation::ARGUMENT) {
+        return ventilation::enfant();
+    }
     // La tâche planifiée repose le réglage de la carte à l'ouverture de session : ni fenêtre ni socle.
     if arguments
         .first()
@@ -90,9 +96,17 @@ fn main() -> ExitCode {
             reglage_gpu::oublier_le_reglage_gpu,
             reglage_gpu::reparer_la_tache_gpu,
             reglage_gpu::revenir_au_reglage_d_origine,
-            reglage_gpu::supprimer_un_profil_gpu
+            reglage_gpu::supprimer_un_profil_gpu,
+            ventilation::appliquer_la_courbe,
+            ventilation::direct_de_la_ventilation,
+            ventilation::enregistrer_une_courbe,
+            ventilation::etat_de_la_ventilation,
+            ventilation::rendre_la_main_au_pilote,
+            ventilation::supprimer_une_courbe
         ],
     )
+    // La courbe gardée repart à l'ouverture ; les ventilateurs sont rendus au pilote à la fermeture.
+    .preparer(|constructeur| constructeur.plugin(ventilation::greffon()))
     .menu_icone(MENU_ICONE)
     .empecher_mise_a_jour(|_| assistant::en_cours().then(|| "l'assistant travaille sur la carte".to_owned()))
     .elevee_en_permanence();

@@ -28,7 +28,7 @@ aria-coeur = { git = "https://github.com/ZedjeK/Aria-Modele", rev = "95860e3dbd6
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.12.7", features = ["tray-icon"] }
-time = "0.3.55"
+time = { version = "0.3.55", features = ["formatting"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
