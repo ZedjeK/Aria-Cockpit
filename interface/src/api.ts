@@ -191,6 +191,8 @@ export interface Ligne {
   temperature: string;
   verdict: string;
   ton: 'reference' | 'bon' | 'refus' | 'neutre';
+  /** Pourquoi l'étape est refusée ; vide sinon. */
+  cause: string;
 }
 
 export interface Ecran {
@@ -201,6 +203,11 @@ export interface Ecran {
   titre: string;
   texte: string;
   detail: string;
+  /** Pendant une mesure : ce qu'elle fait, et le réglage en place. */
+  phrase: string;
+  reglage: string;
+  /** Les réserves sur ce passage. */
+  notes: string[];
   tuiles: { titre: string; valeur: string; unite: string; note: string }[];
   alertes: { titre: string; detail: string; conseil: string }[];
   avis: { genre: 'inconnu' | 'neVautPasLeCoup' | 'cher' | 'vautLeCoup'; titre: string; details: string[] } | null;

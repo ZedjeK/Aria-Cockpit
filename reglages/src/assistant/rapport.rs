@@ -147,6 +147,11 @@ impl Etape {
             temperature: c.temperature.map_or_else(tiret, |t| format!("{t} °C")),
             verdict,
             ton,
+            cause: if ton == "refus" {
+                self.detail.clone()
+            } else {
+                String::new()
+            },
         })
     }
 }

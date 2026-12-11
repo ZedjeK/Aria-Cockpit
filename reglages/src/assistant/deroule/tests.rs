@@ -15,6 +15,8 @@ struct Faux {
     passes: Vec<Passe>,
     reponses: VecDeque<Choix>,
     ecrans: Vec<Ecran>,
+    /// Les écrans montrés pendant les passes.
+    en_cours: Vec<Ecran>,
     equilibre: Option<Equilibre>,
     rapports: Vec<Passage>,
     overclock: Overclock,
@@ -149,6 +151,7 @@ impl Faux {
             passes: Vec::new(),
             reponses: VecDeque::new(),
             ecrans: Vec::new(),
+            en_cours: Vec::new(),
             equilibre: None,
             rapports: Vec::new(),
             overclock: Overclock::Aucun,
@@ -187,7 +190,8 @@ impl Poste for Faux {
         Ok(())
     }
 
-    fn executer(&mut self, passe: &Passe, _ecran: Ecran) -> Execution {
+    fn executer(&mut self, passe: &Passe, ecran: Ecran) -> Execution {
+        self.en_cours.push(ecran);
         self.passes.push(*passe);
         assert!(self.passes.len() < 200, "le déroulé tourne en rond");
         let etat = self.poses.last().copied().unwrap_or_default();
@@ -575,6 +579,18 @@ fn chaque_ecran_porte_le_parcours_et_les_resultats_deja_juges() {
         );
     }
     assert!(fin.resultats.iter().any(|l| l.mesure.ends_with("Go/s")));
+    assert!(
+        fin.resultats
+            .iter()
+            .all(|l| (l.ton == "refus") != l.cause.is_empty())
+    );
+    assert!(
+        poste
+            .en_cours
+            .iter()
+            .all(|e| !e.phrase.is_empty() && e.reglage.contains(" W")),
+        "chaque mesure dit ce qu'elle fait et avec quel réglage"
+    );
 }
 
 #[test]

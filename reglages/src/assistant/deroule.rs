@@ -974,6 +974,7 @@ impl<P: Poste> Deroule<'_, P> {
         ecran.mode = nom_du_mode(self.objectif);
         ecran.avancement = self.avancement(ecran.vue);
         ecran.resultats = self.etapes.iter().filter_map(Etape::ligne).collect();
+        ecran.notes.clone_from(&self.notes);
         ecran
     }
 
@@ -995,9 +996,11 @@ impl<P: Poste> Deroule<'_, P> {
         } else {
             format!("{}\n{instruction}", self.rappel)
         };
-        Ecran::nouveau(Vue::Mesure, titre, texte)
+        let mut ecran = Ecran::nouveau(Vue::Mesure, titre, texte)
             .detail(detail)
-            .boutons(&[Choix::ToutAnnuler])
+            .boutons(&[Choix::ToutAnnuler]);
+        ecran.reglage = self.en_place().decrire();
+        ecran
     }
 
     fn controle(
@@ -1023,11 +1026,12 @@ impl<P: Poste> Deroule<'_, P> {
                 "Des erreurs de calcul et de mémoire sont injectées exprès : le test doit toutes les retrouver."
             }
         };
-        let ecran = self.ecran_en_cours(
+        let mut ecran = self.ecran_en_cours(
             titre,
             "Contrôle de stabilité",
             &format!("{reglage}. {quoi} Petite fenêtre, {secondes} s."),
         );
+        quoi.clone_into(&mut ecran.phrase);
         self.executer(
             Passe::Controle {
                 controle,
@@ -1339,7 +1343,7 @@ impl<P: Poste> Deroule<'_, P> {
                 _ => MESURE_S,
             };
             let minutes = secondes / 60;
-            let ecran = self.ecran_en_cours(
+            let mut ecran = self.ecran_en_cours(
                 &titre,
                 &format!("Banc d'essai · Ultra · {}", definition_en_clair(self.definition)),
                 &format!(
@@ -1347,6 +1351,8 @@ impl<P: Poste> Deroule<'_, P> {
                      laisse le PC travailler. Échap l'arrête."
                 ),
             );
+            "Le banc d'essai prend tout l'écran puis se ferme seul. Échap l'arrête."
+                .clone_into(&mut ecran.phrase);
             let passe = Passe::Rendu {
                 definition: self.definition,
                 secondes,

@@ -3,16 +3,19 @@
   choisi ; elle ne décide de rien.
 -->
 <script lang="ts">
-  import { ASavoir, Bouton, Dialogue, Panneau, messageErreur } from 'aria-interface';
+  import { Bouton, Dialogue, Panneau, messageErreur } from 'aria-interface';
   import {
     arreterLaMesure,
     commencerLAssistant,
     etatDeLAssistant,
     repondreALAssistant,
     type Choix,
+    type Ecran,
+    type Ligne,
     type Objectif,
     type VueAssistant,
   } from '../api';
+  import Bulle, { type Case, type Ton } from '../composants/Bulle.svelte';
   import { interruption } from '../interruption.svelte';
 
   /** Entre deux lectures pendant que l'assistant travaille, en millisecondes. */
@@ -147,6 +150,45 @@
 
   const arrondi = (v: number | null | undefined) => (v === null || v === undefined ? '–' : String(Math.round(v)));
 
+  const dernier = (lignes: Ligne[], ton: Ligne['ton']) => [...lignes].reverse().find((l) => l.ton === ton);
+  const chiffres = (l: Ligne) => [l.mesure, l.watts].filter((v) => v !== '–').join(' · ') || '–';
+
+  /** Les cases de l'étape en cours : le réglage essayé, et à quoi le comparer. */
+  function reperes(ecran: Ecran): Case[] {
+    const cases: Case[] = [{ libelle: 'Réglage en place', valeur: ecran.reglage, large: true }];
+    const valide = dernier(ecran.resultats, 'bon');
+    if (valide) {
+      cases.push({ libelle: 'Dernier validé', valeur: valide.reglage });
+      cases.push({ libelle: 'Son résultat', valeur: chiffres(valide) });
+    }
+    const depart = ecran.resultats.find((l) => l.ton === 'reference');
+    if (depart) cases.push({ libelle: 'Au départ', valeur: chiffres(depart), large: true });
+    return cases;
+  }
+
+  const releves = $derived<Case[]>([
+    { libelle: 'Température', valeur: arrondi(vue?.direct?.temperature), unite: '°C' },
+    { libelle: 'Consommation', valeur: arrondi(vue?.direct?.watts), unite: 'W' },
+    { libelle: 'Fréquence', valeur: arrondi(vue?.direct?.frequence), unite: 'MHz' },
+    { libelle: 'Charge', valeur: arrondi(vue?.direct?.charge), unite: '%' },
+  ]);
+
+  /** Le genre de la bulle hors mesure ; « validé » seulement si la validation a tenu. */
+  function genreDe(ecran: Ecran): { ton: Ton; genre: string } {
+    if (ecran.vue === 'question') return { ton: 'question', genre: 'Ta décision' };
+    if (ecran.vue === 'verdict') return { ton: 'cours', genre: 'Verdict' };
+    if (ecran.vue === 'controle') return { ton: 'info', genre: 'Contrôle' };
+    const valide = ecran.resultats.some((l) => l.ton === 'bon' && l.etape.startsWith('Validation'));
+    return valide ? { ton: 'succes', genre: 'Validé' } : { ton: 'info', genre: 'Bilan' };
+  }
+
+  const AVANT: Case[] = [
+    { libelle: 'NVIDIA App', valeur: 'Overclock vérifié automatiquement' },
+    { libelle: 'Mémoire vidéo', valeur: 'Doit être libre' },
+    { libelle: 'Banc d’essai', valeur: 'Plein écran à chaque mesure' },
+    { libelle: 'Pendant ce temps', valeur: 'Ni jeu ni IA locale' },
+  ];
+
   const restant = $derived.by(() => {
     if (!vue || vue.faites === null || vue.prevues === null) return '';
     const secondes = Math.max(0, vue.prevues - vue.faites);
@@ -157,7 +199,7 @@
 <svelte:window onkeydown={auClavier} />
 
 {#if erreur && !vue?.enCours}
-  <ASavoir titre="À savoir">{erreur}</ASavoir>
+  <div role="alert"><Bulle ton="erreur" genre="Erreur" titre={erreur} /></div>
 {/if}
 
 {#if vue === null}
@@ -168,12 +210,13 @@
       <p class="grand">Préparation…</p>
     {:else}
       {@const ecran = vue.ecran}
+      {@const mesurant = ecran.vue === 'mesure'}
       <header>
         <div>
           <p class="surtitre">Assistant {ecran.mode}</p>
           <h2>{ecran.titre}</h2>
         </div>
-        {#if ecran.vue === 'mesure'}
+        {#if mesurant}
           <p class="consigne">Ne touche à rien : le PC ne fait que ça.</p>
         {/if}
       </header>
@@ -186,99 +229,120 @@
 
       {#if erreur}<p class="refus" role="alert">{erreur}</p>{/if}
 
-      <div class="colonnes">
-        <section class="carte" aria-label="L’étape en cours">
-          <p class="grand" role="status">{ecran.texte}</p>
-          {#if ecran.detail}<p class="detail">{ecran.detail}</p>{/if}
-
-          {#if ecran.vue === 'mesure' && vue.faites !== null && vue.prevues !== null}
-            <p class="chrono">{restant}<small>restantes</small></p>
-            <progress max={vue.prevues} value={vue.faites} aria-label="Avancement de la mesure"></progress>
-            <dl class="jauges">
-              <div><dt>Température</dt><dd>{arrondi(vue.direct?.temperature)}<small>°C</small></dd></div>
-              <div><dt>Consommation</dt><dd>{arrondi(vue.direct?.watts)}<small>W</small></dd></div>
-              <div><dt>Fréquence</dt><dd>{arrondi(vue.direct?.frequence)}<small>MHz</small></dd></div>
-              <div><dt>Charge</dt><dd>{arrondi(vue.direct?.charge)}<small>%</small></dd></div>
-            </dl>
+      <div class="plan" class:pose={!mesurant}>
+        <div class="zone etape">
+          {#if mesurant}
+            <Bulle ton="cours" genre="En cours" titre={ecran.texte} annonce cases={reperes(ecran)}>
+              <p class="phrase">{ecran.phrase || ecran.detail}</p>
+              {#each ecran.notes as note (note)}<p class="reserve">{note}</p>{/each}
+            </Bulle>
+            {@const ecarte = dernier(ecran.resultats, 'refus')}
+            {#if ecarte}
+              <Bulle
+                ton="alerte"
+                genre="Écarté"
+                code={ecarte.etape}
+                titre={ecarte.verdict === 'refusé' ? 'Réglage refusé' : 'Pas plus rapide'}
+                cases={[
+                  { libelle: 'Réglage', valeur: ecarte.reglage, large: true },
+                  { libelle: 'Cause', valeur: ecarte.cause, large: true },
+                ]}
+              />
+            {/if}
+          {:else}
+            {@const genre = genreDe(ecran)}
+            <Bulle
+              ton={genre.ton}
+              genre={genre.genre}
+              titre={ecran.texte}
+              annonce
+              cases={ecran.tuiles.map((t) => ({ libelle: t.titre, valeur: t.valeur, unite: t.unite, note: t.note }))}
+            >
+              {#if ecran.detail}<p class="phrase">{ecran.detail}</p>{/if}
+              <div class="actions">{@render choix(ecran)}</div>
+            </Bulle>
           {/if}
 
           {#each ecran.alertes as a (a.titre)}
-            <div class="alerte"><strong>{a.titre}</strong> {a.detail} {a.conseil}</div>
+            <Bulle
+              ton="erreur"
+              genre="Alerte"
+              titre={a.titre}
+              cases={[
+                ...(a.detail ? [{ libelle: 'Détail', valeur: a.detail, large: true }] : []),
+                { libelle: 'Suite', valeur: a.conseil, large: true },
+              ]}
+            />
           {/each}
 
           {#if ecran.avis}
-            <div class="alerte">
-              <strong>{ecran.avis.titre}</strong>
-              {#each ecran.avis.details as ligne, i (i)}<span class="ligne">{ligne}</span>{/each}
-            </div>
+            <Bulle ton="info" genre="L’avis d’Aria" titre={ecran.avis.titre}>
+              {#each ecran.avis.details as ligne, i (i)}<p class="phrase">{ligne}</p>{/each}
+            </Bulle>
           {/if}
+        </div>
 
-          {#if ecran.tuiles.length > 0}
-            <dl class="jauges">
-              {#each ecran.tuiles as t (t.titre)}
-                <div>
-                  <dt>{t.titre}</dt>
-                  <dd>{t.valeur}<small>{t.unite}</small></dd>
-                  <dd class="note">{t.note}</dd>
-                </div>
-              {/each}
-            </dl>
-          {/if}
-
-          <div class="actions">
-            {#if ecran.vue === 'mesure'}
-              <Bouton genre="discret" onclick={() => void arreterLaMesure().then(lire)}>Arrêter la mesure</Bouton>
-            {/if}
-            {#each ecran.boutons as b (b.choix)}
-              <Bouton
-                genre={b.principal && ecran.vue !== 'mesure' ? 'principal' : 'discret'}
-                desactive={envoi}
-                onclick={() => (b.choix === 'garderAuDemarrage' ? (aGarder = true) : void repondre(b.choix))}
-              >
-                {b.libelle}
-              </Bouton>
-            {/each}
+        {#if mesurant}
+          <div class="zone mesure">
+            <Bulle ton="mesure" genre="Mesure" code="En direct">
+              {#if vue.faites !== null && vue.prevues !== null}
+                <p class="chrono">{restant}<small>restantes</small></p>
+                <progress max={vue.prevues} value={vue.faites} aria-label="Avancement de la mesure"></progress>
+              {/if}
+              <dl class="releves">
+                {#each releves as r (r.libelle)}
+                  <div>
+                    <dt>{r.libelle}</dt>
+                    <dd>{r.valeur}<small>{r.unite}</small></dd>
+                  </div>
+                {/each}
+              </dl>
+              <div class="actions">
+                <Bouton genre="discret" onclick={() => void arreterLaMesure().then(lire)}>Arrêter la mesure</Bouton>
+                {@render choix(ecran)}
+              </div>
+            </Bulle>
           </div>
-        </section>
+        {/if}
 
-        <section class="carte" aria-label="Résultats">
-          <h3>Résultats</h3>
-          {#if ecran.resultats.length === 0}
-            <p class="discret">Chaque étape jugée s’ajoute ici.</p>
-          {:else}
-            <div class="defile">
-              <table>
-                <thead>
-                  <tr><th>Étape</th><th>Réglage</th><th>Mesure</th><th>Conso.</th><th>Temp.</th><th>Verdict</th></tr>
-                </thead>
-                <tbody>
-                  {#each ecran.resultats as l, i (i)}
-                    <tr>
-                      <td>{l.etape}</td>
-                      <td class="chiffre">{l.reglage}</td>
-                      <td class="chiffre court">{l.mesure}</td>
-                      <td class="chiffre court">{l.watts}</td>
-                      <td class="chiffre court">{l.temperature}</td>
-                      <td><span class="verdict {l.ton}">{l.verdict}</span></td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          {/if}
-        </section>
+        <div class="zone resultats">
+          <Bulle ton="liste" genre="Résultats" code={`${ecran.resultats.length} ligne${ecran.resultats.length > 1 ? 's' : ''}`}>
+            {#if ecran.resultats.length === 0}
+              <p class="discret">Chaque étape jugée s’ajoute ici.</p>
+            {:else}
+              <div class="defile">
+                <table>
+                  <thead>
+                    <tr><th>Étape</th><th>Réglage</th><th>Mesure</th><th>Conso.</th><th>Temp.</th><th>Verdict</th></tr>
+                  </thead>
+                  <tbody>
+                    {#each ecran.resultats as l, i (i)}
+                      <tr>
+                        <td>{l.etape}</td>
+                        <td class="chiffre">{l.reglage}</td>
+                        <td class="chiffre court">{l.mesure}</td>
+                        <td class="chiffre court">{l.watts}</td>
+                        <td class="chiffre court">{l.temperature}</td>
+                        <td><span class="verdict {l.ton}">{l.verdict}</span></td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {/if}
+          </Bulle>
+        </div>
       </div>
     {/if}
   </div>
 {:else if vue.indisponible !== null}
-  <ASavoir titre="Indisponible">{vue.indisponible}</ASavoir>
+  <Bulle ton="alerte" genre="Indisponible" titre={vue.indisponible} />
 {:else}
-  <ASavoir titre="Avant de commencer">
-    Aria vérifie qu’aucun overclock de NVIDIA App ne fausse la mesure et que la mémoire vidéo est libre. Le banc d’essai
-    s’ouvre en plein écran à chaque mesure : laisse le PC travailler, sans jeu ni IA locale.
-  </ASavoir>
+  <Bulle ton="info" genre="Avant de commencer" cases={AVANT} />
   {#if vue.surBatterie}
-    <ASavoir titre="Sur batterie">La carte y est bridée et les mesures seraient faussées : branche le PC.</ASavoir>
+    <Bulle ton="alerte" genre="Sur batterie" titre="Branche le PC">
+      <p class="phrase">La carte est bridée sur batterie : les mesures seraient faussées.</p>
+    </Bulle>
   {/if}
   {#if vue.equilibre !== null}<p>{vue.equilibre.texte}</p>{/if}
   {#each modes as m (m.id)}
@@ -301,6 +365,18 @@
     </Panneau>
   {/each}
 {/if}
+
+{#snippet choix(ecran: Ecran)}
+  {#each ecran.boutons as b (b.choix)}
+    <Bouton
+      genre={b.principal && ecran.vue !== 'mesure' ? 'principal' : 'discret'}
+      desactive={envoi}
+      onclick={() => (b.choix === 'garderAuDemarrage' ? (aGarder = true) : void repondre(b.choix))}
+    >
+      {b.libelle}
+    </Bouton>
+  {/each}
+{/snippet}
 
 {#if aCommencer !== null && vue}
   {@const objectif = aCommencer}
@@ -365,23 +441,17 @@
 
   h2 {
     margin: 0;
-    font-size: 30px;
-  }
-
-  h3 {
-    margin: 0 0 10px;
-    font-size: 15px;
-    color: var(--cyan);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: 24px;
+    line-height: 1.15;
   }
 
   .surtitre {
-    margin: 0 0 4px;
+    margin: 0 0 2px;
     color: var(--cyan);
-    font-size: 13px;
-    text-transform: uppercase;
+    font-size: 12px;
+    font-weight: 700;
     letter-spacing: 0.1em;
+    text-transform: uppercase;
   }
 
   .consigne {
@@ -392,7 +462,8 @@
 
   .frise {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    flex: none;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 6px;
     margin: 0;
     padding: 0;
@@ -400,10 +471,10 @@
   }
 
   .frise li {
-    padding: 8px 12px;
+    padding: 7px 10px;
     border-top: 3px solid var(--ligne);
     color: var(--texte-2);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .frise li.fait {
@@ -416,96 +487,135 @@
     font-weight: 700;
   }
 
-  .colonnes {
+  .plan {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    flex: none;
+    grid-template-areas:
+      'etape mesure'
+      'resultats resultats';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 18px;
+    gap: 12px;
   }
 
-  @media (max-width: 1100px) {
-    .colonnes {
+  .plan.pose {
+    grid-template-areas: 'etape resultats';
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .zone {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .etape {
+    grid-area: etape;
+  }
+
+  .mesure {
+    grid-area: mesure;
+  }
+
+  .resultats {
+    grid-area: resultats;
+  }
+
+  @media (max-width: 999px) {
+    .plan,
+    .plan.pose {
+      grid-template-areas:
+        'mesure'
+        'etape'
+        'resultats';
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .plan.pose {
+      grid-template-areas:
+        'etape'
+        'resultats';
     }
   }
 
-  .carte {
-    padding: 20px 22px;
-    background: var(--panneau);
-    border: 1px solid var(--ligne);
-  }
-
   .grand {
-    margin: 0 0 8px;
+    margin: 0;
     font-size: 20px;
     font-weight: 700;
   }
 
-  .detail {
+  .phrase {
     margin: 0;
     color: var(--texte-2);
     white-space: pre-line;
   }
 
+  .reserve {
+    margin: 0;
+    color: var(--orange);
+    font-size: 12px;
+  }
+
   .chrono {
-    margin: 18px 0 6px;
-    font: 700 52px var(--police-code);
+    margin: 0;
+    font: 600 48px / 1 var(--police-code);
   }
 
   .chrono small {
     margin-left: 10px;
     color: var(--texte-2);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
   }
 
   progress {
     width: 100%;
-    accent-color: var(--cyan);
+    height: 6px;
+    border: 0;
+    appearance: none;
   }
 
-  .jauges {
+  progress::-webkit-progress-bar {
+    background: var(--ligne);
+  }
+
+  progress::-webkit-progress-value {
+    background: var(--cyan);
+  }
+
+  .releves {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 10px;
-    margin: 16px 0 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0;
   }
 
-  .jauges div {
-    padding: 10px 12px;
-    border: 1px solid var(--ligne);
+  .releves div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    background: var(--fond);
   }
 
-  dt {
+  .releves dt {
     color: var(--texte-2);
-    font-size: 11px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
   }
 
-  dd {
-    margin: 4px 0 0;
-    font: 700 22px var(--police-code);
+  .releves dd {
+    margin: 0;
+    font: 600 22px var(--police-code);
   }
 
-  dd small {
+  .releves small {
     margin-left: 4px;
     font-size: 12px;
     font-weight: 400;
-  }
-
-  dd.note {
-    color: var(--texte-2);
-    font: 400 11px var(--police-code);
-  }
-
-  .alerte {
-    margin-top: 14px;
-    padding: 12px 14px;
-    border: 1px solid var(--orange);
-  }
-
-  .ligne {
-    display: block;
   }
 
   .refus {
@@ -520,12 +630,12 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   th,
   td {
-    padding: 8px 10px;
+    padding: 5px 8px;
     border-bottom: 1px solid var(--ligne);
     text-align: left;
     vertical-align: top;
@@ -533,11 +643,11 @@
 
   th {
     color: var(--texte-2);
-    font-weight: 400;
+    font-weight: 500;
   }
 
   .chiffre {
-    font: 400 12px var(--police-code);
+    font-family: var(--police-code);
   }
 
   .court {
@@ -545,7 +655,8 @@
   }
 
   .verdict {
-    padding: 2px 8px;
+    display: inline-block;
+    padding: 1px 8px;
     border: 1px solid var(--texte-2);
     white-space: nowrap;
   }
@@ -565,6 +676,59 @@
     color: var(--bleu);
   }
 
+  /* Plein écran sur un grand moniteur : trois colonnes, lisibles depuis le fauteuil. */
+  @media (min-width: 1800px) {
+    .essai {
+      justify-content: safe center;
+      gap: 36px;
+      padding: 48px 64px;
+    }
+
+    h2 {
+      font-size: 48px;
+    }
+
+    .frise li {
+      font-size: 16px;
+    }
+
+    .plan {
+      grid-template-areas: 'etape mesure resultats';
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+      gap: 24px;
+    }
+
+    .plan.pose {
+      grid-template-areas: 'etape resultats';
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    }
+
+    .zone {
+      gap: 24px;
+    }
+
+    .phrase {
+      font-size: 15px;
+    }
+
+    .chrono {
+      font-size: 140px;
+    }
+
+    .releves dd {
+      font-size: 56px;
+    }
+
+    table {
+      font-size: 16px;
+    }
+
+    th,
+    td {
+      padding: 14px 8px;
+    }
+  }
+
   ol {
     padding-left: 18px;
   }
@@ -578,6 +742,6 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 14px;
-    margin-top: 16px;
+    margin-top: 6px;
   }
 </style>

@@ -119,6 +119,8 @@ pub struct Ligne {
     pub verdict: &'static str,
     /// `reference`, `bon`, `refus` ou `neutre`, pour la couleur.
     pub ton: &'static str,
+    /// Pourquoi l'étape est refusée ; vide sinon.
+    pub cause: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -134,6 +136,12 @@ pub struct Ecran {
     pub texte: String,
     /// L'explication ou la question qui la suit ; les sauts de ligne comptent.
     pub detail: String,
+    /// Pendant une mesure : ce qu'elle fait, en une phrase.
+    pub phrase: String,
+    /// Pendant une mesure : le réglage en place.
+    pub reglage: String,
+    /// Les réserves sur ce passage (contrôles indisponibles, mémoire occupée…).
+    pub notes: Vec<String>,
     pub tuiles: Vec<Tuile>,
     pub alertes: Vec<Alerte>,
     pub avis: Option<Avis>,
