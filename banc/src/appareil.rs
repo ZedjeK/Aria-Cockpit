@@ -383,6 +383,30 @@ impl Appareil {
         Ok(())
     }
 
+    /// Affiche une image sombre : ce que la fenêtre montre quand rien n'y est dessiné.
+    ///
+    /// # Errors
+    /// Le pilote a lâché.
+    pub(crate) fn ecran_sombre(&mut self) -> Resultat<()> {
+        let (liste, tampon, vue) = self.commencer_image()?;
+        transition(
+            &liste,
+            &tampon,
+            D3D12_RESOURCE_STATE_PRESENT,
+            D3D12_RESOURCE_STATE_RENDER_TARGET,
+        );
+        // Valeurs linéaires : à l'écran, le fond du thème (#06101c).
+        // SAFETY : la vue est celle du tampon, en état de cible de rendu.
+        unsafe { liste.ClearRenderTargetView(vue, &[0.002, 0.005, 0.012, 1.0], None) };
+        transition(
+            &liste,
+            &tampon,
+            D3D12_RESOURCE_STATE_RENDER_TARGET,
+            D3D12_RESOURCE_STATE_PRESENT,
+        );
+        self.finir_image()
+    }
+
     /// Ferme la liste et l'envoie à la file.
     fn soumettre(&self, liste: &ID3D12GraphicsCommandList) -> Resultat<()> {
         // SAFETY : la liste est ouverte et complète.

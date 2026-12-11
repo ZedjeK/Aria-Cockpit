@@ -59,18 +59,52 @@ pub struct Rapport {
     pub erreurs: Vec<String>,
 }
 
+/// Ce que le banc qui reste ouvert garde d'une passe à l'autre : sa fenêtre et, une fois créé, de quoi y dessiner.
+/// Rien n'est refermé entre deux passes : le pilote note une erreur à chaque fermeture.
+pub(crate) struct Hote<'a> {
+    ecran: &'a Fenetre,
+    dessin: Option<(Appareil, Rendu)>,
+}
+
+impl<'a> Hote<'a> {
+    pub(crate) fn nouveau(ecran: &'a Fenetre) -> Self {
+        Self { ecran, dessin: None }
+    }
+}
+
 /// Lance le banc avec les arguments donnés et rend son rapport, quoi qu'il arrive.
 #[must_use]
 pub fn executer(arguments: &[String]) -> Rapport {
+    jouer(arguments, None)
+}
+
+/// Une passe dans la fenêtre déjà ouverte.
+pub(crate) fn executer_dans(arguments: &[String], hote: &mut Hote<'_>) -> Rapport {
+    jouer(arguments, Some(hote))
+}
+
+fn jouer(arguments: &[String], hote: Option<&mut Hote<'_>>) -> Rapport {
     let mut rapport = Rapport {
         outil: "Aria-Bench".to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
         options: arguments.join(" "),
         ..Rapport::default()
     };
-    let issue = Options::lire(arguments).and_then(|options| match options.controle {
-        Some(controle) => stabilite::controler(controle, &options, &mut rapport),
-        None => mesurer(&options, &mut rapport),
+    let issue = Options::lire(arguments).and_then(|options| match (options.controle, hote) {
+        (Some(controle), Some(hote)) => {
+            // La fenêtre reste ; elle s'assombrit pendant que le contrôle calcule.
+            hote.dessin
+                .as_mut()
+                .map_or(Ok(()), |(appareil, _)| appareil.ecran_sombre())?;
+            stabilite::controler(controle, &options, &mut rapport, Some(hote.ecran))
+        }
+        (Some(controle), None) => stabilite::controler(controle, &options, &mut rapport, None),
+        (None, Some(hote)) => mesurer(&options, &mut rapport, hote),
+        (None, None) => {
+            fenetre::rester_eveille();
+            let ecran = Fenetre::ouvrir(w!("Aria Bench"), !options.fenetre)?;
+            mesurer(&options, &mut rapport, &mut Hote::nouveau(&ecran))
+        }
     });
     match issue {
         Ok(true) => TERMINE.clone_into(&mut rapport.statut),
@@ -84,15 +118,22 @@ pub fn executer(arguments: &[String]) -> Rapport {
 }
 
 /// `Ok(false)` si l'utilisateur arrête avant la fin.
-fn mesurer(options: &Options, rapport: &mut Rapport) -> Resultat<bool> {
-    fenetre::rester_eveille();
-    let ecran = Fenetre::ouvrir(w!("Aria Bench"), !options.fenetre)?;
-    let mut appareil = Appareil::ouvrir(
-        ecran.poignee,
-        ecran.largeur,
-        ecran.hauteur,
-        &mut rapport.remarques,
-    )?;
+fn mesurer(options: &Options, rapport: &mut Rapport, hote: &mut Hote<'_>) -> Resultat<bool> {
+    let ecran = hote.ecran;
+    let (appareil, rendu) = match &mut hote.dessin {
+        Some((appareil, rendu)) => (appareil, rendu),
+        vide => {
+            let mut appareil = Appareil::ouvrir(
+                ecran.poignee,
+                ecran.largeur,
+                ecran.hauteur,
+                &mut rapport.remarques,
+            )?;
+            let rendu = Rendu::nouveau(&mut appareil)?;
+            let (appareil, rendu) = vide.insert((appareil, rendu));
+            (appareil, rendu)
+        }
+    };
     rapport.carte = Some(appareil.carte.clone());
     let contexte = fenetre::contexte();
     let sur_batterie = contexte.alimentation == "batterie";
@@ -119,7 +160,6 @@ fn mesurer(options: &Options, rapport: &mut Rapport) -> Resultat<bool> {
     let frequence = contexte.frequence_ecran_hz;
     rapport.contexte = Some(contexte);
 
-    let mut rendu = Rendu::nouveau(&mut appareil)?;
     let duree_passe = options.chauffe + options.duree;
     let passes = options.prereglages.len() * options.definitions.len();
     let total = duree_passe.as_secs_f64() * passes as f64;
@@ -128,7 +168,7 @@ fn mesurer(options: &Options, rapport: &mut Rapport) -> Resultat<bool> {
     for prereglage in &options.prereglages {
         for definition in &options.definitions {
             let (largeur, hauteur) = taille(*definition);
-            rendu.configurer(&mut appareil, *prereglage, largeur, hauteur)?;
+            rendu.configurer(appareil, *prereglage, largeur, hauteur)?;
             let mut controle = Verification::default();
             let mut temps = Temps::default();
             let depart = Instant::now();
@@ -150,14 +190,14 @@ fn mesurer(options: &Options, rapport: &mut Rapport) -> Resultat<bool> {
                 }
                 if ecoule >= prochain_controle {
                     // Hors mesure : son temps n'est compté dans aucune image.
-                    let image = rendu.image_de_controle(&mut appareil)?;
-                    controle.controler(image, || rendu.image_de_controle(&mut appareil))?;
+                    let image = rendu.image_de_controle(appareil)?;
+                    controle.controler(image, || rendu.image_de_controle(appareil))?;
                     prochain_controle += INTERVALLE_DE_CONTROLE;
                     precedent = depart.elapsed();
                     continue;
                 }
                 let avancement = (faites + ecoule.as_secs_f64()) / total;
-                rendu.dessiner(&mut appareil, ecoule.as_secs_f32(), avancement as f32)?;
+                rendu.dessiner(appareil, ecoule.as_secs_f32(), avancement as f32)?;
 
                 let maintenant = depart.elapsed();
                 let image = maintenant.saturating_sub(precedent);

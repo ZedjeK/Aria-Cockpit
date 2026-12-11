@@ -108,6 +108,13 @@ fn main() -> ExitCode {
 /// Lance le banc et écrit son rapport sur la sortie standard, que l'appli lit : aucun fichier n'est écrit à un chemin
 /// reçu en argument, le banc pouvant tourner en administrateur.
 fn banc(arguments: &[String]) -> ExitCode {
+    // Le banc qui reste ouvert pour l'assistant : une fenêtre, des passes demandées une à une.
+    if arguments == ["--serveur"] {
+        return match aria_banc::serveur::servir() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     let rapport = aria_banc::passe::executer(arguments);
     let ecrit = serde_json::to_string(&rapport)
         .ok()

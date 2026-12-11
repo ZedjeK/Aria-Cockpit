@@ -315,15 +315,25 @@ fn transitions(
 ///
 /// # Errors
 /// Pas de carte Direct3D 12, ou refus de Windows avant que le test ne commence.
-pub(crate) fn controler(controle: Controle, options: &Options, rapport: &mut Rapport) -> Resultat<bool> {
+pub(crate) fn controler(
+    controle: Controle,
+    options: &Options,
+    rapport: &mut Rapport,
+    hote: Option<&Fenetre>,
+) -> Resultat<bool> {
     fenetre::rester_eveille();
-    let ecran = Fenetre::ouvrir(w!("Aria Bench · contrôle de stabilité"), false)?;
+    // Lancé seul, le contrôle ouvre sa petite fenêtre pour qu'Échap l'arrête.
+    let petite = match hote {
+        Some(_) => None,
+        None => Some(Fenetre::ouvrir(w!("Aria Bench · contrôle de stabilité"), false)?),
+    };
+    let ecran = hote.or(petite.as_ref()).ok_or("La fenêtre du contrôle manque.")?;
     let choix = choisir()?;
     rapport.carte = Some(choix.carte.clone());
     rapport.contexte = Some(fenetre::contexte());
 
     let horloge = Horloge {
-        ecran: &ecran,
+        ecran,
         depart: Instant::now(),
         duree: if options.auto_controle {
             DUREE_AUTO_CONTROLE

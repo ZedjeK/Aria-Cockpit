@@ -55,10 +55,10 @@ impl Passe {
         }
     }
 
-    /// Les arguments de l'exe, `--banc` compris.
+    /// Les options du banc pour cette passe.
     #[must_use]
-    pub fn arguments(&self) -> Vec<String> {
-        let suite = match *self {
+    pub fn options(&self) -> Vec<String> {
+        match *self {
             Self::Controle {
                 controle,
                 secondes,
@@ -67,8 +67,7 @@ impl Passe {
             Self::Rendu { definition, secondes } => {
                 arguments_de_rendu(definition, secondes + MARGE_DU_RENDU_S)
             }
-        };
-        std::iter::once("--banc".to_owned()).chain(suite).collect()
+        }
     }
 }
 

@@ -557,19 +557,19 @@ fn le_demarrage_ne_se_propose_que_si_la_tache_peut_se_creer() {
 }
 
 #[test]
-fn les_arguments_d_une_passe() {
+fn les_options_d_une_passe() {
     let rendu = Passe::Rendu {
         definition: 1440,
         secondes: 120,
     };
     assert_eq!(
-        rendu.arguments(),
-        ["--banc", "--qualite", "ultra", "--def", "1440", "--duree", "125"]
+        rendu.options(),
+        ["--qualite", "ultra", "--def", "1440", "--duree", "125"]
     );
     let controle = Passe::Controle {
         controle: Controle::Memoire,
         secondes: 60,
         precedent: None,
     };
-    assert_eq!(controle.arguments(), ["--banc", "--vram", "--duree", "60"]);
+    assert_eq!(controle.options(), ["--vram", "--duree", "60"]);
 }

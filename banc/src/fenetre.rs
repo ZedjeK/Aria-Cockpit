@@ -15,10 +15,11 @@ use windows::Win32::System::Power::{
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetForegroundWindow,
-    GetSystemMetrics, IDC_ARROW, LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, RegisterClassW,
-    SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, TranslateMessage, WM_CLOSE, WM_KEYDOWN, WM_QUIT,
-    WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetClientRect, GetForegroundWindow, GetSystemMetrics, IDC_ARROW, LoadCursorW, MSG, PM_REMOVE,
+    PeekMessageW, PostQuitMessage, RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SW_HIDE, SW_SHOW,
+    SetForegroundWindow, ShowWindow, TranslateMessage, WM_CLOSE, WM_KEYDOWN, WM_QUIT, WNDCLASSW,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 
@@ -180,6 +181,20 @@ impl Fenetre {
     pub fn passer_devant(&self) {
         // SAFETY : fenêtre valide ; Windows peut refuser, sans conséquence.
         let _ = unsafe { SetForegroundWindow(self.poignee) };
+    }
+
+    /// Retire la fenêtre, en laissant au processus `devant` le droit de passer devant.
+    pub fn cacher(&self, devant: u32) {
+        // SAFETY : un identifiant de processus ; Windows peut refuser, sans conséquence.
+        let _ = unsafe { AllowSetForegroundWindow(devant) };
+        // SAFETY : fenêtre valide.
+        let _ = unsafe { ShowWindow(self.poignee, SW_HIDE) };
+    }
+
+    pub fn montrer(&self) {
+        // SAFETY : fenêtre valide.
+        let _ = unsafe { ShowWindow(self.poignee, SW_SHOW) };
+        self.passer_devant();
     }
 }
 

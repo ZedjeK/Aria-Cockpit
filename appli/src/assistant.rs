@@ -19,7 +19,7 @@ use aria_reglages::assistant::ecran::{Choix, Ecran, Vue};
 use aria_reglages::assistant::equilibre::Equilibre;
 use aria_reglages::assistant::interruption::{self, Interruption};
 use aria_reglages::assistant::mesure::Echantillon;
-use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Mesure, mesurer};
+use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Banc, Mesure, plantage};
 use aria_reglages::assistant::paliers::Objectif;
 use aria_reglages::assistant::rapport::{Passage, nom_du_mode};
 use aria_reglages::fichiers;
@@ -87,11 +87,7 @@ fn montrer_l_ecran(ecran: Ecran, progres: Option<(u64, u64)>) -> u64 {
 
 /// Ce que le journal garde d'une passe du banc, pour comprendre après coup ce que l'assistant a vu.
 fn resume_de_la_passe(passe: &Passe, rapport: &Rapport) -> String {
-    let mut ligne = format!(
-        "banc {} : {}",
-        passe.arguments().get(1..).unwrap_or_default().join(" "),
-        rapport.statut
-    );
+    let mut ligne = format!("banc {} : {}", passe.options().join(" "), rapport.statut);
     if let Some(rendu) = rapport.passe() {
         ligne.push_str(&format!(
             ", {:.1} FPS, {:.0} s en arrière-plan",
@@ -113,7 +109,8 @@ struct PosteReel {
     journal: Dossier,
     carte: CarteReelle,
     releve: Carte,
-    programme: PathBuf,
+    /// Le banc d'essai, ouvert à la première passe et gardé jusqu'à la fin.
+    banc: Banc,
 }
 
 impl PosteReel {
@@ -173,13 +170,12 @@ impl Poste for PosteReel {
             Passe::Controle { .. } => Duration::ZERO,
         };
         bandeau::mesure(&etape, avance.as_secs() + secondes);
-        let arguments = passe.arguments();
+        let options = passe.options();
         let debut = aria_pc::diagnostic::maintenant();
         let releve = &self.releve;
-        let (rapport, statistiques) = mesurer(
+        let mesuree = self.banc.mesurer(
             &Mesure {
-                programme: &self.programme,
-                arguments: &arguments,
+                options: &options,
                 avance,
                 duree: Duration::from_secs(secondes),
             },
@@ -192,7 +188,9 @@ impl Poste for PosteReel {
                 }
             },
         );
-        let plantage = !self.incidents_depuis(debut).is_empty();
+        let (rapport, statistiques) = (mesuree.rapport, mesuree.statistiques);
+        // Ce que Windows note après le dernier relevé vient de la fin de la passe, pas du réglage.
+        let plantage = plantage(&self.incidents_depuis(debut), debut + mesuree.dernier_releve);
         self.consigner(&resume_de_la_passe(passe, &rapport));
         Execution {
             rapport,
@@ -204,6 +202,12 @@ impl Poste for PosteReel {
     fn demander(&mut self, ecran: Ecran) -> Choix {
         self.signaler(&ecran);
         bandeau::attente(ecran.vue == Vue::Termine);
+        // La fenêtre du banc se retire : la question se lit et se répond dans l'appli.
+        self.banc.cacher(std::process::id());
+        if let Some(fenetre) = self.app.get_webview_window("principale") {
+            // Sans le droit de passer devant, le signal fait clignoter la barre des tâches.
+            let _ = fenetre.set_focus();
+        }
         let (envoyer, recevoir): (Sender<Choix>, Receiver<Choix>) = mpsc::channel();
         {
             let mut p = partage();
@@ -558,7 +562,10 @@ fn preparer(app: &AppHandle, dossier: Dossier) -> Result<(Contexte, PosteReel), 
     };
     let poste = PosteReel {
         app: app.clone(),
-        programme: std::env::current_exe().map_err(|e| e.to_string())?,
+        banc: Banc::nouveau(
+            std::env::current_exe().map_err(|e| e.to_string())?,
+            ["--banc", "--serveur"].map(str::to_owned).to_vec(),
+        ),
         journal: dossier,
         donnees,
         carte,
