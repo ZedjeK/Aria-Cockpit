@@ -62,6 +62,25 @@ fn main() -> ExitCode {
     {
         return banc(reste);
     }
+    // Les tâches planifiées de la 0.30 lancent encore l'exe avec ses anciens arguments. `--limite-charge` (ASUS et
+    // Lenovo) n'est plus géré : sans cette ligne, une fenêtre s'ouvrirait à chaque ouverture de session.
+    if arguments.first().is_some_and(|a| a == "--limite-charge") {
+        return ExitCode::SUCCESS;
+    }
+    // `--tray` (démarrer avec Windows) devient `--silencieux` : la fenêtre ne s'ouvre pas à l'ouverture de session. La
+    // tâche reste en vie tant que l'appli tourne : le planificateur n'arrête pas ce qu'elle a lancé.
+    if arguments.first().is_some_and(|a| a == "--tray") {
+        let sortie = std::env::current_exe().and_then(|exe| {
+            std::process::Command::new(exe)
+                .arg(aria_coeur::demarrage::ARGUMENT_SILENCIEUX)
+                .status()
+        });
+        return if sortie.is_ok_and(|s| s.success()) {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     // La version console : le même exe, sans fenêtre, pour régler le PC dans un terminal.
     if let Some((premier, reste)) = arguments.split_first()
         && premier == console::ARGUMENT
