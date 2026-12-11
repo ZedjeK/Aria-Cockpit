@@ -10,6 +10,7 @@
   import logo from './logo.svg';
   import Diagnostic from './pages/Diagnostic.svelte';
   import MonPc from './pages/MonPc.svelte';
+  import Nettoyage from './pages/Nettoyage.svelte';
   import Optimisation from './pages/Optimisation.svelte';
   import ReglageGpu from './pages/ReglageGpu.svelte';
   import { interruption } from './interruption.svelte';
@@ -30,7 +31,13 @@
         { id: 'reglagegpu', titre: 'Réglage GPU' },
       ],
     },
-    { titre: 'Entretien', pages: [{ id: 'restauration', titre: 'Restauration' }] },
+    {
+      titre: 'Entretien',
+      pages: [
+        { id: 'nettoyage', titre: 'Nettoyage' },
+        { id: 'restauration', titre: 'Restauration' },
+      ],
+    },
   ];
 
   // Balayage horizontal : un faisceau traverse la zone et allume un point orange derrière lui.
@@ -84,6 +91,8 @@
       <Optimisation signaler={outils.signaler} />
     {:else if page === 'reglagegpu'}
       <ReglageGpu />
+    {:else if page === 'nettoyage'}
+      <Nettoyage />
     {:else if page === 'restauration'}
       <Restauration signaler={outils.signaler} />
     {/if}

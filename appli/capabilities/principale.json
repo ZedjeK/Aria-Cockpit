@@ -4,6 +4,8 @@
   "windows": ["principale"],
   "permissions": [
     "allow-analyser-pc",
+    "allow-analyser-le-nettoyage",
+    "allow-nettoyer-le-pc",
     "allow-arreter-la-mesure",
     "allow-commencer-l-assistant",
     "allow-etat-de-l-assistant",

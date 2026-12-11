@@ -12,6 +12,8 @@ const ELEVEE_EN_PERMANENCE: bool = true;
 /// Les commandes de l'appli (main.rs, `generate_handler!`).
 const COMMANDES_APPLI: &[&str] = &[
     "analyser_pc",
+    "analyser_le_nettoyage",
+    "nettoyer_le_pc",
     "arreter_la_mesure",
     "commencer_l_assistant",
     "etat_de_l_assistant",

@@ -8,6 +8,7 @@
 mod assistant;
 mod bandeau;
 mod mon_pc;
+mod nettoyage;
 mod optimisation;
 mod reglage_gpu;
 mod reprise;
@@ -43,6 +44,7 @@ const MENU_ICONE: &[EntreeMenu] = &[
     EntreeMenu::aller_a("monpc", "Mon PC"),
     EntreeMenu::aller_a("diagnostic", "Diagnostic"),
     EntreeMenu::aller_a("optimisation", "Optimisation"),
+    EntreeMenu::aller_a("nettoyage", "Nettoyage"),
     EntreeMenu::aller_a("restauration", "Restauration"),
 ];
 
@@ -81,6 +83,8 @@ fn main() -> ExitCode {
             assistant::reprendre_apres_interruption,
             assistant::repondre_a_l_assistant,
             mon_pc::analyser_pc,
+            nettoyage::analyser_le_nettoyage,
+            nettoyage::nettoyer_le_pc,
             mon_pc::exporter_la_fiche,
             mon_pc::mesurer_la_carte,
             mon_pc::redemarrer_dans_le_bios,

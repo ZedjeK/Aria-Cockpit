@@ -142,6 +142,72 @@ pub(crate) fn executer(nom: &str, arguments: &[&str]) -> Issue {
     }
 }
 
+/// Lance un programme de `System32` qui travaille longtemps et rend le code de sortie. Chaque ligne que le programme
+/// écrit (DISM sépare ses progressions par des retours chariot) passe par `au_fil` ; au-delà de `delai`, il est arrêté.
+pub(crate) fn lancer_en_continu(
+    nom: &str,
+    arguments: &[&str],
+    delai: Duration,
+    au_fil: &mut dyn FnMut(&str),
+) -> Issue<i32> {
+    use std::io::Read;
+    use std::sync::mpsc;
+
+    let mut enfant = programme(system32()?.join(nom))?
+        .args(arguments)
+        .spawn()
+        .map_err(|e| format!("{nom} n'a pas pu être lancé : {e}"))?;
+    let mut sortie = enfant
+        .stdout
+        .take()
+        .ok_or_else(|| format!("{nom} : sortie indisponible."))?;
+    let (envoyer, recevoir) = mpsc::channel::<String>();
+    // La sortie se lit à côté : un tuyau plein bloquerait le programme.
+    let lecteur = std::thread::spawn(move || {
+        let mut tampon = [0_u8; 4096];
+        let mut ligne: Vec<u8> = Vec::new();
+        while let Ok(lus) = sortie.read(&mut tampon) {
+            if lus == 0 {
+                break;
+            }
+            for octet in tampon.iter().take(lus) {
+                if matches!(octet, b'\r' | b'\n') {
+                    if !ligne.is_empty() {
+                        let _ = envoyer.send(String::from_utf8_lossy(&ligne).into_owned());
+                        ligne.clear();
+                    }
+                } else if ligne.len() < 4096 {
+                    ligne.push(*octet);
+                }
+            }
+        }
+        if !ligne.is_empty() {
+            let _ = envoyer.send(String::from_utf8_lossy(&ligne).into_owned());
+        }
+    });
+    let limite = Instant::now() + delai;
+    let code = loop {
+        while let Ok(ligne) = recevoir.try_recv() {
+            au_fil(&ligne);
+        }
+        match enfant.try_wait() {
+            Ok(Some(etat)) => break etat.code().unwrap_or(-1),
+            Ok(None) if Instant::now() < limite => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = enfant.kill();
+                let _ = enfant.wait();
+                let _ = lecteur.join();
+                return Err(format!("{nom} ne répond pas : arrêté après le délai."));
+            }
+        }
+    };
+    let _ = lecteur.join();
+    while let Ok(ligne) = recevoir.try_recv() {
+        au_fil(&ligne);
+    }
+    Ok(code)
+}
+
 /// La sortie d'un programme de `System32` qui réussit.
 pub(crate) fn sortie_de(nom: &str, arguments: &[&str]) -> Issue<String> {
     let sortie = programme(system32()?.join(nom))?

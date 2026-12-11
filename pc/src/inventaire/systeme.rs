@@ -163,6 +163,24 @@ pub fn donnees_communes() -> Option<std::path::PathBuf> {
     dossier_connu(&windows::Win32::UI::Shell::FOLDERID_ProgramData)
 }
 
+/// `%LOCALAPPDATA%` de la personne, demandé à Windows.
+#[must_use]
+pub fn donnees_locales() -> Option<std::path::PathBuf> {
+    dossier_connu(&windows::Win32::UI::Shell::FOLDERID_LocalAppData)
+}
+
+/// Le dossier de Windows (`C:\Windows`), demandé à Windows.
+#[must_use]
+pub fn dossier_windows() -> Option<std::path::PathBuf> {
+    dossier_connu(&windows::Win32::UI::Shell::FOLDERID_Windows)
+}
+
+/// Le profil de la personne (`C:\Users\nom`), demandé à Windows.
+#[must_use]
+pub fn profil_utilisateur() -> Option<std::path::PathBuf> {
+    dossier_connu(&windows::Win32::UI::Shell::FOLDERID_Profile)
+}
+
 #[allow(unsafe_code)]
 fn dossier_connu(dossier: &windows::core::GUID) -> Option<std::path::PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;

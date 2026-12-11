@@ -14,7 +14,10 @@ mod wmi;
 
 use std::thread::{Scope, ScopedJoinHandle};
 
-pub use systeme::{donnees_communes, programmes, sur_batterie, system32};
+pub use systeme::{
+    donnees_communes, donnees_locales, dossier_windows, profil_utilisateur, programmes, sur_batterie,
+    system32,
+};
 
 use crate::profil::{Constructeur, GenreMachine, Profil, Protections};
 

@@ -324,3 +324,49 @@ export const rendreLaMainAuPilote = (): Promise<void> => invoke<void>('rendre_la
 export const enregistrerUneCourbe = (nom: string, points: PointCourbe[]): Promise<void> =>
   invoke<void>('enregistrer_une_courbe', { nom, points });
 export const supprimerUneCourbe = (nom: string): Promise<void> => invoke<void>('supprimer_une_courbe', { nom });
+
+export type GenreNettoyage =
+  | 'fichiersTemporaires'
+  | 'distribution'
+  | 'composants'
+  | 'cachesAnciens'
+  | 'caches'
+  | 'plantages'
+  | 'miniatures'
+  | 'ancienWindows';
+
+/** Un élément du nettoyage, avec ce que l'analyse a trouvé. */
+export interface ElementNettoyage {
+  genre: GenreNettoyage;
+  titre: string;
+  description: string;
+  parDefaut: boolean;
+  /** Taille récupérable ; `null` si elle ne se connaît qu'après. */
+  octets: number | null;
+  fichiers: number;
+  avertissement: string | null;
+  /** Peut prendre plusieurs minutes. */
+  long: boolean;
+}
+
+export interface ResultatNettoyage {
+  genre: GenreNettoyage;
+  titre: string;
+  statut: 'fait' | 'enPartie' | 'echec';
+  liberes: number;
+  fichiers: number;
+  ignores: number;
+  erreur: string | null;
+}
+
+export interface BilanNettoyage {
+  resultats: ResultatNettoyage[];
+  liberes: number;
+  /** Le rapport texte, rangé dans Rapports. */
+  rapport: string | null;
+}
+
+export const analyserLeNettoyage = (): Promise<{ elements: ElementNettoyage[] }> =>
+  invoke<{ elements: ElementNettoyage[] }>('analyser_le_nettoyage');
+export const nettoyerLePc = (genres: GenreNettoyage[]): Promise<BilanNettoyage> =>
+  invoke<BilanNettoyage>('nettoyer_le_pc', { genres });

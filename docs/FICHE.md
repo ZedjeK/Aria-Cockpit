@@ -51,7 +51,11 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Registre de la machine et de l'utilisateur : les réglages que l'appli applique, après sauvegarde (lot 5).
 - Services Windows : type de démarrage de services existants, après sauvegarde ; aucun service créé (lot 5).
 - Veille prolongée (PC fixe, sur demande) coupée par `powercfg` ; point de restauration Windows (lot 5).
-- Fichiers temporaires et caches supprimés par le nettoyage, après confirmation (lot 10).
+- Fichiers temporaires, caches de shaders, rapports de plantage et cache d'Optimisation de la distribution supprimés par
+  le nettoyage, après confirmation, jamais à travers un lien (lot 10). Windows lui-même fait le reste : DISM
+  (`/StartComponentCleanup`, sans `/ResetBase`) et Nettoyage de disque, pour `Windows.old` et les miniatures, avec un
+  profil réservé (`StateFlags6060` sous `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches`),
+  posé puis retiré. Un rapport texte est rangé dans `Rapports`.
 
 ## Connexions sortantes
 
