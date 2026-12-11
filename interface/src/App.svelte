@@ -49,6 +49,10 @@
   );
   $effect(() => carte.suivre());
 
+  // Le socle garde le défilement d'une page à l'autre : sans ceci, on arrive sur une page là où la précédente en était.
+  // Contournement de ZedjeK/Aria-Modele#205 : à retirer quand le socle remontera de lui-même.
+  const enHaut = (repere: HTMLElement) => repere.parentElement?.scrollTo(0, 0);
+
   const pastilles: Pastille[] = $derived([
     {
       nom: 'GPU',
@@ -65,6 +69,7 @@
 
 <Fenetre {logo} {familles} {pastilles} {motif}>
   {#snippet contenu(page, outils)}
+    {#key page}<span hidden {@attach enHaut}></span>{/key}
     {#if page === 'monpc'}
       <MonPc signaler={outils.signaler} ouvrir={outils.ouvrir} />
     {:else if page === 'diagnostic'}
