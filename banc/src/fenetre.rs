@@ -90,11 +90,11 @@ unsafe extern "system" fn procedure(fenetre: HWND, message: u32, w: WPARAM, l: L
 }
 
 impl Fenetre {
-    /// Ouvre la fenêtre du banc sur l'écran principal.
+    /// Ouvre la fenêtre du banc sur l'écran principal ; `visible` : montrée dès l'ouverture.
     ///
     /// # Errors
     /// Windows refuse la fenêtre.
-    pub fn ouvrir(titre: PCWSTR, plein_ecran: bool) -> Resultat<Self> {
+    pub fn ouvrir(titre: PCWSTR, plein_ecran: bool, visible: bool) -> Resultat<Self> {
         // SAFETY : réglage du processus ; un refus (déjà réglé par le manifeste) est sans conséquence.
         let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         // SAFETY : module de l'exe courant, curseur du système.
@@ -121,6 +121,7 @@ impl Fenetre {
             let (x, y) = ((ecran.0 - FENETRE.0) / 2, (ecran.1 - FENETRE.1) / 2);
             (WS_OVERLAPPEDWINDOW | WS_VISIBLE, x, y, FENETRE.0, FENETRE.1)
         };
+        let style = if visible { style } else { style & !WS_VISIBLE };
         // SAFETY : classe enregistrée ci-dessus, chaînes constantes.
         let poignee = unsafe {
             CreateWindowExW(

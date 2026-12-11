@@ -102,7 +102,7 @@ fn jouer(arguments: &[String], hote: Option<&mut Hote<'_>>) -> Rapport {
         (None, Some(hote)) => mesurer(&options, &mut rapport, hote),
         (None, None) => {
             fenetre::rester_eveille();
-            let ecran = Fenetre::ouvrir(w!("Aria Bench"), !options.fenetre)?;
+            let ecran = Fenetre::ouvrir(w!("Aria Bench"), !options.fenetre, true)?;
             mesurer(&options, &mut rapport, &mut Hote::nouveau(&ecran))
         }
     });

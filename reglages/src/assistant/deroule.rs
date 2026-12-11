@@ -8,11 +8,11 @@ use time::OffsetDateTime;
 use super::banc::{
     Controle, Rapport, Stabilite, arguments_de_controle, arguments_de_rendu, definition_suivante,
 };
-use super::ecran::{Alerte, Choix, Ecran, Tuile, Vue};
+use super::ecran::{Alerte, Avancement, Choix, Ecran, Tuile, Vue};
 use super::equilibre::Equilibre;
 use super::mesure::{ACTIF_MIN, Statistiques};
 use super::paliers::{self, CRAN, Objectif, PAS_MEMOIRE, Recherche};
-use super::rapport::{Etape, Moment, Passage, Verdict, ecart, nom_du_mode};
+use super::rapport::{Chiffres, Etape, Moment, Passage, Verdict, ecart, nom_du_mode};
 use super::verdict::{self, Avis};
 
 const MESURE_S: u32 = 180;
@@ -255,6 +255,9 @@ struct Deroule<'a, P: Poste> {
     etapes: Vec<Etape>,
     avis: Option<Avis>,
     marque: bool,
+    /// Les chiffres de la dernière mesure, pour l'étape qui la juge.
+    chiffres: Chiffres,
+    auto_controle_fait: bool,
     /// La carte a accepté au moins un réglage.
     a_ecrit: bool,
 }
@@ -289,6 +292,8 @@ pub fn derouler<P: Poste>(poste: &mut P, contexte: &Contexte, objectif: Objectif
         etapes: Vec::new(),
         avis: None,
         marque: false,
+        chiffres: Chiffres::default(),
+        auto_controle_fait: false,
         a_ecrit: false,
     };
     if !deroule.controler_avant() {
@@ -947,10 +952,36 @@ impl<P: Poste> Deroule<'_, P> {
 
     // ------------------------------------------------------------ Mesures
 
+    /// Où en est le parcours, pour la frise de la page.
+    fn avancement(&self, vue: Vue) -> Avancement {
+        if vue == Vue::Termine {
+            Avancement::Fin
+        } else if self.validation {
+            Avancement::Validation
+        } else if self.phase_memoire {
+            Avancement::Memoire
+        } else if self.recherche.is_some() {
+            Avancement::Paliers
+        } else if self.auto_controle_fait {
+            Avancement::Depart
+        } else {
+            Avancement::Controles
+        }
+    }
+
+    /// Ajoute à un écran le parcours et les résultats déjà jugés.
+    fn habiller(&self, mut ecran: Ecran) -> Ecran {
+        ecran.mode = nom_du_mode(self.objectif);
+        ecran.avancement = self.avancement(ecran.vue);
+        ecran.resultats = self.etapes.iter().filter_map(Etape::ligne).collect();
+        ecran
+    }
+
     fn executer(&mut self, passe: Passe, ecran: Ecran) -> Issue<Execution> {
         if self.poste.abandon() {
             return Err(Arret::Abandon);
         }
+        let ecran = self.habiller(ecran);
         let execution = self.poste.executer(&passe, ecran);
         if self.poste.abandon() {
             return Err(Arret::Abandon);
@@ -1051,6 +1082,7 @@ impl<P: Poste> Deroule<'_, P> {
             Verdict::Info,
             detail,
         );
+        self.auto_controle_fait = true;
         Ok(())
     }
 
@@ -1080,6 +1112,10 @@ impl<P: Poste> Deroule<'_, P> {
                 .first()
                 .cloned()
                 .unwrap_or_else(|| "indisponible".to_owned()),
+        };
+        self.chiffres = Chiffres {
+            debit,
+            ..Chiffres::default()
         };
         self.noter(
             Moment::Controle,
@@ -1251,6 +1287,19 @@ impl<P: Poste> Deroule<'_, P> {
     /// Une mesure complète : contrôles d'abord (le juge le plus sévère rejette un palier en une minute), puis le banc
     /// 3D ; pour la validation, l'inverse, afin de contrôler une carte bien chaude.
     fn mesurer(&mut self, nature: Nature) -> Issue<Mesure> {
+        self.chiffres = Chiffres::default();
+        let mesure = self.passer(nature)?;
+        let s = mesure.statistiques;
+        self.chiffres = Chiffres {
+            fps: mesure.images(),
+            debit: debit_de(&mesure),
+            watts: s.puissance_moyenne.filter(|_| s.concluante()),
+            temperature: (s.temperature_max > 0).then_some(s.temperature_max),
+        };
+        Ok(mesure)
+    }
+
+    fn passer(&mut self, nature: Nature) -> Issue<Mesure> {
         loop {
             let titre = self.titre_de_la_mesure(nature);
             let en_place = self.en_place();
@@ -1416,6 +1465,11 @@ impl<P: Poste> Deroule<'_, P> {
             },
             verdict,
             detail,
+            chiffres: if verdict == Verdict::Info {
+                Chiffres::default()
+            } else {
+                self.chiffres
+            },
         });
     }
 
@@ -1711,6 +1765,7 @@ impl<P: Poste> Deroule<'_, P> {
     }
 
     fn demander(&mut self, ecran: Ecran) -> Issue<Choix> {
+        let ecran = self.habiller(ecran);
         let choix = self.poste.demander(ecran);
         if choix == Choix::ToutAnnuler || self.poste.abandon() {
             Err(Arret::Abandon)
@@ -1808,7 +1863,7 @@ impl<P: Poste> Deroule<'_, P> {
             let change = !self.stable.meme_reglage(&self.c.avant);
             let (ecran, texte) = self.ecran_de_fin(note.as_deref(), change);
             self.ecrire_rapport(false, &texte);
-            let mut ecran = ecran;
+            let mut ecran = self.habiller(ecran);
             loop {
                 match self.poste.demander(ecran.clone()) {
                     Choix::VoirLeRapport => self.poste.ouvrir_le_rapport(),
@@ -1980,8 +2035,10 @@ impl<P: Poste> Deroule<'_, P> {
         let rendue = self.remettre_avant().is_ok() || !self.a_ecrit;
         let texte = format!("Le pilote a refusé un réglage : {pourquoi}");
         self.ecrire_rapport(true, &texte);
-        let ecran = Ecran::nouveau(Vue::Termine, "ASSISTANT INTERROMPU", texte)
-            .boutons(&[Choix::Fermer, Choix::VoirLeRapport]);
+        let ecran = self.habiller(
+            Ecran::nouveau(Vue::Termine, "ASSISTANT INTERROMPU", texte)
+                .boutons(&[Choix::Fermer, Choix::VoirLeRapport]),
+        );
         while self.poste.demander(ecran.clone()) == Choix::VoirLeRapport {
             self.poste.ouvrir_le_rapport();
         }

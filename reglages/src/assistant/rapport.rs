@@ -6,6 +6,7 @@ use aria_pc::reglage_gpu::EtatGpu;
 use time::OffsetDateTime;
 
 use super::banc::Stabilite;
+use super::ecran::Ligne;
 use super::equilibre::Equilibre;
 use super::mesure::Statistiques;
 use super::paliers::Objectif;
@@ -48,6 +49,16 @@ impl Verdict {
     }
 }
 
+/// Ce que la mesure d'une étape a relevé.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Chiffres {
+    pub fps: Option<f64>,
+    /// Débit de la mémoire, en Go/s.
+    pub debit: Option<f64>,
+    pub watts: Option<f64>,
+    pub temperature: Option<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Etape {
     pub le: OffsetDateTime,
@@ -57,6 +68,7 @@ pub struct Etape {
     pub reglage: EtatGpu,
     pub verdict: Verdict,
     pub detail: String,
+    pub chiffres: Chiffres,
 }
 
 /// Tout ce qu'un passage laisse au rapport.
@@ -96,6 +108,46 @@ pub fn nom_du_mode(objectif: Objectif) -> &'static str {
         Objectif::Economie => "Économie",
         Objectif::Performance => "Performance",
         Objectif::Memoire => "Mémoire",
+    }
+}
+
+impl Etape {
+    /// La ligne du tableau des résultats ; `None` pour une simple information.
+    #[must_use]
+    pub fn ligne(&self) -> Option<Ligne> {
+        let (verdict, ton) = match self.verdict {
+            Verdict::Reference => ("référence", "reference"),
+            Verdict::Stable => ("stable", "bon"),
+            Verdict::Garde => ("gardé", "bon"),
+            Verdict::Instable => ("refusé", "refus"),
+            Verdict::PasPlusRapide => ("pas plus rapide", "refus"),
+            Verdict::NonJuge => ("non jugé", "neutre"),
+            Verdict::Info => return None,
+        };
+        let e = &self.reglage;
+        let mut reglage = vec![format!("GPU {:+}", e.decalage_coeur)];
+        if e.decalage_memoire != 0 {
+            reglage.push(format!("mém. {:+}", e.decalage_memoire));
+        }
+        if e.plafond_mhz != 0 {
+            reglage.push(format!("plafond {}", e.plafond_mhz));
+        }
+        reglage.push(format!("{} W", e.puissance_mw / 1000));
+        let c = self.chiffres;
+        let tiret = || "–".to_owned();
+        Some(Ligne {
+            etape: self.libelle.clone(),
+            reglage: reglage.join(" · "),
+            mesure: c
+                .fps
+                .map(|f| format!("{} FPS", virgule(f)))
+                .or_else(|| c.debit.map(|d| format!("{d:.0} Go/s")))
+                .unwrap_or_else(tiret),
+            watts: c.watts.map_or_else(tiret, |w| format!("{w:.0} W")),
+            temperature: c.temperature.map_or_else(tiret, |t| format!("{t} °C")),
+            verdict,
+            ton,
+        })
     }
 }
 

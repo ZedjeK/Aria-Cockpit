@@ -17,22 +17,35 @@
 
   /** Entre deux lectures pendant que l'assistant travaille, en millisecondes. */
   const RELECTURE = 500;
+  /** La frise du parcours, dans l'ordre. */
+  const PARCOURS = [
+    ['controles', 'Contrôles'],
+    ['depart', 'Départ'],
+    ['paliers', 'Paliers GPU'],
+    ['memoire', 'Mémoire'],
+    ['validation', 'Validation'],
+    ['fin', 'Résultat'],
+  ] as const;
 
   let vue = $state<VueAssistant | null>(null);
   let erreur = $state('');
   let aCommencer = $state<Objectif | null>(null);
   let aGarder = $state(false);
   let envoi = $state(false);
+  // Hors de l'état réactif : `lire` est appelée par un effet, qui se relancerait à chaque écran s'il en lisait un.
   let enLecture = false;
+  let travaillait = false;
 
   async function lire() {
     if (enLecture) return;
     enLecture = true;
-    const travaillait = vue?.enCours ?? false;
     try {
-      vue = await etatDeLAssistant();
+      const lue = await etatDeLAssistant();
+      vue = lue;
       // L'assistant vient de finir : la carte n'a peut-être pas retrouvé son réglage.
-      if (travaillait && !vue.enCours) await interruption.lire();
+      const fini = travaillait && !lue.enCours;
+      travaillait = lue.enCours;
+      if (fini) await interruption.lire();
     } catch (e) {
       erreur = messageErreur(e);
     } finally {
@@ -123,6 +136,17 @@
     ];
   });
 
+  const rang = $derived(PARCOURS.findIndex(([id]) => id === vue?.ecran?.avancement));
+
+  // Pendant un contrôle, la page est devant : Échap arrête la mesure, comme dans la fenêtre du banc.
+  function auClavier(evenement: KeyboardEvent) {
+    if (evenement.key === 'Escape' && vue?.enCours && vue.ecran?.vue === 'mesure' && !aGarder) {
+      void arreterLaMesure().then(lire);
+    }
+  }
+
+  const arrondi = (v: number | null | undefined) => (v === null || v === undefined ? '–' : String(Math.round(v)));
+
   const restant = $derived.by(() => {
     if (!vue || vue.faites === null || vue.prevues === null) return '';
     const secondes = Math.max(0, vue.prevues - vue.faites);
@@ -130,64 +154,122 @@
   });
 </script>
 
-{#if erreur}
+<svelte:window onkeydown={auClavier} />
+
+{#if erreur && !vue?.enCours}
   <ASavoir titre="À savoir">{erreur}</ASavoir>
 {/if}
 
 {#if vue === null}
   <p class="discret">Lecture de la carte…</p>
 {:else if vue.enCours}
-  {#if vue.ecran === null}
-    <p class="discret">Préparation…</p>
-  {:else}
-    {@const ecran = vue.ecran}
-    <Panneau titre={ecran.titre} accentue>
-      <p class="grand" role="status">{ecran.texte}</p>
-      {#if ecran.detail}<p class="detail">{ecran.detail}</p>{/if}
-
-      {#if ecran.vue === 'mesure' && vue.faites !== null && vue.prevues !== null}
-        <progress max={vue.prevues} value={vue.faites} aria-label="Avancement de la mesure"></progress>
-        <p class="discret">{restant} restantes</p>
-      {/if}
-
-      {#each ecran.alertes as a (a.titre)}
-        <ASavoir titre={a.titre}>{a.detail} {a.conseil}</ASavoir>
-      {/each}
-
-      {#if ecran.avis}
-        <ASavoir titre={ecran.avis.titre}>
-          {#each ecran.avis.details as ligne, rang (rang)}<span class="ligne">{ligne}</span>{/each}
-        </ASavoir>
-      {/if}
-
-      {#if ecran.tuiles.length > 0}
-        <dl>
-          {#each ecran.tuiles as t (t.titre)}
-            <div>
-              <dt>{t.titre}</dt>
-              <dd>{t.valeur} <small>{t.unite}</small></dd>
-              <dd class="note">{t.note}</dd>
-            </div>
-          {/each}
-        </dl>
-      {/if}
-
-      <div class="actions">
+  <div class="essai">
+    {#if vue.ecran === null}
+      <p class="grand">Préparation…</p>
+    {:else}
+      {@const ecran = vue.ecran}
+      <header>
+        <div>
+          <p class="surtitre">Assistant {ecran.mode}</p>
+          <h2>{ecran.titre}</h2>
+        </div>
         {#if ecran.vue === 'mesure'}
-          <Bouton genre="discret" onclick={() => void arreterLaMesure().then(lire)}>Arrêter la mesure</Bouton>
+          <p class="consigne">Ne touche à rien : le PC ne fait que ça.</p>
         {/if}
-        {#each ecran.boutons as b (b.choix)}
-          <Bouton
-            genre={b.principal && ecran.vue !== 'mesure' ? 'principal' : 'discret'}
-            desactive={envoi}
-            onclick={() => (b.choix === 'garderAuDemarrage' ? (aGarder = true) : void repondre(b.choix))}
-          >
-            {b.libelle}
-          </Bouton>
+      </header>
+
+      <ol class="frise" aria-label="Parcours">
+        {#each PARCOURS as [id, nom], i (id)}
+          <li class:fait={i < rang} class:courant={i === rang} aria-current={i === rang ? 'step' : undefined}>{nom}</li>
         {/each}
+      </ol>
+
+      {#if erreur}<p class="refus" role="alert">{erreur}</p>{/if}
+
+      <div class="colonnes">
+        <section class="carte" aria-label="L’étape en cours">
+          <p class="grand" role="status">{ecran.texte}</p>
+          {#if ecran.detail}<p class="detail">{ecran.detail}</p>{/if}
+
+          {#if ecran.vue === 'mesure' && vue.faites !== null && vue.prevues !== null}
+            <p class="chrono">{restant}<small>restantes</small></p>
+            <progress max={vue.prevues} value={vue.faites} aria-label="Avancement de la mesure"></progress>
+            <dl class="jauges">
+              <div><dt>Température</dt><dd>{arrondi(vue.direct?.temperature)}<small>°C</small></dd></div>
+              <div><dt>Consommation</dt><dd>{arrondi(vue.direct?.watts)}<small>W</small></dd></div>
+              <div><dt>Fréquence</dt><dd>{arrondi(vue.direct?.frequence)}<small>MHz</small></dd></div>
+              <div><dt>Charge</dt><dd>{arrondi(vue.direct?.charge)}<small>%</small></dd></div>
+            </dl>
+          {/if}
+
+          {#each ecran.alertes as a (a.titre)}
+            <div class="alerte"><strong>{a.titre}</strong> {a.detail} {a.conseil}</div>
+          {/each}
+
+          {#if ecran.avis}
+            <div class="alerte">
+              <strong>{ecran.avis.titre}</strong>
+              {#each ecran.avis.details as ligne, i (i)}<span class="ligne">{ligne}</span>{/each}
+            </div>
+          {/if}
+
+          {#if ecran.tuiles.length > 0}
+            <dl class="jauges">
+              {#each ecran.tuiles as t (t.titre)}
+                <div>
+                  <dt>{t.titre}</dt>
+                  <dd>{t.valeur}<small>{t.unite}</small></dd>
+                  <dd class="note">{t.note}</dd>
+                </div>
+              {/each}
+            </dl>
+          {/if}
+
+          <div class="actions">
+            {#if ecran.vue === 'mesure'}
+              <Bouton genre="discret" onclick={() => void arreterLaMesure().then(lire)}>Arrêter la mesure</Bouton>
+            {/if}
+            {#each ecran.boutons as b (b.choix)}
+              <Bouton
+                genre={b.principal && ecran.vue !== 'mesure' ? 'principal' : 'discret'}
+                desactive={envoi}
+                onclick={() => (b.choix === 'garderAuDemarrage' ? (aGarder = true) : void repondre(b.choix))}
+              >
+                {b.libelle}
+              </Bouton>
+            {/each}
+          </div>
+        </section>
+
+        <section class="carte" aria-label="Résultats">
+          <h3>Résultats</h3>
+          {#if ecran.resultats.length === 0}
+            <p class="discret">Chaque étape jugée s’ajoute ici.</p>
+          {:else}
+            <div class="defile">
+              <table>
+                <thead>
+                  <tr><th>Étape</th><th>Réglage</th><th>Mesure</th><th>Conso.</th><th>Temp.</th><th>Verdict</th></tr>
+                </thead>
+                <tbody>
+                  {#each ecran.resultats as l, i (i)}
+                    <tr>
+                      <td>{l.etape}</td>
+                      <td class="chiffre">{l.reglage}</td>
+                      <td class="chiffre court">{l.mesure}</td>
+                      <td class="chiffre court">{l.watts}</td>
+                      <td class="chiffre court">{l.temperature}</td>
+                      <td><span class="verdict {l.ton}">{l.verdict}</span></td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
+        </section>
       </div>
-    </Panneau>
-  {/if}
+    {/if}
+  </div>
 {:else if vue.indisponible !== null}
   <ASavoir titre="Indisponible">{vue.indisponible}</ASavoir>
 {:else}
@@ -260,31 +342,136 @@
 {/if}
 
 <style>
+  /* L'assistant en cours prend toute la fenêtre, sous les dialogues du socle (20). */
+  .essai {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    overflow: auto;
+    padding: 26px 34px;
+    background: var(--fond);
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 30px;
+  }
+
+  h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: var(--cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .surtitre {
+    margin: 0 0 4px;
+    color: var(--cyan);
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .consigne {
+    margin: 0;
+    color: var(--orange);
+    font-weight: 700;
+  }
+
+  .frise {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .frise li {
+    padding: 8px 12px;
+    border-top: 3px solid var(--ligne);
+    color: var(--texte-2);
+    font-size: 13px;
+  }
+
+  .frise li.fait {
+    border-top-color: var(--bleu);
+  }
+
+  .frise li.courant {
+    border-top-color: var(--cyan);
+    color: var(--texte);
+    font-weight: 700;
+  }
+
+  .colonnes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: start;
+    gap: 18px;
+  }
+
+  @media (max-width: 1100px) {
+    .colonnes {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .carte {
+    padding: 20px 22px;
+    background: var(--panneau);
+    border: 1px solid var(--ligne);
+  }
+
   .grand {
-    font-size: 16px;
+    margin: 0 0 8px;
+    font-size: 20px;
     font-weight: 700;
   }
 
   .detail {
+    margin: 0;
+    color: var(--texte-2);
     white-space: pre-line;
   }
 
-  .ligne {
-    display: block;
+  .chrono {
+    margin: 18px 0 6px;
+    font: 700 52px var(--police-code);
+  }
+
+  .chrono small {
+    margin-left: 10px;
+    color: var(--texte-2);
+    font-size: 14px;
+    font-weight: 400;
   }
 
   progress {
     width: 100%;
+    accent-color: var(--cyan);
   }
 
-  dl {
+  .jauges {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: 10px;
-    margin: 12px 0;
+    margin: 16px 0 0;
   }
 
-  dl div {
+  .jauges div {
     padding: 10px 12px;
     border: 1px solid var(--ligne);
   }
@@ -297,10 +484,11 @@
 
   dd {
     margin: 4px 0 0;
-    font: 700 18px var(--police-code);
+    font: 700 22px var(--police-code);
   }
 
   dd small {
+    margin-left: 4px;
     font-size: 12px;
     font-weight: 400;
   }
@@ -310,8 +498,79 @@
     font: 400 11px var(--police-code);
   }
 
+  .alerte {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--orange);
+  }
+
+  .ligne {
+    display: block;
+  }
+
+  .refus {
+    margin: 0;
+    color: var(--rouge);
+  }
+
+  .defile {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  th,
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ligne);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--texte-2);
+    font-weight: 400;
+  }
+
+  .chiffre {
+    font: 400 12px var(--police-code);
+  }
+
+  .court {
+    white-space: nowrap;
+  }
+
+  .verdict {
+    padding: 2px 8px;
+    border: 1px solid var(--texte-2);
+    white-space: nowrap;
+  }
+
+  .verdict.bon {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  .verdict.refus {
+    border-color: var(--orange);
+    color: var(--orange);
+  }
+
+  .verdict.reference {
+    border-color: var(--bleu);
+    color: var(--bleu);
+  }
+
   ol {
     padding-left: 18px;
+  }
+
+  ol.frise {
+    padding: 0;
   }
 
   .actions {
@@ -319,6 +578,6 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 14px;
-    margin-top: 12px;
+    margin-top: 16px;
   }
 </style>

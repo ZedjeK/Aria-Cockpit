@@ -31,13 +31,14 @@ fn montrer(nouveau: Affichage) {
     }
 }
 
-/// Une mesure commence : l'étape et sa durée.
-pub fn mesure(etape: &str, secondes: u64) {
+/// Une mesure commence : l'étape et sa durée. Hors rendu, la page de l'appli dit déjà tout : le bandeau ne sert qu'à
+/// qui regarde ailleurs.
+pub fn mesure(etape: &str, secondes: u64, rendu: bool) {
     montrer(Affichage {
         titre: "Assistant en cours : ne touche à rien",
         detail: etape.to_owned(),
         fin: Some(Instant::now() + Duration::from_secs(secondes)),
-        sauf_devant_l_appli: false,
+        sauf_devant_l_appli: !rendu,
     });
 }
 

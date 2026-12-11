@@ -1,4 +1,5 @@
-//! Le banc qui reste ouvert : une seule fenêtre plein écran pour toutes les passes de l'assistant. Il lit ses commandes
+//! Le banc qui reste ouvert pour toutes les passes de l'assistant : une fenêtre plein écran, montrée pour le rendu et
+//! retirée le reste du temps, pour que l'appli présente les résultats. Il lit ses commandes
 //! sur son entrée, une par ligne en JSON, et écrit un rapport par passe sur sa sortie. Il s'arrête quand l'entrée se
 //! ferme : si l'appli disparaît, il ne reste pas à l'écran.
 
@@ -40,7 +41,8 @@ fn lire(ligne: &str) -> Option<Commande> {
 /// La fenêtre ne s'ouvre pas.
 pub fn servir() -> Resultat<()> {
     fenetre::rester_eveille();
-    let ecran = Fenetre::ouvrir(w!("Aria Bench"), true)?;
+    // Cachée jusqu'à la première demande de la montrer.
+    let ecran = Fenetre::ouvrir(w!("Aria Bench"), true, false)?;
     let mut hote = Hote::nouveau(&ecran);
     let (envoyer, commandes) = mpsc::channel();
     std::thread::spawn(move || {

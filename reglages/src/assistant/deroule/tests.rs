@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use time::macros::datetime;
 
 use super::super::banc::Passe as PasseDuBanc;
+use super::super::ecran::Avancement;
 use super::*;
 
 /// Ce que le faux banc répond à une passe, d'après le réglage posé.
@@ -554,6 +555,26 @@ fn le_demarrage_ne_se_propose_que_si_la_tache_peut_se_creer() {
         assert_eq!(fin.propose(Choix::GarderAuDemarrage), possible);
         assert!(fin.propose(Choix::GarderJusquAuRedemarrage));
     }
+}
+
+#[test]
+fn chaque_ecran_porte_le_parcours_et_les_resultats_deja_juges() {
+    let mut poste = Faux::avec(instable_des(200));
+    derouler(&mut poste, &contexte(None), Objectif::Equilibre);
+    let fin = poste.ecrans.last().unwrap();
+    assert_eq!((fin.mode, fin.avancement), ("Équilibre", Avancement::Fin));
+    assert_eq!(
+        (fin.resultats[0].verdict, fin.resultats[0].ton),
+        ("référence", "reference")
+    );
+    assert!(fin.resultats[0].mesure.ends_with("FPS") && fin.resultats[0].watts == "280 W");
+    for (verdict, ton) in [("refusé", "refus"), ("stable", "bon")] {
+        assert!(
+            fin.resultats.iter().any(|l| (l.verdict, l.ton) == (verdict, ton)),
+            "{verdict}"
+        );
+    }
+    assert!(fin.resultats.iter().any(|l| l.mesure.ends_with("Go/s")));
 }
 
 #[test]

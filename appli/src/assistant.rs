@@ -43,6 +43,17 @@ struct Partage {
     progres: Option<(u64, u64)>,
     reponse: Option<Sender<Choix>>,
     rapport: Option<PathBuf>,
+    direct: Option<Direct>,
+}
+
+/// Ce que la carte dit à l'instant, pendant une passe.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Direct {
+    pub temperature: Option<u32>,
+    pub watts: Option<f64>,
+    pub frequence: Option<u32>,
+    pub charge: Option<u32>,
 }
 
 static PARTAGE: Mutex<Partage> = Mutex::new(Partage {
@@ -52,6 +63,7 @@ static PARTAGE: Mutex<Partage> = Mutex::new(Partage {
     progres: None,
     reponse: None,
     rapport: None,
+    direct: None,
 });
 static ABANDON: AtomicBool = AtomicBool::new(false);
 static ARRET: AtomicBool = AtomicBool::new(false);
@@ -120,6 +132,17 @@ impl PosteReel {
 
     /// Une question ou la fin attendent : un son, la barre des tâches qui clignote et une ligne au journal. La personne
     /// est souvent ailleurs, le banc d'essai venant de lui prendre l'écran.
+    /// La page de l'assistant repasse devant, après un rendu ou avant une question.
+    fn montrer_la_page(&mut self) {
+        self.banc.cacher(std::process::id());
+        // Le temps que le banc se retire et nous laisse la main.
+        std::thread::sleep(Duration::from_millis(200));
+        if let Some(fenetre) = self.app.get_webview_window("principale") {
+            // Sans le droit de passer devant, le signal fait clignoter la barre des tâches.
+            let _ = fenetre.set_focus();
+        }
+    }
+
     fn signaler(&self, ecran: &Ecran) {
         self.consigner(&format!("à l'écran : {} : {}", ecran.titre, ecran.texte));
         // SAFETY : un son du système, aucun pointeur.
@@ -169,17 +192,28 @@ impl Poste for PosteReel {
             Passe::Rendu { .. } => AVANCE_DU_BANC,
             Passe::Controle { .. } => Duration::ZERO,
         };
-        bandeau::mesure(&etape, avance.as_secs() + secondes);
+        let rendu = matches!(passe, Passe::Rendu { .. });
+        bandeau::mesure(&etape, avance.as_secs() + secondes, rendu);
         let options = passe.options();
         let debut = aria_pc::diagnostic::maintenant();
         let releve = &self.releve;
         let mesuree = self.banc.mesurer(
             &Mesure {
                 options: &options,
+                fenetre: rendu,
                 avance,
                 duree: Duration::from_secs(secondes),
             },
-            &mut || Echantillon::de(releve.relever()),
+            &mut || {
+                let echantillon = Echantillon::de(releve.relever());
+                partage().direct = Some(Direct {
+                    temperature: echantillon.temperature,
+                    watts: echantillon.puissance_w,
+                    frequence: echantillon.frequence,
+                    charge: echantillon.charge,
+                });
+                echantillon
+            },
             &ARRET,
             &mut |faites| {
                 let mut p = partage();
@@ -189,6 +223,9 @@ impl Poste for PosteReel {
             },
         );
         let (rapport, statistiques) = (mesuree.rapport, mesuree.statistiques);
+        if rendu {
+            self.montrer_la_page();
+        }
         // Ce que Windows note après le dernier relevé vient de la fin de la passe, pas du réglage.
         let plantage = plantage(&self.incidents_depuis(debut), debut + mesuree.dernier_releve);
         self.consigner(&resume_de_la_passe(passe, &rapport));
@@ -202,12 +239,8 @@ impl Poste for PosteReel {
     fn demander(&mut self, ecran: Ecran) -> Choix {
         self.signaler(&ecran);
         bandeau::attente(ecran.vue == Vue::Termine);
-        // La fenêtre du banc se retire : la question se lit et se répond dans l'appli.
-        self.banc.cacher(std::process::id());
-        if let Some(fenetre) = self.app.get_webview_window("principale") {
-            // Sans le droit de passer devant, le signal fait clignoter la barre des tâches.
-            let _ = fenetre.set_focus();
-        }
+        // La question se lit et se répond dans l'appli.
+        self.montrer_la_page();
         let (envoyer, recevoir): (Sender<Choix>, Receiver<Choix>) = mpsc::channel();
         {
             let mut p = partage();
@@ -335,6 +368,7 @@ impl Drop for Fin {
         p.ecran = None;
         p.progres = None;
         p.reponse = None;
+        p.direct = None;
     }
 }
 
@@ -438,6 +472,7 @@ pub struct VueAssistant {
     pub ecran: Option<Ecran>,
     pub faites: Option<u64>,
     pub prevues: Option<u64>,
+    pub direct: Option<Direct>,
     pub equilibre: Option<EquilibreVu>,
     pub carte: CarteVue,
     pub sur_batterie: bool,
@@ -499,6 +534,7 @@ pub fn etat_de_l_assistant(etat: State<'_, Etat>) -> VueAssistant {
             ecran: p.ecran.clone(),
             faites: p.progres.map(|(f, _)| f),
             prevues: p.progres.map(|(_, t)| t),
+            direct: p.direct,
             equilibre: None,
             carte: CarteVue::default(),
             sur_batterie: false,
@@ -609,7 +645,15 @@ pub fn commencer_l_assistant(app: AppHandle, etat: State<'_, Etat>, objectif: St
         let _ = pret.send(Ok(()));
         poste.consigner(&format!("démarrage : {}", nom_du_mode(objectif)));
         let tache = taches::commencer(&app, "Assistant GPU");
+        // L'assistant prend tout l'écran : le PC n'a que lui à faire, et les résultats se lisent d'un coup d'œil.
+        let fenetre = app.get_webview_window("principale");
+        if let Some(f) = &fenetre {
+            let _ = f.set_fullscreen(true);
+        }
         derouler(&mut poste, &contexte, objectif);
+        if let Some(f) = &fenetre {
+            let _ = f.set_fullscreen(false);
+        }
         poste.consigner("terminé");
         tache.finir(Ok(String::new()));
     });

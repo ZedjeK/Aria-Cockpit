@@ -325,7 +325,11 @@ pub(crate) fn controler(
     // Lancé seul, le contrôle ouvre sa petite fenêtre pour qu'Échap l'arrête.
     let petite = match hote {
         Some(_) => None,
-        None => Some(Fenetre::ouvrir(w!("Aria Bench · contrôle de stabilité"), false)?),
+        None => Some(Fenetre::ouvrir(
+            w!("Aria Bench · contrôle de stabilité"),
+            false,
+            true,
+        )?),
     };
     let ecran = hote.or(petite.as_ref()).ok_or("La fenêtre du contrôle manque.")?;
     let choix = choisir()?;

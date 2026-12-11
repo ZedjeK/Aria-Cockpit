@@ -182,7 +182,21 @@ export type Choix =
   | 'enregistrerProfil'
   | 'toutAnnuler';
 
+export interface Ligne {
+  etape: string;
+  reglage: string;
+  /** FPS, ou débit de la mémoire. */
+  mesure: string;
+  watts: string;
+  temperature: string;
+  verdict: string;
+  ton: 'reference' | 'bon' | 'refus' | 'neutre';
+}
+
 export interface Ecran {
+  mode: string;
+  avancement: 'controles' | 'depart' | 'paliers' | 'memoire' | 'validation' | 'fin';
+  resultats: Ligne[];
   vue: 'controle' | 'mesure' | 'verdict' | 'question' | 'termine';
   titre: string;
   texte: string;
@@ -203,6 +217,8 @@ export interface VueAssistant {
   /** Secondes relevées et prévues de la mesure en cours. */
   faites: number | null;
   prevues: number | null;
+  /** La carte à l'instant, pendant une passe. */
+  direct: { temperature: number | null; watts: number | null; frequence: number | null; charge: number | null } | null;
   equilibre: { debloque: boolean; texte: string } | null;
   carte: { sansPlafond: boolean; puissanceMaxW: number; puissanceUsineW: number };
   surBatterie: boolean;

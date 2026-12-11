@@ -38,6 +38,8 @@ pub fn plantage(incidents: &[Incident], dernier_releve: OffsetDateTime) -> bool 
 pub struct Mesure<'a> {
     /// Les options de la passe, sans `--banc`.
     pub options: &'a [String],
+    /// La fenêtre du banc doit être à l'écran : pour un rendu. Un contrôle calcule aussi bien sans elle.
+    pub fenetre: bool,
     /// Attente avant le premier relevé.
     pub avance: Duration,
     /// Durée relevée.
@@ -216,7 +218,8 @@ impl Banc {
         let session = match &mut self.session {
             Some(session) => session,
             vide => {
-                self.cache = false;
+                // Le banc démarre fenêtre retirée.
+                self.cache = true;
                 let neuve = {
                     let programme = self.programme.clone();
                     let arguments = self.arguments.clone();
@@ -226,9 +229,12 @@ impl Banc {
             }
         };
         laisser_au_premier_plan(&session.enfant);
-        if self.cache {
+        if mesure.fenetre && self.cache {
             session.envoyer(&serde_json::json!({ "montrer": true }))?;
             self.cache = false;
+        } else if !mesure.fenetre && !self.cache {
+            session.envoyer(&serde_json::json!({ "cacher": std::process::id() }))?;
+            self.cache = true;
         }
         session.envoyer(&serde_json::json!({ "passe": mesure.options }))
     }
@@ -272,25 +278,36 @@ mod tests {
 
     use super::*;
 
-    /// Un faux banc : à chaque ligne reçue, attend puis écrit le rapport donné.
+    /// Un faux banc : note chaque ligne reçue, et à chaque passe attend puis écrit le rapport donné.
     fn faux_banc(dossier: &Path, secondes: u32, rapport: &str) -> std::io::Result<Banc> {
-        std::fs::write(dossier.join("rapport.json"), format!("{rapport}\r\n"))?;
-        let script = dossier.join("banc.cmd");
-        let texte = format!(
-            "@echo off\r\n:boucle\r\nset \"ligne=\"\r\nset /p ligne=\r\nif not defined ligne exit /b 0\r\n\
-             ping -n {} 127.0.0.1 >nul\r\ntype \"%~dp0rapport.json\"\r\ngoto boucle\r\n",
-            secondes + 1
-        );
+        std::fs::write(dossier.join("rapport.json"), format!("{rapport}\n"))?;
+        let script = dossier.join("banc.ps1");
+        let texte = [
+            "$sortie = [Console]::OpenStandardOutput()",
+            "while ($null -ne ($ligne = [Console]::In.ReadLine())) {",
+            "    Add-Content -LiteralPath (Join-Path $PSScriptRoot 'recu.txt') -Value $ligne",
+            "    if ($ligne -notlike '{\"passe\"*') { continue }",
+            &format!("    Start-Sleep -Seconds {secondes}"),
+            "    $octets = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'rapport.json'))",
+            "    $sortie.Write($octets, 0, $octets.Length); $sortie.Flush()",
+            "}",
+        ]
+        .join("\r\n");
         std::fs::write(&script, texte)?;
-        Ok(Banc::nouveau(
-            PathBuf::from("cmd.exe"),
-            vec!["/c".to_owned(), script.to_string_lossy().into_owned()],
-        ))
+        let arguments = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
+        let mut arguments: Vec<String> = arguments.map(str::to_owned).to_vec();
+        arguments.push(script.to_string_lossy().into_owned());
+        Ok(Banc::nouveau(PathBuf::from("powershell.exe"), arguments))
     }
 
     fn passe(banc: &mut Banc, arret: bool) -> Mesuree {
+        passe_avec(banc, arret, true)
+    }
+
+    fn passe_avec(banc: &mut Banc, arret: bool, fenetre: bool) -> Mesuree {
         let mesure = Mesure {
             options: &[],
+            fenetre,
             avance: Duration::ZERO,
             duree: Duration::from_secs(30),
         };
@@ -315,6 +332,27 @@ mod tests {
         assert_eq!(processus(&banc), ouvert);
         assert!((2..=4).contains(&seconde.statistiques.secondes_actives));
         assert!(seconde.dernier_releve >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn la_fenetre_n_est_demandee_que_pour_un_rendu() {
+        let dossier = tempfile::tempdir().unwrap();
+        let mut banc = faux_banc(dossier.path(), 0, "{\"statut\":\"terminé\"}").unwrap();
+        for fenetre in [false, true, true, false] {
+            assert!(passe_avec(&mut banc, false, fenetre).rapport.termine());
+        }
+        let recu = std::fs::read_to_string(dossier.path().join("recu.txt")).unwrap();
+        let ordres: Vec<&str> = recu
+            .lines()
+            .map(|l| {
+                l.get(2..9)
+                    .unwrap_or_default()
+                    .split('"')
+                    .next()
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(ordres, ["passe", "montrer", "passe", "passe", "cacher", "passe"]);
     }
 
     #[test]
@@ -362,6 +400,7 @@ mod tests {
         let options: Vec<String> = ["--calcul", "--duree", "8"].map(str::to_owned).to_vec();
         let mesure = Mesure {
             options: &options,
+            fenetre: false,
             avance: Duration::from_secs(2),
             duree: Duration::from_secs(8),
         };

@@ -93,9 +93,41 @@ pub struct Alerte {
     pub conseil: &'static str,
 }
 
+/// Où en est l'assistant dans son parcours.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Avancement {
+    #[default]
+    Controles,
+    Depart,
+    Paliers,
+    Memoire,
+    Validation,
+    Fin,
+}
+
+/// Une étape jugée, telle que le tableau des résultats la montre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ligne {
+    pub etape: String,
+    pub reglage: String,
+    /// Images par seconde, ou débit de la mémoire.
+    pub mesure: String,
+    pub watts: String,
+    pub temperature: String,
+    pub verdict: &'static str,
+    /// `reference`, `bon`, `refus` ou `neutre`, pour la couleur.
+    pub ton: &'static str,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ecran {
+    /// « Équilibre », « Économie » ou « Performance ».
+    pub mode: &'static str,
+    pub avancement: Avancement,
+    pub resultats: Vec<Ligne>,
     pub vue: Vue,
     pub titre: String,
     /// La phrase principale, en grand.
