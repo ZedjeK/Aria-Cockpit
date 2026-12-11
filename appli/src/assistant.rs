@@ -13,7 +13,7 @@ use aria_coeur::journal;
 use aria_pc::carte_gpu::Carte;
 use aria_pc::incidents::{self, Incident};
 use aria_pc::reglage_gpu::EtatGpu;
-use aria_reglages::assistant::banc::definition_pour;
+use aria_reglages::assistant::banc::{Rapport, definition_pour};
 use aria_reglages::assistant::deroule::{Contexte, Execution, Overclock, Passe, Poste, derouler};
 use aria_reglages::assistant::ecran::{Choix, Ecran};
 use aria_reglages::assistant::equilibre::Equilibre;
@@ -26,8 +26,10 @@ use aria_reglages::fichiers;
 use aria_reglages::gpu::{Gpu, Moment, Reglages};
 use aria_reglages::windows_gpu::CarteReelle;
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, UserAttentionType};
 use time::OffsetDateTime;
+use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+use windows::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK;
 
 /// Ce que la page et le fil du déroulé se partagent.
 struct Partage {
@@ -81,7 +83,30 @@ fn montrer_l_ecran(ecran: Ecran, progres: Option<(u64, u64)>) -> u64 {
     p.numero
 }
 
+/// Ce que le journal garde d'une passe du banc, pour comprendre après coup ce que l'assistant a vu.
+fn resume_de_la_passe(passe: &Passe, rapport: &Rapport) -> String {
+    let mut ligne = format!(
+        "banc {} : {}",
+        passe.arguments().get(1..).unwrap_or_default().join(" "),
+        rapport.statut
+    );
+    if let Some(rendu) = rapport.passe() {
+        ligne.push_str(&format!(
+            ", {:.1} FPS, {:.0} s en arrière-plan",
+            rendu.fps_moyen, rendu.arriere_plan_s
+        ));
+        if rendu.plafond.is_some() {
+            ligne.push_str(", images plafonnées");
+        }
+    }
+    if let Some(erreur) = rapport.erreurs.first() {
+        ligne.push_str(&format!(" ({erreur})"));
+    }
+    ligne
+}
+
 struct PosteReel {
+    app: AppHandle,
     donnees: PathBuf,
     journal: Dossier,
     carte: CarteReelle,
@@ -92,6 +117,19 @@ struct PosteReel {
 impl PosteReel {
     fn consigner(&self, texte: &str) {
         journal::consigner(&self.journal, "assistant", texte);
+    }
+
+    /// Une question ou la fin attendent : un son, la barre des tâches qui clignote et une ligne au journal. La personne
+    /// est souvent ailleurs, le banc d'essai venant de lui prendre l'écran.
+    fn signaler(&self, ecran: &Ecran) {
+        self.consigner(&format!("à l'écran : {} : {}", ecran.titre, ecran.texte));
+        // SAFETY : un son du système, aucun pointeur.
+        #[allow(unsafe_code)]
+        let _ = unsafe { MessageBeep(MB_ICONASTERISK) };
+        if let Some(fenetre) = self.app.get_webview_window("principale") {
+            // Windows ne laisse pas passer devant : le bouton clignote jusqu'à ce qu'on y aille.
+            let _ = fenetre.request_user_attention(Some(UserAttentionType::Critical));
+        }
     }
 
     fn reglages(&self) -> Reglages<'_> {
@@ -151,6 +189,7 @@ impl Poste for PosteReel {
             },
         );
         let plantage = !self.incidents_depuis(debut).is_empty();
+        self.consigner(&resume_de_la_passe(passe, &rapport));
         Execution {
             rapport,
             statistiques,
@@ -159,6 +198,7 @@ impl Poste for PosteReel {
     }
 
     fn demander(&mut self, ecran: Ecran) -> Choix {
+        self.signaler(&ecran);
         let (envoyer, recevoir): (Sender<Choix>, Receiver<Choix>) = mpsc::channel();
         {
             let mut p = partage();
@@ -509,6 +549,7 @@ fn preparer(app: &AppHandle, dossier: Dossier) -> Result<(Contexte, PosteReel), 
         identite,
     };
     let poste = PosteReel {
+        app: app.clone(),
         programme: std::env::current_exe().map_err(|e| e.to_string())?,
         journal: dossier,
         donnees,
@@ -584,4 +625,42 @@ pub fn repondre_a_l_assistant(numero: u64, choix: Choix) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn arreter_la_mesure() {
     ARRET.store(true, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use aria_reglages::assistant::banc::{Controle, Passe as PasseDuBanc};
+
+    use super::*;
+
+    #[test]
+    fn le_journal_dit_ce_que_le_banc_a_vu() {
+        let rapport = Rapport {
+            statut: "terminé".to_owned(),
+            resultats: vec![PasseDuBanc {
+                fps_moyen: 136.9,
+                arriere_plan_s: 42.0,
+                plafond: Some("G-SYNC".to_owned()),
+                ..PasseDuBanc::default()
+            }],
+            ..Rapport::default()
+        };
+        let rendu = Passe::Rendu {
+            definition: 1440,
+            secondes: 180,
+        };
+        assert_eq!(
+            resume_de_la_passe(&rendu, &rapport),
+            "banc --qualite ultra --def 1440 --duree 185 : terminé, 136.9 FPS, 42 s en arrière-plan, images plafonnées"
+        );
+        let controle = Passe::Controle {
+            controle: Controle::Calcul,
+            secondes: 60,
+            precedent: None,
+        };
+        assert_eq!(
+            resume_de_la_passe(&controle, &Rapport::manquant("Pilote perdu.")),
+            "banc --calcul --duree 60 : erreur (Pilote perdu.)"
+        );
+    }
 }
