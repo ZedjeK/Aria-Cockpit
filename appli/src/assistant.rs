@@ -15,7 +15,7 @@ use aria_pc::incidents::{self, Incident};
 use aria_pc::reglage_gpu::EtatGpu;
 use aria_reglages::assistant::banc::{Rapport, definition_pour};
 use aria_reglages::assistant::deroule::{Contexte, Execution, Overclock, Passe, Poste, derouler};
-use aria_reglages::assistant::ecran::{Choix, Ecran};
+use aria_reglages::assistant::ecran::{Choix, Ecran, Vue};
 use aria_reglages::assistant::equilibre::Equilibre;
 use aria_reglages::assistant::interruption::{self, Interruption};
 use aria_reglages::assistant::mesure::Echantillon;
@@ -30,6 +30,8 @@ use tauri::{AppHandle, Manager, State, UserAttentionType};
 use time::OffsetDateTime;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK;
+
+use crate::bandeau;
 
 /// Ce que la page et le fil du déroulé se partagent.
 struct Partage {
@@ -164,11 +166,13 @@ impl Poste for PosteReel {
             return Execution::default();
         }
         let secondes = u64::from(passe.secondes());
+        let etape = ecran.titre.clone();
         let numero = montrer_l_ecran(ecran, Some((0, secondes)));
         let avance = match passe {
             Passe::Rendu { .. } => AVANCE_DU_BANC,
             Passe::Controle { .. } => Duration::ZERO,
         };
+        bandeau::mesure(&etape, avance.as_secs() + secondes);
         let arguments = passe.arguments();
         let debut = aria_pc::diagnostic::maintenant();
         let releve = &self.releve;
@@ -199,6 +203,7 @@ impl Poste for PosteReel {
 
     fn demander(&mut self, ecran: Ecran) -> Choix {
         self.signaler(&ecran);
+        bandeau::attente(ecran.vue == Vue::Termine);
         let (envoyer, recevoir): (Sender<Choix>, Receiver<Choix>) = mpsc::channel();
         {
             let mut p = partage();
@@ -211,7 +216,9 @@ impl Poste for PosteReel {
             return Choix::ToutAnnuler;
         }
         // Le canal ne se ferme que si l'appli s'arrête : on abandonne.
-        recevoir.recv().unwrap_or(Choix::ToutAnnuler)
+        let choix = recevoir.recv().unwrap_or(Choix::ToutAnnuler);
+        bandeau::cacher();
+        choix
     }
 
     fn abandon(&self) -> bool {
@@ -318,6 +325,7 @@ struct Fin;
 
 impl Drop for Fin {
     fn drop(&mut self) {
+        bandeau::cacher();
         let mut p = partage();
         p.en_cours = false;
         p.ecran = None;

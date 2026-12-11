@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod bandeau;
 mod mon_pc;
 mod optimisation;
 mod reglage_gpu;
