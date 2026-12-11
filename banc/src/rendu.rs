@@ -218,6 +218,8 @@ pub struct Rendu {
     prereglage: Prereglage,
     largeur: u32,
     hauteur: u32,
+    /// Celle de l'écran, pas de la définition : voir `scene::proportion`.
+    proportion: f32,
 }
 
 /// Ce qu'une chaîne de rendu fait de la profondeur et du mélange.
@@ -435,6 +437,7 @@ impl Rendu {
             prereglage: Prereglage::ELEVE,
             largeur: 0,
             hauteur: 0,
+            proportion: 1.0,
         })
     }
 
@@ -566,6 +569,7 @@ impl Rendu {
         self.prereglage = p;
         self.largeur = largeur;
         self.hauteur = hauteur;
+        self.proportion = scene::proportion((appareil.largeur, appareil.hauteur));
         let device = appareil.device.clone();
 
         if self.terrain.as_ref().is_none_or(|t| t.resolution != p.terrain) {
@@ -686,8 +690,10 @@ impl Rendu {
             .constantes
             .get(rang)
             .ok_or("Tampon de constantes introuvable.")?;
-        let proportion = self.largeur as f32 / self.hauteur.max(1) as f32;
-        ecrire(tampon, &scene::constantes(&self.prereglage, temps, proportion))?;
+        ecrire(
+            tampon,
+            &scene::constantes(&self.prereglage, temps, self.proportion),
+        )?;
         // SAFETY : lecture de l'adresse d'un tampon valide.
         Ok(unsafe { tampon.GetGPUVirtualAddress() })
     }
@@ -707,28 +713,10 @@ impl Rendu {
             D3D12_RESOURCE_STATE_PRESENT,
             D3D12_RESOURCE_STATE_RENDER_TARGET,
         );
-        let (x, y, largeur, hauteur) =
-            scene::cadrer((self.largeur, self.hauteur), (appareil.largeur, appareil.hauteur));
-        let cadre = D3D12_VIEWPORT {
-            TopLeftX: x,
-            TopLeftY: y,
-            Width: largeur,
-            Height: hauteur,
-            MinDepth: 0.0,
-            MaxDepth: 1.0,
-        };
+        let (cadre, ciseaux) = plein_cadre(appareil.largeur, appareil.hauteur);
         // SAFETY : la vue du tampon courant est valide pendant l'enregistrement.
-        unsafe {
-            liste.OMSetRenderTargets(1, Some(&vue), false, None);
-            liste.ClearRenderTargetView(vue, &[0.0, 0.0, 0.0, 1.0], None);
-        }
-        self.finale(
-            &liste,
-            &self.passes.finale,
-            cadre,
-            rectangle(appareil.largeur, appareil.hauteur),
-            avancement,
-        )?;
+        unsafe { liste.OMSetRenderTargets(1, Some(&vue), false, None) };
+        self.finale(&liste, &self.passes.finale, cadre, ciseaux, avancement)?;
         transition(
             &liste,
             &tampon,

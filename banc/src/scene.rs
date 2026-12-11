@@ -270,17 +270,11 @@ pub fn cube() -> (Vec<f32>, Vec<u16>) {
     (sommets, indices)
 }
 
-/// Le plus grand rectangle aux proportions du rendu, centré dans l'écran : `(x, y, largeur, hauteur)`.
+/// Les proportions de la caméra : celles de l'écran, pour que l'image le remplisse sans bandes ni déformation. Un
+/// écran large voit plus de paysage ; la définition calculée, elle, ne change pas.
 #[must_use]
-pub fn cadrer(source: (u32, u32), ecran: (u32, u32)) -> (f32, f32, f32, f32) {
-    let echelle = (ecran.0 as f32 / source.0 as f32).min(ecran.1 as f32 / source.1 as f32);
-    let (largeur, hauteur) = (source.0 as f32 * echelle, source.1 as f32 * echelle);
-    (
-        (ecran.0 as f32 - largeur) / 2.0,
-        (ecran.1 as f32 - hauteur) / 2.0,
-        largeur,
-        hauteur,
-    )
+pub fn proportion(ecran: (u32, u32)) -> f32 {
+    ecran.0 as f32 / ecran.1.max(1) as f32
 }
 
 #[cfg(test)]
@@ -337,8 +331,9 @@ mod tests {
     }
 
     #[test]
-    fn le_cadrage_garde_les_proportions() {
-        assert_eq!(cadrer((1920, 1080), (3840, 2160)), (0.0, 0.0, 3840.0, 2160.0));
-        assert_eq!(cadrer((1920, 1080), (2560, 1600)), (0.0, 80.0, 2560.0, 1440.0));
+    fn la_camera_prend_les_proportions_de_l_ecran() {
+        assert!((proportion((2560, 1440)) - 16.0 / 9.0).abs() < 0.001);
+        assert!((proportion((3440, 1440)) - 2.389).abs() < 0.001);
+        assert!((proportion((100, 0)) - 100.0).abs() < 0.001);
     }
 }
