@@ -150,10 +150,49 @@ pub(crate) fn lancer_en_continu(
     delai: Duration,
     au_fil: &mut dyn FnMut(&str),
 ) -> Issue<i32> {
+    let chemin = system32()?.join(nom);
+    lancer_un_chemin_en_continu(programme(chemin)?, nom, arguments, delai, au_fil)
+}
+
+/// Un programme qui a besoin du profil de la personne (winget : ses réglages, son dossier temporaire) : l'environnement
+/// reste réduit, mais ces dossiers sont demandés à Windows et non repris de l'environnement du processus.
+pub(crate) fn programme_du_profil(chemin: PathBuf) -> Issue<Command> {
+    let mut commande = programme(chemin)?;
+    let local = aria_pc::inventaire::donnees_locales()
+        .ok_or_else(|| "Le profil de la personne est introuvable.".to_owned())?;
+    let profil = aria_pc::inventaire::profil_utilisateur()
+        .ok_or_else(|| "Le profil de la personne est introuvable.".to_owned())?;
+    let roaming = local
+        .parent()
+        .map(|p| p.join("Roaming"))
+        .unwrap_or_else(|| profil.join(r"AppData\Roaming"));
+    commande
+        .env("LOCALAPPDATA", &local)
+        .env("APPDATA", roaming)
+        .env("USERPROFILE", &profil)
+        .env("TEMP", local.join("Temp"))
+        .env("TMP", local.join("Temp"));
+    if let Some(donnees) = aria_pc::inventaire::donnees_communes() {
+        commande.env("ProgramData", donnees);
+    }
+    if let Some(programmes) = aria_pc::inventaire::programmes() {
+        commande.env("ProgramFiles", programmes);
+    }
+    Ok(commande)
+}
+
+/// Lance une commande déjà préparée et en lit la sortie ligne à ligne (voir `lancer_en_continu`).
+pub(crate) fn lancer_un_chemin_en_continu(
+    mut commande: Command,
+    nom: &str,
+    arguments: &[&str],
+    delai: Duration,
+    au_fil: &mut dyn FnMut(&str),
+) -> Issue<i32> {
     use std::io::Read;
     use std::sync::mpsc;
 
-    let mut enfant = programme(system32()?.join(nom))?
+    let mut enfant = commande
         .args(arguments)
         .spawn()
         .map_err(|e| format!("{nom} n'a pas pu être lancé : {e}"))?;

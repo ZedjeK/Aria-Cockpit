@@ -468,3 +468,49 @@ export const installerLesMisesAJourWindows = (cles: string[]): Promise<BilanWind
   invoke<BilanWindowsUpdate>('installer_les_mises_a_jour_windows', { cles });
 export const historiqueDeWindowsUpdate = (): Promise<HistoriqueWindowsUpdate> =>
   invoke<HistoriqueWindowsUpdate>('historique_de_windows_update');
+
+/** Une application qui a une nouvelle version, d'après winget. */
+export interface PaquetApplication {
+  id: string;
+  nom: string;
+  /** `null` : winget ne connaît pas la version installée. */
+  installee: string | null;
+  disponible: string;
+  source: string | null;
+  raison: string;
+  /** La version installée est inconnue : la mise à jour peut réinstaller la même. */
+  inconnue: boolean;
+  parDefaut: boolean;
+}
+
+export interface RechercheApplis {
+  paquets: PaquetApplication[];
+  /** Ce que winget a donné mais qu'on ne propose pas, avec la raison. */
+  ignores: { nom: string; raison: string }[];
+}
+
+export interface NotesAppli {
+  adresse: string | null;
+  texte: string | null;
+}
+
+export interface BilanApplis {
+  resultats: {
+    id: string;
+    nom: string;
+    statut: 'installee' | 'dejaAJour' | 'echec' | 'annulee';
+    erreur: string | null;
+    redemarrage: boolean;
+  }[];
+  pointDeRestauration: string;
+  pointCree: boolean;
+  redemarrage: boolean;
+}
+
+/** Une recherche par winget (jusqu'à 3 minutes), à la demande. */
+export const chercherLesMisesAJourApplis = (): Promise<RechercheApplis> =>
+  invoke<RechercheApplis>('chercher_les_mises_a_jour_applis');
+export const notesDeVersionDUneAppli = (id: string, source: string | null): Promise<NotesAppli> =>
+  invoke<NotesAppli>('notes_de_version_d_une_appli', { id, source });
+export const installerLesMisesAJourApplis = (ids: string[]): Promise<BilanApplis> =>
+  invoke<BilanApplis>('installer_les_mises_a_jour_applis', { ids });

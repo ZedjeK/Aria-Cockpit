@@ -4,7 +4,10 @@
   "windows": ["principale"],
   "permissions": [
     "allow-analyser-pc",
+    "allow-chercher-les-mises-a-jour-applis",
     "allow-chercher-les-mises-a-jour-windows",
+    "allow-installer-les-mises-a-jour-applis",
+    "allow-notes-de-version-d-une-appli",
     "allow-historique-de-windows-update",
     "allow-installer-les-mises-a-jour-windows",
     "allow-situer-le-bios",

@@ -13,6 +13,7 @@ use aria_pc::windows_update::{self, Historique, MiseAJour};
 use aria_reglages::systeme::Systeme;
 use aria_reglages::windows_reel::Windows;
 use aria_reglages::windows_update_installation::{self, Resultat};
+use aria_reglages::winget;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -334,6 +335,108 @@ pub fn installer_les_mises_a_jour_windows(
     let redemarrage = resultats.iter().any(|r| r.redemarrage);
     tache.finir(Ok(format!("{} mise(s) à jour traitée(s)", resultats.len())));
     Ok(BilanWindowsUpdate {
+        resultats,
+        point_de_restauration: point,
+        point_cree,
+        redemarrage,
+    })
+}
+
+// ─── Applications (winget) ───────────────────────────────────────────────────────────────────────────────────────
+
+/// Ce que winget propose de mettre à jour. Bloquant (jusqu'à 3 minutes) : à la demande, hors du fil de la fenêtre.
+#[tauri::command(async)]
+pub fn chercher_les_mises_a_jour_applis(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+) -> Result<winget::Recherche, String> {
+    let tache = taches::commencer(&app, "Recherche des mises à jour d'applications");
+    tache.avancer(None, "interrogation de winget");
+    let issue = winget::chercher();
+    let ligne = match &issue {
+        Ok(r) => format!(
+            "winget : {} mise(s) à jour proposée(s), {} ignorée(s)",
+            r.paquets.len(),
+            r.ignores.len()
+        ),
+        Err(e) => format!("winget : recherche impossible : {e}"),
+    };
+    journal::consigner(&etat.dossier, "mises à jour", &ligne);
+    tache.finir(issue.as_ref().map(|_| ligne.clone()).map_err(Clone::clone));
+    issue
+}
+
+/// Les notes de version de la nouvelle version d'une application, quand son paquet en donne. Une demande à winget.
+#[tauri::command(async)]
+pub fn notes_de_version_d_une_appli(id: String, source: Option<String>) -> winget::Notes {
+    winget::notes(&id, source.as_deref())
+}
+
+/// Ce que la page montre après l'installation des applications.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BilanApplis {
+    pub resultats: Vec<winget::Resultat>,
+    pub point_de_restauration: String,
+    pub point_cree: bool,
+    pub redemarrage: bool,
+}
+
+/// Met à jour les applications cochées, une à la fois, après un point de restauration. Winget les retrouve par leur
+/// identifiant à une nouvelle recherche : ce que la page envoie ne sert qu'à choisir.
+#[tauri::command(async)]
+pub fn installer_les_mises_a_jour_applis(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+    ids: Vec<String>,
+) -> Result<BilanApplis, String> {
+    crate::assistant::libre()?;
+    if ids.is_empty() {
+        return Err("Rien n'est coché.".to_owned());
+    }
+    if ids.len() > MISES_MAX || ids.iter().any(|i| !winget::argument_sur(i)) {
+        return Err("Demande refusée.".to_owned());
+    }
+    let _seule = crate::optimisation::EN_COURS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let tache = taches::commencer(&app, "Mises à jour d'applications");
+    tache.avancer(None, "création d'un point de restauration Windows");
+    let (point_cree, point) = Windows.point_de_restauration("Aria Cockpit - Avant mises à jour");
+    journal::consigner(&etat.dossier, "restauration", &point);
+    let issue = winget::installer(
+        &ids,
+        &mut |fait, total, texte, avancement| {
+            #[allow(clippy::cast_precision_loss)]
+            let global = (fait as f64 + avancement.unwrap_or(0.0)) / total.max(1) as f64;
+            tache.avancer(Some(global.min(1.0)), texte);
+        },
+        &|| tache.annulee(),
+    );
+    let resultats = match issue {
+        Ok(r) => r,
+        Err(e) => {
+            journal::consigner(
+                &etat.dossier,
+                "mises à jour",
+                &format!("winget : installation impossible : {e}"),
+            );
+            tache.finir(Err(e.clone()));
+            return Err(e);
+        }
+    };
+    for r in &resultats {
+        let ligne = format!(
+            "{} : {:?}{}",
+            r.nom,
+            r.statut,
+            r.erreur.as_ref().map_or(String::new(), |e| format!(" ({e})"))
+        );
+        journal::consigner(&etat.dossier, "mises à jour", &ligne);
+    }
+    let redemarrage = resultats.iter().any(|r| r.redemarrage);
+    tache.finir(Ok(format!("{} application(s) traitée(s)", resultats.len())));
+    Ok(BilanApplis {
         resultats,
         point_de_restauration: point,
         point_cree,

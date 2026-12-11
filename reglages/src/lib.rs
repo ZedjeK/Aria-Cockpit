@@ -27,6 +27,7 @@ mod windows_pilote;
 mod windows_reglages;
 pub mod windows_update_installation;
 pub mod windows_ventilateurs;
+pub mod winget;
 
 #[cfg(test)]
 mod faux;

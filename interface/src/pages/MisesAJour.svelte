@@ -5,14 +5,20 @@
 <script lang="ts">
   import { ASavoir, Bouton, Dialogue, Panneau, messageErreur, octetsLisibles, ouvrirLien } from 'aria-interface';
   import {
+    chercherLesMisesAJourApplis,
     chercherLesMisesAJourWindows,
     historiqueDeWindowsUpdate,
+    installerLesMisesAJourApplis,
     installerLesMisesAJourWindows,
+    notesDeVersionDUneAppli,
     situerLeBios,
     verifierLePiloteNvidia,
+    type BilanApplis,
     type BilanWindowsUpdate,
     type HistoriqueWindowsUpdate,
     type MiseAJourWindows,
+    type NotesAppli,
+    type RechercheApplis,
     type VueBios,
     type VuePiloteNvidia,
   } from '../api';
@@ -96,6 +102,66 @@
       erreurWindows = messageErreur(e);
     } finally {
       chargementHistorique = false;
+    }
+  }
+
+  // Applications : la liste cherchée par winget, ce qui est coché, les notes lues à la demande, le bilan.
+  let applis = $state<RechercheApplis | null>(null);
+  let appliCochee = $state<Record<string, boolean>>({});
+  let rechercheApplis = $state(false);
+  let installationApplis = $state(false);
+  let confirmerApplis = $state(false);
+  let bilanApplis = $state<BilanApplis | null>(null);
+  let erreurApplis = $state('');
+  let notes = $state<Record<string, NotesAppli>>({});
+
+  const applisAInstaller = $derived((applis?.paquets ?? []).filter((p) => appliCochee[p.id] === true));
+  const STATUT_APPLI = {
+    installee: 'mise à jour',
+    dejaAJour: 'déjà à jour',
+    echec: 'échec',
+    annulee: 'annulée',
+  } as const;
+
+  async function chercherApplis() {
+    rechercheApplis = true;
+    erreurApplis = '';
+    bilanApplis = null;
+    try {
+      const trouvees = await chercherLesMisesAJourApplis();
+      applis = trouvees;
+      appliCochee = Object.fromEntries(trouvees.paquets.map((p) => [p.id, p.parDefaut]));
+      notes = {};
+    } catch (e) {
+      erreurApplis = messageErreur(e);
+    } finally {
+      rechercheApplis = false;
+    }
+  }
+
+  async function voirLesNotes(id: string, source: string | null) {
+    try {
+      notes[id] = await notesDeVersionDUneAppli(id, source);
+    } catch (e) {
+      erreurApplis = messageErreur(e);
+    }
+  }
+
+  async function installerApplis() {
+    confirmerApplis = false;
+    installationApplis = true;
+    erreurApplis = '';
+    try {
+      bilanApplis = await installerLesMisesAJourApplis(applisAInstaller.map((p) => p.id));
+    } catch (e) {
+      erreurApplis = messageErreur(e);
+    } finally {
+      installationApplis = false;
+    }
+    if (bilanApplis !== null) {
+      const bilan = bilanApplis;
+      await chercherApplis();
+      bilanApplis = bilan;
     }
   }
 
@@ -239,6 +305,106 @@
     </Bouton>
   </div>
 </Panneau>
+
+<Panneau titre="Applications (winget)">
+  {#if applis === null}
+    <p class="discret">
+      Cherche les applications qui ont une nouvelle version, par winget, le gestionnaire de paquets officiel de Windows. Rien
+      n'est installé sans ton accord ; une application ouverte doit être fermée avant sa mise à jour.
+    </p>
+  {:else if applis.paquets.length === 0}
+    <p role="status">Rien à mettre à jour : tes applications sont à jour.</p>
+  {:else}
+    <ul>
+      {#each applis.paquets as p (p.id)}
+        <li>
+          <label class="case">
+            <input type="checkbox" bind:checked={appliCochee[p.id]} disabled={installationApplis} />
+            <span class="nom">
+              <strong>{p.nom}</strong>
+              <span class="taille">{p.installee ?? 'version inconnue'} → {p.disponible}</span>
+              {#if p.inconnue}<span class="marque orange">version inconnue</span>{/if}
+              <small>{p.raison}</small>
+              {#if notes[p.id]}
+                <small class="notes">{notes[p.id]?.texte ?? 'Pas de notes de version dans ce paquet.'}</small>
+                {#if notes[p.id]?.adresse}<small>{notes[p.id]?.adresse}</small>{/if}
+              {/if}
+            </span>
+          </label>
+          <Bouton petit genre="discret" desactive={installationApplis} onclick={() => void voirLesNotes(p.id, p.source)}>
+            Notes de version
+          </Bouton>
+        </li>
+      {/each}
+    </ul>
+    <div class="actions">
+      <span class="discret">{applisAInstaller.length} sélectionnée{applisAInstaller.length > 1 ? 's' : ''}</span>
+      <Bouton
+        genre="principal"
+        desactive={installationApplis || rechercheApplis || applisAInstaller.length === 0}
+        onclick={() => (confirmerApplis = true)}
+      >
+        {installationApplis ? 'Mise à jour en cours…' : `Mettre à jour la sélection (${applisAInstaller.length})`}
+      </Bouton>
+    </div>
+  {/if}
+  {#if applis && applis.ignores.length > 0}
+    <p class="discret">Non proposées :</p>
+    <ul>
+      {#each applis.ignores as i, rang (rang)}
+        <li><span class="nom">{i.nom}<small>{i.raison}</small></span></li>
+      {/each}
+    </ul>
+  {/if}
+  {#if erreurApplis}<p class="refus" role="alert">{erreurApplis}</p>{/if}
+  <div class="actions">
+    <Bouton desactive={rechercheApplis || installationApplis} onclick={() => void chercherApplis()}>
+      {rechercheApplis ? 'Recherche en cours…' : applis === null ? 'Chercher les mises à jour' : 'Chercher de nouveau'}
+    </Bouton>
+  </div>
+</Panneau>
+
+{#if bilanApplis}
+  <Panneau titre="Mises à jour d'applications terminées" accentue>
+    <p class="discret">{bilanApplis.pointCree ? 'Point de restauration créé : ' : 'Point de restauration non créé : '}{bilanApplis.pointDeRestauration}</p>
+    <ul>
+      {#each bilanApplis.resultats as r (r.id)}
+        <li>
+          <span class="nom">
+            <strong>{r.nom}</strong>
+            <small>{STATUT_APPLI[r.statut]}</small>
+            {#if r.erreur}<small class="refus">{r.erreur}</small>{/if}
+          </span>
+        </li>
+      {/each}
+    </ul>
+    {#if bilanApplis.redemarrage}<p role="status"><strong>Un redémarrage est nécessaire</strong> pour finir.</p>{/if}
+  </Panneau>
+{/if}
+
+{#if confirmerApplis}
+  <Dialogue titre="Mettre ces applications à jour ?" fermer={() => (confirmerApplis = false)}>
+    <ul>
+      {#each applisAInstaller as p (p.id)}
+        <li>
+          <span class="nom">{p.nom}</span>
+          <span class="valeurs">{p.installee ?? '?'} → {p.disponible}</span>
+        </li>
+      {/each}
+    </ul>
+    <p>
+      Un point de restauration Windows est créé d'abord. Les mises à jour se font en silence, une à la fois, par winget. Une
+      application ouverte peut refuser : ferme-la d'abord, ou réessaie après.
+    </p>
+    {#if applisAInstaller.some((p) => p.inconnue)}
+      <p>Pour une application dont la version est inconnue, la mise à jour peut réinstaller la même version.</p>
+    {/if}
+    {#snippet pied()}
+      <Bouton genre="discret" onclick={() => (confirmerApplis = false)}>Annuler</Bouton>
+      <Bouton genre="principal" onclick={() => void installerApplis()}>Mettre à jour</Bouton>
+    {/snippet}
+  </Dialogue>
+{/if}
 
 {#if bilanWindows}
   <Panneau titre="Installation terminée" accentue>
@@ -401,6 +567,10 @@
 
   .actions > span {
     flex: 1;
+  }
+
+  small.notes {
+    white-space: pre-line;
   }
 
   .refus {
