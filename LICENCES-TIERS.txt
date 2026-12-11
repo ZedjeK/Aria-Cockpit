@@ -15,13 +15,13 @@ Space Grotesk : Medium, SemiBold et Bold (latin), embarquées dans l'exe
   Version      : paquet npm @fontsource/space-grotesk 5.3.0 (interface\package.json)
   Source       : https://github.com/floriankarsten/space-grotesk, via https://fontsource.org
   Licence      : SIL Open Font License 1.1
-  Vérification : à renseigner
+  Vérification : paquet npm dont l'empreinte SHA-512 est fixée par interface\package-lock.json et contrôlée par npm ci
 
 IBM Plex Mono : Regular et Bold (latin), embarquées dans l'exe
   Version      : paquet npm @fontsource/ibm-plex-mono 5.3.0 (interface\package.json)
   Source       : https://github.com/IBM/plex, via https://fontsource.org
   Licence      : SIL Open Font License 1.1
-  Vérification : à renseigner
+  Vérification : paquet npm dont l'empreinte SHA-512 est fixée par interface\package-lock.json et contrôlée par npm ci
 
 Runtime et bibliothèques
 ------------------------
@@ -31,16 +31,16 @@ WebView2 : non embarqué. L'exe utilise le moteur WebView2 installé dans Window
   Licence      : celle de Microsoft Edge WebView2, installé avec Windows
 
 Bibliothèque standard de Rust, compilée dans l'exe
-  Version      : à renseigner : celle de rust-toolchain.toml au moment de la version
+  Version      : 1.100.0 (rust-toolchain.toml)
   Source       : https://github.com/rust-lang/rust
   Licence      : MIT ou Apache-2.0
-  Vérification : à renseigner
+  Vérification : installée par rustup, qui contrôle l'empreinte SHA-256 de chaque composant d'après le manifeste du canal
 
 Paquets npm embarqués dans l'interface (@tauri-apps/api, Svelte)
-  Version      : à renseigner : celles de interface\package-lock.json au moment de la version
+  Version      : @tauri-apps/api 2.13.0 et Svelte 5.59.2 (interface\package-lock.json)
   Source       : https://github.com/tauri-apps/tauri et https://github.com/sveltejs/svelte
   Licence      : MIT ou Apache-2.0 (@tauri-apps/api), MIT (Svelte)
-  Vérification : à renseigner
+  Vérification : paquets npm dont l'empreinte SHA-512 est fixée par interface\package-lock.json et contrôlée par npm ci
 
 Crates Rust compilées dans l'exe (dont Tauri : tauri, wry, tao…)
   Version      : celles de Cargo.lock, dans la liste ci-dessous
@@ -5238,4 +5238,15 @@ the following restrictions:
 Autres composants
 -----------------
 
-(à compléter : un bloc par composant que l'appli ajoute, sur le même modèle ; supprime cette ligne s'il n'y en a pas)
+aria-interface : l'interface commune des applis Aria (thème, fenêtre, dialogues, Journal, Paramètres)
+  Version      : 2.7.0 (interface\package.json)
+  Source       : https://github.com/ZedjeK/Aria-Modele (archive de la release v2.7.0)
+  Licence      : MIT
+  Vérification : empreinte SHA-512 fixée par interface\package-lock.json et contrôlée par npm ci
+
+Table des cartes NVIDIA (identifiants de modèles), embarquée dans l'exe : config\gpus\nvidia-gpu-data.json
+  Version      : copie du fichier gpu-data.json du dépôt, prise pour la 0.31.0
+  Source       : https://github.com/ZenitH-AT/nvidia-data
+  Licence      : domaine public (dépôt ZenitH-AT/nvidia-data)
+  Vérification : aucune empreinte ni signature publiée par la source ; le fichier n'est lu que comme une table de
+                 nombres, jamais exécuté ; une copie plus récente est lue en ligne si elle répond et se lit, sinon c'est lui qui sert
