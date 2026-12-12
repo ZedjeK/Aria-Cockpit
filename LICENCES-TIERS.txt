@@ -50,7 +50,7 @@ Crates Rust compilées dans l'exe (dont Tauri : tauri, wry, tao…)
                  origine contrôlées par cargo deny (deny.toml) à chaque passage des tests
 
 [généré par tools\licences-rust.ps1 : ne pas modifier à la main]
-Cargo.lock (SHA-256, fins de ligne LF) : 1240309805743e886f95b0219ae3ad833a5b757b21edb0adfedd15f6b9fb051a
+Cargo.lock (SHA-256, fins de ligne LF) : a5385f26c968110635e6a837b2206c0626a6250722652a9a9594971eb13cb67d
 
 adler2 2.0.1
   Source  : https://github.com/oyvindln/adler2
@@ -67,19 +67,19 @@ alloc-stdlib 0.3.0
 anyhow 1.0.104
   Source  : https://github.com/dtolnay/anyhow
   Licence : MIT OR Apache-2.0
-aria-appli 0.31.0
+aria-appli 0.31.0-essai.1
   Source  : https://crates.io/crates/aria-appli
   Licence : MIT
-aria-banc 0.31.0
+aria-banc 0.31.0-essai.1
   Source  : https://crates.io/crates/aria-banc
   Licence : MIT
 aria-coeur 2.7.0
   Source  : https://crates.io/crates/aria-coeur
   Licence : MIT
-aria-pc 0.31.0
+aria-pc 0.31.0-essai.1
   Source  : https://crates.io/crates/aria-pc
   Licence : MIT
-aria-reglages 0.31.0
+aria-reglages 0.31.0-essai.1
   Source  : https://crates.io/crates/aria-reglages
   Licence : MIT
 base64 0.23.1
@@ -3369,7 +3369,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-MIT License, pour : aria-coeur 2.7.0, aria-appli 0.31.0, aria-banc 0.31.0, aria-pc 0.31.0, aria-reglages 0.31.0, brotli-decompressor 6.3.2, dpi 0.1.2, tauri-plugin-single-instance 2.5.5, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1, webview2-com 0.39.1, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.2.1, windows-version 0.1.7, windows 0.62.2
+MIT License, pour : aria-coeur 2.7.0, aria-appli 0.31.0-essai.1, aria-banc 0.31.0-essai.1, aria-pc 0.31.0-essai.1, aria-reglages 0.31.0-essai.1, brotli-decompressor 6.3.2, dpi 0.1.2, tauri-plugin-single-instance 2.5.5, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1, webview2-com 0.39.1, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.2.1, windows-version 0.1.7, windows 0.62.2
 
 MIT License
 
