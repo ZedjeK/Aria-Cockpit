@@ -14,6 +14,7 @@ mod nettoyage;
 mod optimisation;
 mod reglage_gpu;
 mod reprise;
+mod transition;
 mod ventilation;
 
 use std::io::Write;
@@ -98,6 +99,12 @@ fn main() -> ExitCode {
         .is_some_and(|a| a == aria_reglages::windows_gpu::ARGUMENT)
     {
         return reglage_gpu::au_demarrage();
+    }
+    // La 0.30 vient peut-être de poser cette version à sa place : finir ce qu'elle ne sait pas faire.
+    transition::finir();
+    // Un lancement à la main seulement : jamais à l'ouverture de session ni pour quitter.
+    if arguments.is_empty() {
+        transition::reprendre_le_demarrage();
     }
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(

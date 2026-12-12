@@ -17,6 +17,8 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
 - Mises à jour : le pilote NVIDIA comparé au dernier Game Ready, le BIOS, Windows Update (avec historique) et les
   applications par winget.
 - Nettoyage : les huit éléments de la 0.30, repris avec un rapport.
+- Mise à jour depuis la 0.30 : elle installe la 0.31.0 toute seule, par deux zips joints pour cette version seulement.
+- Démarrage avec Windows de la 0.30 : au premier lancement, l'appli propose de le reprendre ou de le retirer.
 - Version console : `Aria-Cockpit.exe --console` (`--simulation`, `--restaurer`, `--aide`).
 
 ### Modifié

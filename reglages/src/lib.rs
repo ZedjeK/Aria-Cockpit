@@ -25,6 +25,8 @@ pub mod windows_gpu;
 pub mod windows_nettoyage;
 mod windows_pilote;
 mod windows_reglages;
+#[cfg(windows)]
+pub mod windows_tache_0_30;
 pub mod windows_update_installation;
 pub mod windows_ventilateurs;
 pub mod winget;

@@ -157,6 +157,10 @@ jobs:
       - name: Zip, empreinte et BUILDINFO
         run: ./tools/empaqueter.ps1
 
+      # La 0.30 (C#) installe la 0.31.0 toute seule par ces deux zips ; aucune autre version n'en fabrique.
+      - name: Zips de transition depuis la 0.30
+        run: ./tools/transition-030.ps1
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -204,4 +208,10 @@ jobs:
           # Une version d'essai (vX.Y.Z-essai.N, décision 0014) est une préversion : jamais « latest », jamais proposée
           # en mise à jour à une version publiée.
           if ($env:GITHUB_REF_NAME -match '-essai\.[1-9]\d*$') { $options += '--prerelease' }
-          gh release create $env:GITHUB_REF_NAME $zip "$zip.sha256" @options --title "Aria Cockpit $version" --notes-file $notes
+          # Les zips de transition depuis la 0.30 (tools\transition-030.ps1), pour la 0.31.0 seulement.
+          $fichiers = @($zip, "$zip.sha256")
+          foreach ($variante in 'autonome', 'leger') {
+            $transition = "release/Aria-Cockpit-$version-$variante.zip"
+            if (Test-Path $transition) { $fichiers += $transition, "$transition.sha256" }
+          }
+          gh release create $env:GITHUB_REF_NAME @fichiers @options --title "Aria Cockpit $version" --notes-file $notes

@@ -804,8 +804,12 @@ et se relance. Si l'assistant du Réglage GPU est en cours, la mise à jour est 
 Pour revenir à la version gardée : quitte l'appli, puis copie, avec les droits administrateur, les fichiers de
 `C:\Program Files\Aria-Cockpit\versions\<version>\` à la place de ceux de `C:\Program Files\Aria-Cockpit`.
 
-**Depuis la 0.30** (la version C# et WPF, que cette version remplace) : lance la nouvelle version comme dans
-« Installation ». Elle remplace l'exe installé dans `C:\Program Files\Aria-Cockpit` et garde la précédente. Tes données
+**Depuis la 0.30** (la version C# et WPF, que cette version remplace) : la 0.30 installe elle-même la 0.31.0, par son
+bouton de mise à jour, comme ses précédentes versions. Elle garde la version d'avant et relance la nouvelle. Si elle était
+encore rangée dans ton dossier utilisateur, la 0.31 propose ensuite de s'installer dans `C:\Program Files\Aria-Cockpit`.
+Si la 0.30 démarrait avec Windows, quitte-la et rouvre-la depuis son exe avant de mettre à jour ; la 0.31 demande
+ensuite, à son premier lancement, si elle démarre avec Windows à la place de l'ancienne.
+Tes données
 sont reprises sur place dans `%USERPROFILE%\.Aria-Cockpit` : les réglages (fond animé, recherche de mise à jour) et le
 journal sont repris, après une copie du dossier dans `Sauvegardes\` ; tes profils GPU, tes courbes de ventilation, tes
 sauvegardes, tes rapports et le résultat d'Équilibre restent à leur place. L'assistant de premier lancement dit ce qui a

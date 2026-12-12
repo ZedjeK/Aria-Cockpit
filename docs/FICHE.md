@@ -38,6 +38,9 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - `%ProgramFiles%\Aria-Cockpit` : l'appli installée, les versions gardées et le travail des mises à jour.
 - Le raccourci du Bureau de l'utilisateur, sur demande.
 - Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7).
+- Reprise de la 0.30, une fois : la tâche « Aria Cockpit\Zone de notification » est retirée après un Oui ou un Non de
+  l'utilisateur (et remplacée par celle de l'appli sur un Oui) ; après sa mise à jour par la 0.30, l'appli écrit
+  `fichiers.txt` et `BUILDINFO.txt` dans son dossier et retire le témoin `Aria-Bench.exe`.
 - Limite de charge de la batterie, sur les portables Dell et HP : un réglage du BIOS, par l'interface WMI du
   fabricant (lot 5). Les méthodes ASUS et Lenovo de la 0.30 ne sont pas reprises.
 - Profil global du pilote NVIDIA et plage dynamique des écrans, après sauvegarde (lot 6).
