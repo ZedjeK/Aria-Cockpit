@@ -10,7 +10,7 @@ import ctypes, os, sys
 from ctypes import wintypes
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-SHADERS = os.path.join(ICI, "..", "src", "Aria.Bench", "Shaders")
+SHADERS = os.path.join(ICI, "..", "banc", "shaders")
 # (point d'entrée, nom du fichier compilé) : même liste que ShaderLibrary.ComputeEntries
 ENTREES = [("Fill", "CSFill"), ("Verify", "CSVerify"), ("Burn", "CSBurn")]
 OPTIMISATION_NIVEAU_3 = 1 << 15
@@ -59,7 +59,7 @@ def main():
                                ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p)]
     with open(os.path.join(SHADERS, "Vram.hlsl"), "rb") as f:
         source = f.read()
-    sortie = os.path.join(SHADERS, "Compiled")
+    sortie = SHADERS
     os.makedirs(sortie, exist_ok=True)
     for entree, nom in ENTREES:
         octets = compiler(d3d, source, entree)

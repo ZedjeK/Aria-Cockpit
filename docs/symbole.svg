@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<!-- Le symbole d'Aria Cockpit : trois curseurs à hauteurs différentes. Dessiné autour de (0,0), au trait : la couleur
+     et l'épaisseur viennent de la cartouche ; les poignées sont pleines, de la même couleur que le trait.
+     Après une modification : .\tools\icone.ps1. -->
+<path d="M-7 -9V9M0 -9V9M7 -9V9"/>
+<rect x="-10" y="-3.7" width="6" height="1.4" rx="0.7" fill="currentColor"/>
+<rect x="-3" y="3.3" width="6" height="1.4" rx="0.7" fill="currentColor"/>
+<rect x="4" y="-5.7" width="6" height="1.4" rx="0.7" fill="currentColor"/>
+</svg>

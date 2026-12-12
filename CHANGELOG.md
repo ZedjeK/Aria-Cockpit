@@ -3,6 +3,36 @@
 Les versions jusqu'à la 0.26.0 sont décrites dans les
 [notes de chaque release](../../releases).
 
+## Non publié
+
+Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
+
+### Ajouté
+
+- Réglage GPU : l'assistant (Équilibre, Économie, Performance) a sa propre page, avec la frise des étapes, la mesure en
+  direct, les résultats et une bulle d'information par étape ; le banc d'essai ne prend l'écran que pour le rendu 3D.
+- Réglage GPU, onglet Ventilateur : courbes Calme, Équilibré, Intensif ou la tienne, tenues par un processus qui rend la
+  main au pilote NVIDIA quand l'appli se ferme ou plante ; la courbe gardée repart à l'ouverture.
+- Réglage GPU, Garde-fou : le réglage en place et une note par incident du pilote, et « Copier le rapport » pour une IA.
+- Mises à jour : le pilote NVIDIA comparé au dernier Game Ready, le BIOS, Windows Update (avec historique) et les
+  applications par winget.
+- Nettoyage : les huit éléments de la 0.30, repris avec un rapport.
+- Version console : `Aria-Cockpit.exe --console` (`--simulation`, `--restaurer`, `--aide`).
+
+### Modifié
+
+- Aria Cockpit est réécrit en Rust, Tauri et Svelte sur le socle commun des applis Aria : un seul exe, plus de runtime
+  .NET, plus de zip « léger ». Les données de la 0.30 sont reprises sur place.
+- Le banc d'essai remplit les écrans larges : ses FPS ne se comparent plus à ceux de la 0.30 sur un écran plus large que
+  le 16:9.
+- La limite de charge de la batterie n'est écrite que sur les portables Dell et HP ; pour ASUS et Lenovo, une note
+  explique comment l'activer chez le fabricant.
+
+### Retiré
+
+- La page « Analyse de performance » et la page « Rapports » : les rapports restent dans
+  `%USERPROFILE%\.Aria-Cockpit\Rapports`.
+
 ## 0.30.1, le 10 décembre 2026
 
 Notes complètes : [docs/releases/v0.30.1.md](docs/releases/v0.30.1.md).
