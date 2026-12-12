@@ -431,12 +431,13 @@ impl Systeme for Windows {
         unsafe {
             let code = PowerGetActiveScheme(None, &mut pointeur);
             accepte(code.0, "La lecture du plan d'alimentation")?;
-            if pointeur.is_null() {
-                return Err("La lecture du plan d'alimentation n'a rien rendu.".to_owned());
+            // Un pointeur nul se lit comme « rien » : le GUID n'est copié que s'il existe.
+            let plan = pointeur.as_ref().copied();
+            if !pointeur.is_null() {
+                LocalFree(Some(HLOCAL(pointeur.cast())));
             }
-            let plan = *pointeur;
-            LocalFree(Some(HLOCAL(pointeur.cast())));
-            Ok(texte_guid(plan))
+            plan.map(texte_guid)
+                .ok_or_else(|| "La lecture du plan d'alimentation n'a rien rendu.".to_owned())
         }
     }
 
