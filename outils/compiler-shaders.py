@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Précompile les shaders d'Aria-Bench en DXIL signé (src/Aria.Bench/Shaders/Compiled/*.cso).
+"""Précompile les shaders du banc en DXIL signé (banc/shaders/*.cso).
 
-Aria-Bench n'embarque pas de compilateur : il charge ce code compilé, intégré à l'exe. Après toute modification
+Le banc n’embarque pas de compilateur : il charge ce code compilé, intégré à l'exe. Après toute modification
 d'un .hlsl, relancer ce script (Linux ou WSL) avec la bibliothèque DXC du paquet NuGet Vortice.Dxc.Native :
     python3 outils/compiler-shaders.py ~/.nuget/packages/vortice.dxc.native/1.0.5/runtimes/linux-x64/native/libdxcompiler.so
-Les tests vérifient que les fichiers compilés correspondent aux sources.
+Après une recompilation, relancer le banc : ses images de contrôle changent.
 """
 import os, subprocess, sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-SHADERS = os.path.join(ICI, "..", "src", "Aria.Bench", "Shaders")
-# (fichier, point d'entrée, profil) : même liste que ShaderLibrary.Entries
+SHADERS = os.path.join(ICI, "..", "banc", "shaders")
+# (fichier, point d'entrée, profil) : même liste que banc/src/rendu.rs
 ENTREES = [
     ("Scene", "VSSky", "vs_6_0"), ("Scene", "PSSky", "ps_6_0"),
     ("Scene", "VSTerrain", "vs_6_0"), ("Scene", "PSTerrain", "ps_6_0"),
@@ -22,7 +22,7 @@ ENTREES = [
 
 def main():
     bibliotheque = sys.argv[1]
-    sortie = sys.argv[2] if len(sys.argv) > 2 else os.path.join(SHADERS, "Compiled")
+    sortie = sys.argv[2] if len(sys.argv) > 2 else SHADERS
     os.makedirs(sortie, exist_ok=True)
     echecs = 0
     for fichier, entree, profil in ENTREES:

@@ -1,15 +1,22 @@
-﻿<#
-.SYNOPSIS
-Affiche la version d'Aria Cockpit, lue dans Directory.Build.props : le seul endroit où elle est écrite.
-#>
-[CmdletBinding()]
-param()
-
+﻿# Affiche la version sur sa dernière ligne, sans le « v ». Elle vit dans [workspace.package] de Cargo.toml, et nulle
+# part ailleurs. Forme : X.Y.Z, ou X.Y.Z-essai.N pour une version d'essai (préversion, décision 0014).
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$props = Join-Path (Split-Path -Parent $PSScriptRoot) 'Directory.Build.props'
-[xml]$xml = Get-Content -LiteralPath $props -Raw -Encoding UTF8
-$version = @($xml.Project.PropertyGroup | ForEach-Object { $_.SelectSingleNode('Version') } | Where-Object { $_ } | ForEach-Object { $_.InnerText.Trim() })[0]
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version inattendue dans Directory.Build.props : « $version ». Attendu : X.Y.Z." }
+$cargo = Join-Path (Split-Path -Parent $PSScriptRoot) 'Cargo.toml'
+$dansLaSection = $false
+$version = $null
+foreach ($ligne in Get-Content -LiteralPath $cargo -Encoding UTF8) {
+    if ($ligne -match '^\s*\[([^\]]+)\]\s*$') {
+        $dansLaSection = ($Matches[1].Trim() -eq 'workspace.package')
+        continue
+    }
+    if ($dansLaSection -and $ligne -match '^\s*version\s*=\s*"([^"]*)"') {
+        $version = $Matches[1]
+        break
+    }
+}
+if (-not $version -or $version -notmatch '^\d+\.\d+\.\d+(-essai\.[1-9]\d*)?$') {
+    throw "Version introuvable ou mal formée dans [workspace.package] de Cargo.toml (attendu : X.Y.Z, ou X.Y.Z-essai.N)."
+}
 $version

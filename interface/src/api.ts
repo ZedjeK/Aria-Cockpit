@@ -1,0 +1,516 @@
+// Les commandes Rust de l'appli que l'interface peut appeler (appli\src\), avec leurs types. Celles du socle
+// viennent du paquet aria-interface. Une commande ajoutée ici doit aussi l'être dans appli\build.rs et dans
+// appli\capabilities\principale.json.
+import { invoke } from '@tauri-apps/api/core';
+
+/** Une rubrique de la fiche : « Processeur », son nom, des précisions. */
+export interface Rubrique {
+  titre: string;
+  principal: string;
+  details: string[];
+}
+
+export type Gravite = 'conforme' | 'info' | 'attention' | 'critique';
+
+/** Le résultat d'une vérification du diagnostic. */
+export interface Constat {
+  id: string;
+  titre: string;
+  gravite: Gravite;
+  detail: string;
+  conseil: string | null;
+  etapes: string[];
+  /** La correction se fait dans le BIOS. */
+  bios: boolean;
+}
+
+export interface Analyse {
+  /** Millisecondes depuis 1970. */
+  quand: number;
+  rubriques: Rubrique[];
+  constats: Constat[];
+  accesBios: string;
+  redemarrageBiosPossible: boolean;
+  profil: { avertissements: string[] };
+}
+
+export const analyserPc = (relancer: boolean): Promise<Analyse> => invoke<Analyse>('analyser_pc', { relancer });
+
+export const redemarrerDansLeBios = (): Promise<void> => invoke<void>('redemarrer_dans_le_bios');
+
+/** Une mesure en direct de la carte graphique. */
+export interface Mesure {
+  cle: string;
+  libelle: string;
+  valeur: string;
+  unite: string;
+  detail: string;
+  /** Part du maximum, de 0 à 1. */
+  part: number;
+  chaud: boolean;
+}
+
+export const mesurerLaCarte = (): Promise<Mesure[]> => invoke<Mesure[]>('mesurer_la_carte');
+
+export const exporterLaFiche = (masquer: boolean): Promise<string> => invoke<string>('exporter_la_fiche', { masquer });
+
+export type Categorie = 'Windows' | 'Battery' | 'Nvidia' | 'Privacy' | 'Startup' | 'Apps';
+
+/** Un réglage face à ce PC. */
+export interface Reglage {
+  id: string;
+  nom: string;
+  categorie: Categorie;
+  redemarrage: boolean;
+  /** Coché d'office quand il est proposé. */
+  coche: boolean;
+  actuelle: string | null;
+  cible: string | null;
+  motif: string | null;
+  sansObjet: string | null;
+  erreur: string | null;
+  aChanger: boolean;
+}
+
+export interface Resultat {
+  nom: string;
+  statut: 'modifie' | 'echec';
+  avant: string;
+  apres: string;
+  erreur: string | null;
+  redemarrage: boolean;
+}
+
+export interface Bilan {
+  resultats: Resultat[];
+  sauvegarde: string | null;
+  pointCree: boolean;
+  pointMessage: string;
+  erreur: string | null;
+}
+
+export interface Sauvegarde {
+  nom: string;
+  quand: string;
+  motif: string;
+  ordinateur: string;
+  nombre: number;
+}
+
+export interface Restaurable {
+  id: string;
+  nom: string;
+  categorie: Categorie;
+  valeur: string | null;
+  actuelle: string | null;
+  impossible: string | null;
+}
+
+export const planDesReglages = (): Promise<Reglage[]> => invoke<Reglage[]>('plan_des_reglages');
+export const appliquerLesReglages = (ids: string[]): Promise<Bilan> => invoke<Bilan>('appliquer_les_reglages', { ids });
+export const listerLesSauvegardes = (): Promise<Sauvegarde[]> => invoke<Sauvegarde[]>('lister_les_sauvegardes');
+export const examinerLaSauvegarde = (nom: string): Promise<Restaurable[]> =>
+  invoke<Restaurable[]>('examiner_la_sauvegarde', { nom });
+export const restaurerLaSauvegarde = (nom: string, ids: string[]): Promise<Bilan> =>
+  invoke<Bilan>('restaurer_la_sauvegarde', { nom, ids });
+export const creerUnPointDeRestauration = (): Promise<string> => invoke<string>('creer_un_point_de_restauration');
+
+export interface EtatGpu {
+  puissanceMw: number;
+  plafondMhz: number;
+  decalageCoeur: number;
+  decalageMemoire: number;
+  auDemarrage: boolean;
+}
+
+export interface VueReglage {
+  identite: { nom: string; uuid: string; pilote: string };
+  bornes: {
+    puissanceMinMw: number;
+    puissanceMaxMw: number;
+    puissanceUsineMw: number;
+    frequenceMin: number;
+    frequenceMax: number;
+    coeurMin: number;
+    coeurMax: number;
+    memoireMin: number;
+    memoireMax: number;
+    plafondPossible: boolean;
+    puissanceReglable: boolean;
+  };
+  actuel: EtatGpu;
+  actuelTexte: string;
+  origineTexte: string | null;
+  autreCarte: string | null;
+  profils: { nom: string; etat: EtatGpu; texte: string; details: string }[];
+  incidents: IncidentGpu[];
+  conseil: string | null;
+  tacheAReparer: string | null;
+  demarrageImpossible: string | null;
+  /** L'overclock de NVIDIA App, quand il est actif : il se superpose au réglage d'Aria. */
+  nvidiaApp: string | null;
+}
+
+/** Un plantage du pilote noté par Windows, avec ce que la personne en dit. */
+export interface IncidentGpu {
+  /** Repère l'incident pour sa note : l'heure de sa première ligne. */
+  cle: string;
+  quand: string;
+  genre: string;
+  evenements: number;
+  /** Le réglage d'Aria en place à ce moment-là. */
+  reglage: string | null;
+  /** Ce que la personne faisait. */
+  note: string;
+}
+
+export const etatDuReglageGpu = (): Promise<VueReglage> => invoke<VueReglage>('etat_du_reglage_gpu');
+export const appliquerLeReglageGpu = (cible: EtatGpu): Promise<void> => invoke<void>('appliquer_le_reglage_gpu', { cible });
+export const revenirAuReglageDOrigine = (): Promise<void> => invoke<void>('revenir_au_reglage_d_origine');
+export const oublierLeReglageGpu = (): Promise<void> => invoke<void>('oublier_le_reglage_gpu');
+export const enregistrerUnProfilGpu = (nom: string, cible: EtatGpu): Promise<void> =>
+  invoke<void>('enregistrer_un_profil_gpu', { nom, cible });
+export const supprimerUnProfilGpu = (nom: string): Promise<void> => invoke<void>('supprimer_un_profil_gpu', { nom });
+export const noterUnIncident = (cle: string, note: string): Promise<void> => invoke<void>('noter_un_incident', { cle, note });
+export const rapportDesIncidents = (): Promise<string> => invoke<string>('rapport_des_incidents');
+export const reparerLaTacheGpu = (): Promise<void> => invoke<void>('reparer_la_tache_gpu');
+
+export type Objectif = 'equilibre' | 'economie' | 'performance';
+
+/** La réponse à un écran de l'assistant. */
+export type Choix =
+  | 'ouvrirNvidia'
+  | 'verifier'
+  | 'continuer'
+  | 'fermer'
+  | 'oui'
+  | 'non'
+  | 'garderCePalier'
+  | 'plusPrudent'
+  | 'refaire'
+  | 'testerMemoire'
+  | 'baisserLesWatts'
+  | 'terminer'
+  | 'retourEquilibre'
+  | 'valider'
+  | 'garderAuDemarrage'
+  | 'garderJusquAuRedemarrage'
+  | 'voirLeRapport'
+  | 'enregistrerProfil'
+  | 'toutAnnuler';
+
+export interface Ligne {
+  etape: string;
+  reglage: string;
+  /** FPS, ou débit de la mémoire. */
+  mesure: string;
+  watts: string;
+  temperature: string;
+  verdict: string;
+  ton: 'reference' | 'bon' | 'refus' | 'neutre';
+  /** Pourquoi l'étape est refusée ; vide sinon. */
+  cause: string;
+}
+
+export interface Ecran {
+  mode: string;
+  avancement: 'controles' | 'depart' | 'paliers' | 'memoire' | 'validation' | 'fin';
+  resultats: Ligne[];
+  vue: 'controle' | 'mesure' | 'verdict' | 'question' | 'termine';
+  titre: string;
+  texte: string;
+  detail: string;
+  /** Pendant une mesure : ce qu'elle fait, et le réglage en place. */
+  phrase: string;
+  reglage: string;
+  /** Les réserves sur ce passage. */
+  notes: string[];
+  tuiles: { titre: string; valeur: string; unite: string; note: string }[];
+  alertes: { titre: string; detail: string; conseil: string }[];
+  avis: { genre: 'inconnu' | 'neVautPasLeCoup' | 'cher' | 'vautLeCoup'; titre: string; details: string[] } | null;
+  boutons: { choix: Choix; libelle: string; principal: boolean }[];
+}
+
+export interface VueAssistant {
+  enCours: boolean;
+  /** Pourquoi l'assistant ne peut pas démarrer. */
+  indisponible: string | null;
+  /** Change à chaque écran. */
+  numero: number;
+  ecran: Ecran | null;
+  /** Secondes relevées et prévues de la mesure en cours. */
+  faites: number | null;
+  prevues: number | null;
+  /** La carte à l'instant, pendant une passe. */
+  direct: { temperature: number | null; watts: number | null; frequence: number | null; charge: number | null } | null;
+  equilibre: { debloque: boolean; texte: string } | null;
+  carte: { sansPlafond: boolean; puissanceMaxW: number; puissanceUsineW: number };
+  surBatterie: boolean;
+}
+
+export const etatDeLAssistant = (): Promise<VueAssistant> => invoke<VueAssistant>('etat_de_l_assistant');
+
+export const commencerLAssistant = (objectif: Objectif): Promise<void> =>
+  invoke<void>('commencer_l_assistant', { objectif });
+
+export const repondreALAssistant = (numero: number, choix: Choix): Promise<void> =>
+  invoke<void>('repondre_a_l_assistant', { numero, choix });
+
+export const arreterLaMesure = (): Promise<void> => invoke<void>('arreter_la_mesure');
+
+/** Un assistant n'est pas allé au bout : le réglage qu'on peut remettre. */
+export interface Interrompu {
+  /** « 11/12 à 21:00 ». */
+  quand: string | null;
+  avant: string;
+}
+
+export const interruptionDeLAssistant = (): Promise<Interrompu | null> =>
+  invoke<Interrompu | null>('interruption_de_l_assistant');
+
+export const reprendreApresInterruption = (remettre: boolean): Promise<void> =>
+  invoke<void>('reprendre_apres_interruption', { remettre });
+
+/** Un point d'une courbe de ventilation : à `temperature` °C, les ventilateurs tournent à `vitesse` %. */
+export interface PointCourbe {
+  temperature: number;
+  vitesse: number;
+}
+
+export interface CourbeVue {
+  nom: string;
+  points: PointCourbe[];
+  /** Une des courbes toutes faites, que la personne ne modifie pas. */
+  faite: boolean;
+}
+
+/** La courbe qui tient les ventilateurs. */
+export interface CourbeEnPlace {
+  nom: string;
+  points: PointCourbe[];
+  /** Elle repart à chaque ouverture de l'appli. */
+  garder: boolean;
+}
+
+/** Ce que la courbe fait à l'instant : relu chaque seconde, sans toucher la carte. */
+export interface DirectVentilation {
+  enPlace: CourbeEnPlace | null;
+  releve: { temperature: number | null; imposee: number | null } | null;
+  /** Pourquoi la courbe s'est arrêtée sans qu'on le lui demande. */
+  echec: string | null;
+}
+
+export interface VueVentilation {
+  indisponible: string | null;
+  ventilateurs: number;
+  min: number;
+  max: number;
+  direct: DirectVentilation;
+  /** La dernière courbe choisie, tenue ou non. */
+  derniere: CourbeEnPlace | null;
+  toutesFaites: CourbeVue[];
+  mesCourbes: CourbeVue[];
+  /** Un autre outil, ou un arrêt brutal, a laissé les ventilateurs en manuel. */
+  autreOutil: boolean;
+  note: string | null;
+}
+
+export const etatDeLaVentilation = (): Promise<VueVentilation> => invoke<VueVentilation>('etat_de_la_ventilation');
+export const directDeLaVentilation = (): Promise<DirectVentilation> =>
+  invoke<DirectVentilation>('direct_de_la_ventilation');
+export const appliquerLaCourbe = (nom: string, points: PointCourbe[], garder: boolean): Promise<void> =>
+  invoke<void>('appliquer_la_courbe', { nom, points, garder });
+export const rendreLaMainAuPilote = (): Promise<void> => invoke<void>('rendre_la_main_au_pilote');
+export const enregistrerUneCourbe = (nom: string, points: PointCourbe[]): Promise<void> =>
+  invoke<void>('enregistrer_une_courbe', { nom, points });
+export const supprimerUneCourbe = (nom: string): Promise<void> => invoke<void>('supprimer_une_courbe', { nom });
+
+export type GenreNettoyage =
+  | 'fichiersTemporaires'
+  | 'distribution'
+  | 'composants'
+  | 'cachesAnciens'
+  | 'caches'
+  | 'plantages'
+  | 'miniatures'
+  | 'ancienWindows';
+
+/** Un élément du nettoyage, avec ce que l'analyse a trouvé. */
+export interface ElementNettoyage {
+  genre: GenreNettoyage;
+  titre: string;
+  description: string;
+  parDefaut: boolean;
+  /** Taille récupérable ; `null` si elle ne se connaît qu'après. */
+  octets: number | null;
+  fichiers: number;
+  avertissement: string | null;
+  /** Peut prendre plusieurs minutes. */
+  long: boolean;
+}
+
+export interface ResultatNettoyage {
+  genre: GenreNettoyage;
+  titre: string;
+  statut: 'fait' | 'enPartie' | 'echec';
+  liberes: number;
+  fichiers: number;
+  ignores: number;
+  erreur: string | null;
+}
+
+export interface BilanNettoyage {
+  resultats: ResultatNettoyage[];
+  liberes: number;
+  /** Le rapport texte, rangé dans Rapports. */
+  rapport: string | null;
+}
+
+export const analyserLeNettoyage = (): Promise<{ elements: ElementNettoyage[] }> =>
+  invoke<{ elements: ElementNettoyage[] }>('analyser_le_nettoyage');
+export const nettoyerLePc = (genres: GenreNettoyage[]): Promise<BilanNettoyage> =>
+  invoke<BilanNettoyage>('nettoyer_le_pc', { genres });
+
+/** Le dernier pilote Game Ready publié par NVIDIA. */
+export interface PiloteGameReady {
+  version: string;
+  /** « 06/10/2026 » ; vide si la date n'a pas pu se lire. */
+  date: string;
+  /** Vide si le service n'a pas donné d'adresse HTTPS. */
+  telechargement: string;
+  details: string | null;
+  taille: string | null;
+}
+
+export interface VuePiloteNvidia {
+  carte: string;
+  installe: string | null;
+  dernier: PiloteGameReady | null;
+  plusRecent: boolean;
+  /** Pourquoi la vérification n'a pas abouti. */
+  erreur: string | null;
+}
+
+export interface VueBios {
+  version: string;
+  detail: string;
+  /** Une recherche chez le fabricant, à ouvrir dans le navigateur. */
+  recherche: string;
+}
+
+/** `null` : pas de carte NVIDIA. Une connexion vers le site de NVIDIA, à la demande. */
+export const verifierLePiloteNvidia = (): Promise<VuePiloteNvidia | null> =>
+  invoke<VuePiloteNvidia | null>('verifier_le_pilote_nvidia');
+export const situerLeBios = (): Promise<VueBios> => invoke<VueBios>('situer_le_bios');
+
+export interface DrapeauxMiseAJour {
+  securite: boolean;
+  redemarrage: boolean;
+  /** Une nouvelle version de Windows. */
+  majeure: boolean;
+  /** Une préversion facultative. */
+  facultative: boolean;
+  pilote: boolean;
+  definitions: boolean;
+}
+
+/** Une mise à jour proposée par Windows Update. */
+export interface MiseAJourWindows {
+  cle: string;
+  titre: string;
+  kb: string | null;
+  raison: string;
+  octets: number;
+  drapeaux: DrapeauxMiseAJour;
+  /** Cochée d'office : jamais un pilote, une nouvelle version de Windows ni une préversion. */
+  parDefaut: boolean;
+  details: string | null;
+  lien: string | null;
+  failles: string[];
+}
+
+export interface ResultatWindowsUpdate {
+  cle: string;
+  titre: string;
+  statut: 'installee' | 'dejaAJour' | 'echec' | 'annulee';
+  erreur: string | null;
+  redemarrage: boolean;
+}
+
+export interface BilanWindowsUpdate {
+  resultats: ResultatWindowsUpdate[];
+  /** Le point de restauration créé avant, ou la raison pour laquelle il ne l'a pas été. */
+  pointDeRestauration: string;
+  pointCree: boolean;
+  redemarrage: boolean;
+}
+
+export interface OperationWindowsUpdate {
+  quand: string;
+  titre: string;
+  desinstallation: boolean;
+  issue: 'reussie' | 'reussieAvecErreurs' | 'echouee' | 'interrompue' | 'enCours';
+  /** Installée depuis Aria Cockpit, et non par Windows lui-même en arrière-plan. */
+  parAria: boolean;
+  lien: string | null;
+}
+
+export interface HistoriqueWindowsUpdate {
+  operations: OperationWindowsUpdate[];
+  /** Définitions de Defender masquées : seule la plus récente est gardée. */
+  definitionsRegroupees: number;
+}
+
+/** Une recherche de 10 à 60 s, vers les serveurs de Microsoft : à la demande. */
+export const chercherLesMisesAJourWindows = (): Promise<MiseAJourWindows[]> =>
+  invoke<MiseAJourWindows[]>('chercher_les_mises_a_jour_windows');
+export const installerLesMisesAJourWindows = (cles: string[]): Promise<BilanWindowsUpdate> =>
+  invoke<BilanWindowsUpdate>('installer_les_mises_a_jour_windows', { cles });
+export const historiqueDeWindowsUpdate = (): Promise<HistoriqueWindowsUpdate> =>
+  invoke<HistoriqueWindowsUpdate>('historique_de_windows_update');
+
+/** Une application qui a une nouvelle version, d'après winget. */
+export interface PaquetApplication {
+  id: string;
+  nom: string;
+  /** `null` : winget ne connaît pas la version installée. */
+  installee: string | null;
+  disponible: string;
+  source: string | null;
+  raison: string;
+  /** La version installée est inconnue : la mise à jour peut réinstaller la même. */
+  inconnue: boolean;
+  parDefaut: boolean;
+}
+
+export interface RechercheApplis {
+  paquets: PaquetApplication[];
+  /** Ce que winget a donné mais qu'on ne propose pas, avec la raison. */
+  ignores: { nom: string; raison: string }[];
+}
+
+export interface NotesAppli {
+  adresse: string | null;
+  texte: string | null;
+}
+
+export interface BilanApplis {
+  resultats: {
+    id: string;
+    nom: string;
+    statut: 'installee' | 'dejaAJour' | 'echec' | 'annulee';
+    erreur: string | null;
+    redemarrage: boolean;
+  }[];
+  pointDeRestauration: string;
+  pointCree: boolean;
+  redemarrage: boolean;
+}
+
+/** Une recherche par winget (jusqu'à 3 minutes), à la demande. */
+export const chercherLesMisesAJourApplis = (): Promise<RechercheApplis> =>
+  invoke<RechercheApplis>('chercher_les_mises_a_jour_applis');
+export const notesDeVersionDUneAppli = (id: string, source: string | null): Promise<NotesAppli> =>
+  invoke<NotesAppli>('notes_de_version_d_une_appli', { id, source });
+export const installerLesMisesAJourApplis = (ids: string[]): Promise<BilanApplis> =>
+  invoke<BilanApplis>('installer_les_mises_a_jour_applis', { ids });

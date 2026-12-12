@@ -1,11 +1,12 @@
 ﻿<#
 .SYNOPSIS
-Compile Aria Cockpit et son banc d'essai dans .work\sortie\.
+Compile Aria Cockpit en un exe portable, dans .work\sortie\.
 
 .DESCRIPTION
-Produit la version autonome : Aria-Cockpit.exe et Aria-Bench.exe, sans rien d'autre à installer.
-Ne demande pas les droits administrateur et ne lance rien : pour compiler puis lancer d'un double-clic,
-« Lancer Aria Cockpit.cmd » reste là.
+Compile l'interface (Svelte, dans interface\dist), puis l'exe Rust qui l'embarque : Aria-Cockpit.exe, un seul
+fichier, rien à extraire au lancement, rien d'autre à installer. L'exe s'appuie sur WebView2, déjà présent sous
+Windows 11. Ne demande pas les droits administrateur et ne lance rien. Les versions des outils vont dans
+.work\outils.txt, que tools\empaqueter.ps1 recopie dans BUILDINFO.txt.
 
     .\build.ps1
 #>
@@ -14,27 +15,81 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-$env:DOTNET_NOLOGO = '1'
 
 $racine = $PSScriptRoot
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw "dotnet est introuvable : installe le SDK .NET 10." }
+foreach ($outil in 'cargo', 'rustc', 'npm', 'node') {
+    if (-not (Get-Command $outil -ErrorAction SilentlyContinue)) {
+        throw "$outil est introuvable : installe Rust (rustup) et Node.js."
+    }
+}
 
-$sortie = Join-Path $racine '.work\sortie'
+# Les applis Aria se compilent pour Windows x64 avec MSVC (décision 0010). Un Rust installé en GNU échoue plus loin,
+# sur un outil absent (dlltool) : on le dit tout de suite, avec la réparation.
+if ($env:OS -eq 'Windows_NT') {
+    $hoteRust = ((& rustc -vV) | Select-String '^host:\s*(\S+)').Matches | ForEach-Object { $_.Groups[1].Value }
+    if ($hoteRust -and $hoteRust -notlike '*-windows-msvc') {
+        throw ("Rust est installé pour $hoteRust ; les applis Aria demandent MSVC. Installe les Build Tools de " +
+            "Visual Studio (composants VC.Tools.x86.x64 et un SDK Windows 11), puis : " +
+            'rustup set default-host x86_64-pc-windows-msvc')
+    }
+}
+
+$work = Join-Path $racine '.work'
+$sortie = Join-Path $work 'sortie'
 # Une jonction à la place de .work ou de .work\sortie mènerait la suppression qui suit hors du dépôt.
-foreach ($d in (Join-Path $racine '.work'), $sortie) {
+foreach ($d in $work, $sortie) {
     if ((Test-Path -LiteralPath $d) -and ((Get-Item -LiteralPath $d -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "$d est un lien ou une jonction : rien n'est supprimé. Retire-le, puis relance."
     }
 }
 if (Test-Path -LiteralPath $sortie) { Remove-Item -LiteralPath $sortie -Recurse -Force }
+New-Item -ItemType Directory -Path $sortie -Force | Out-Null
 
-& dotnet publish (Join-Path $racine 'src\Aria.Gui') -c Release -o $sortie
-if ($LASTEXITCODE -ne 0) { throw "La compilation d'Aria Cockpit a échoué." }
-& dotnet publish (Join-Path $racine 'src\Aria.Bench') -c Release -r win-x64 '-p:SelfContained=true' -o $sortie
-if ($LASTEXITCODE -ne 0) { throw "La compilation du banc d'essai a échoué." }
-
-foreach ($exe in 'Aria-Cockpit.exe', 'Aria-Bench.exe') {
-    if (-not (Test-Path -LiteralPath (Join-Path $sortie $exe))) { throw "$exe est absent de .work\sortie\ après la compilation." }
+# Lance un programme natif et s'arrête s'il échoue. Sous PowerShell 5.1, sa sortie d'erreur redirigée (cargo y écrit
+# sa progression) arrêterait le script : on lit son code de retour à la place.
+function Lancer([string]$quoi, [scriptblock]$commande) {
+    $ErrorActionPreference = 'Continue'
+    & $commande
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($code -ne 0) { throw "$quoi a échoué (code $code)." }
 }
-Write-Host "Prêt : $sortie"
+
+# Lit la version d'un outil sans jamais faire échouer le build.
+function Version-De([scriptblock]$commande) {
+    $ErrorActionPreference = 'Continue'
+    $texte = "$(& $commande 2>$null)".Trim()
+    $ErrorActionPreference = 'Stop'
+    if ($texte) { return $texte }
+    return 'inconnue'
+}
+
+Push-Location -LiteralPath (Join-Path $racine 'interface')
+try {
+    Lancer "L'installation des paquets de l'interface" { npm ci --no-audit --no-fund }
+    Lancer "La compilation de l'interface" { npm run build }
+}
+finally { Pop-Location }
+
+Push-Location -LiteralPath $racine
+try {
+    # custom-protocol : l'interface est embarquée dans l'exe au lieu d'être chargée depuis le serveur de développement.
+    Lancer "La compilation d'Aria Cockpit" { cargo build --release --locked -p aria-appli --features custom-protocol }
+}
+finally { Pop-Location }
+
+$cible = Join-Path $racine 'target'
+if ($env:CARGO_TARGET_DIR) { $cible = $env:CARGO_TARGET_DIR }
+$compile = Join-Path $cible 'release\aria-appli.exe'
+if (-not (Test-Path -LiteralPath $compile)) { throw "aria-appli.exe est absent de $cible\release après la compilation." }
+$exe = Join-Path $sortie 'Aria-Cockpit.exe'
+Copy-Item -LiteralPath $compile -Destination $exe
+
+$outils = @(
+    "Rust : $(Version-De { rustc --version })",
+    "Cargo : $(Version-De { cargo --version })",
+    "Node.js : $(Version-De { node --version })",
+    "npm : $(Version-De { npm --version })"
+)
+[IO.File]::WriteAllLines((Join-Path $work 'outils.txt'), [string[]]$outils, (New-Object Text.UTF8Encoding($false)))
+Write-Host "Prêt : $exe ($([math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 1)) Mo)"
