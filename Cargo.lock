@@ -76,8 +76,8 @@ dependencies = [
 
 [[package]]
 name = "aria-coeur"
-version = "2.7.0"
-source = "git+https://github.com/ZedjeK/Aria-Modele?rev=95860e3dbd69dc06d6a3b6ed48f0b9ccc9627ec4#95860e3dbd69dc06d6a3b6ed48f0b9ccc9627ec4"
+version = "2.11.0"
+source = "git+https://github.com/ZedjeK/Aria-Modele?tag=v2.11.0#62c6f9df1f2fa773c70035b4ee29baa3fd7ef9ed"
 dependencies = [
  "serde",
  "serde_json",
@@ -87,6 +87,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "ureq",
+ "webview2-com",
  "windows",
  "winreg",
  "zip",

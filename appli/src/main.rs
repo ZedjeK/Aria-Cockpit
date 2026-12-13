@@ -56,6 +56,8 @@ const MENU_ICONE: &[EntreeMenu] = &[
 // « Rien d'actif », même quand l'appli travaille.
 
 fn main() -> ExitCode {
+    // Avant tout : appli élevée, ses bibliothèques ne se chargent que depuis System32 (décision 0017).
+    fenetre::proteger_lancement();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     // Le banc d'essai tourne dans ce processus à part, sans fenêtre de l'appli ni accès aux données.
     if let Some((premier, reste)) = arguments.split_first()
