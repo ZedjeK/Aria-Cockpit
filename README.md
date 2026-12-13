@@ -808,10 +808,10 @@ Pour revenir à la version gardée : quitte l'appli, puis copie, avec les droits
 **Depuis la 0.30** (la version C# et WPF, que cette version remplace) : la 0.30 installe elle-même la 0.31.0, par son
 bouton de mise à jour, comme ses précédentes versions, puis relance la nouvelle. Elle garde la version d'avant dans
 `%USERPROFILE%\.Aria-Cockpit\Sauvegardes\versions\` si tu avais la 0.30.0, dans
-`C:\Program Files\Aria-Cockpit\versions\` si tu avais la 0.30.1. Si l'appli était encore rangée dans ton dossier utilisateur, la 0.31 propose ensuite de
-s'installer dans `C:\Program Files\Aria-Cockpit`. Si la 0.30 démarrait avec Windows, quitte-la et rouvre-la depuis son
-exe avant de mettre à jour ; la 0.31 demande ensuite, à son premier lancement, si elle démarre avec Windows à la place
-de l'ancienne.
+`C:\Program Files\Aria-Cockpit\versions\` si tu avais la 0.30.1. Si l'appli était encore rangée dans ton dossier
+utilisateur, la 0.31 propose ensuite de s'installer dans `C:\Program Files\Aria-Cockpit`. Si la 0.30 démarrait avec
+Windows, quitte-la et rouvre-la depuis son exe avant de mettre à jour ; la 0.31 demande ensuite, à son premier
+lancement, si elle démarre avec Windows à la place de l'ancienne.
 Tes données
 sont reprises sur place dans `%USERPROFILE%\.Aria-Cockpit` : les réglages (fond animé, recherche de mise à jour) et le
 journal sont repris, après une copie du dossier dans `Sauvegardes\` ; tes profils GPU, tes courbes de ventilation, tes
