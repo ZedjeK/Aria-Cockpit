@@ -26,6 +26,11 @@
   · <a href="#limites-à-connaître">Limites à connaître</a>
 </p>
 
+<p align="center">
+  <img src="docs/capture.png" width="900"
+    alt="Aria Cockpit, page Mon PC : la fiche du matériel détecté et la carte graphique suivie en direct">
+</p>
+
 ## Ce qu'il fait
 
 Aria Cockpit analyse ton PC, surveille ta carte graphique en direct et te propose les bons réglages Windows, NVIDIA et
