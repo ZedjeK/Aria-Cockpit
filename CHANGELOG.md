@@ -29,6 +29,8 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
   le 16:9.
 - La limite de charge de la batterie n'est écrite que sur les portables Dell et HP ; pour ASUS et Lenovo, une note
   explique comment l'activer chez le fabricant.
+- La fenêtre n'utilise plus le correcteur orthographique ni SmartScreen du moteur d'affichage, qui peuvent contacter
+  Microsoft.
 
 ### Retiré
 

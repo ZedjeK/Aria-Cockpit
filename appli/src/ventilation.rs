@@ -429,7 +429,8 @@ fn demarrer(
     if let Err(e) = &issue {
         // Refusée d'emblée par la carte : inutile de la retenter à chaque lancement.
         let _ = Choix::noter_l_arret(donnees, true);
-        consigner(dossier, &format!("courbe « {} » refusée : {e}", nom.trim()));
+        // Sans le nom de la courbe : le journal n'écrit rien de ce que la personne a saisi (contrat).
+        consigner(dossier, &format!("courbe refusée : {e}"));
     }
     issue
 }
@@ -511,7 +512,7 @@ fn lancer(
     consigner(
         dossier,
         &format!(
-            "courbe « {nom} » en place{}",
+            "courbe en place{}",
             if garder { ", gardée au démarrage" } else { "" }
         ),
     );
