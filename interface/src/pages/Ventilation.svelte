@@ -20,9 +20,10 @@
   import { PLEIN_REGIME, POINTS_MAX, POINTS_MIN, TEMPERATURE_MAX, TEMPERATURE_MIN, memesPoints, resume, verifierCourbe } from '../courbe';
 
   interface Props {
+    signaler: (texte: string, erreur?: boolean) => void;
     partie: 'page' | 'courbes';
   }
-  let { partie }: Props = $props();
+  let { partie, signaler }: Props = $props();
 
   /** Entre deux lectures de ce que la courbe fait, en millisecondes. */
   const RELECTURE = 1000;
@@ -32,7 +33,6 @@
   let direct = $state<DirectVentilation | null>(null);
   let erreur = $state('');
   let enCours = $state(false);
-  let retour = $state<{ texte: string; erreur: boolean } | null>(null);
 
   let choix = $state<string>(PERSO);
   let perso = $state<PointCourbe[]>([
@@ -88,7 +88,7 @@
       direct = lue.direct;
       erreur = '';
       if (premiere) placer(lue);
-      if (lue.note !== null) retour = { texte: lue.note, erreur: false };
+      if (lue.note !== null) signaler(lue.note);
     } catch (e) {
       erreur = messageErreur(e);
     }
@@ -114,7 +114,7 @@
   async function agir(action: () => Promise<void>, fait: string) {
     aAppliquer = null;
     aSupprimer = null;
-    retour = null;
+    signaler('');
     enCours = true;
     let refus = '';
     try {
@@ -125,17 +125,17 @@
       enCours = false;
     }
     await lire();
-    retour = { texte: refus || fait, erreur: refus !== '' };
+    signaler(refus || fait, refus !== '');
   }
 
   function ajouterUnPoint() {
     const dernier = perso[perso.length - 1];
     if (!dernier || perso.length >= POINTS_MAX) return;
     if (dernier.temperature >= TEMPERATURE_MAX) {
-      retour = { texte: `Le dernier point est déjà à ${TEMPERATURE_MAX} °C : baisse-le pour en ajouter un.`, erreur: true };
+      signaler(`Le dernier point est déjà à ${TEMPERATURE_MAX} °C : baisse-le pour en ajouter un.`, true);
       return;
     }
-    retour = null;
+    signaler('');
     perso.push({
       temperature: Math.min(TEMPERATURE_MAX, dernier.temperature + 5),
       vitesse: Math.min(100, dernier.vitesse + 5),
@@ -326,10 +326,6 @@
       </ul>
       <p class="discret">Ta courbe se dessine et s’enregistre dans l’onglet Ventilateur. Appliquer une courbe ne change pas le profil GPU.</p>
     </Panneau>
-  {/if}
-
-  {#if retour}
-    <p class="retour" class:erreur={retour.erreur} role="status">{retour.texte}</p>
   {/if}
 {/if}
 
@@ -559,18 +555,5 @@
     justify-content: flex-end;
     gap: 14px;
     margin-top: 12px;
-  }
-
-  .retour {
-    position: sticky;
-    bottom: 0;
-    margin: 12px 0 0;
-    padding: 10px 14px;
-    background: var(--fond);
-    border: 1px solid var(--ligne);
-  }
-
-  .retour.erreur {
-    color: var(--rouge);
   }
 </style>

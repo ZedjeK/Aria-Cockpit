@@ -22,6 +22,12 @@
     type VueReglage,
   } from '../api';
 
+  interface Props {
+    signaler: (texte: string, erreur?: boolean) => void;
+  }
+
+  let { signaler }: Props = $props();
+
   const onglets = [
     { id: 'assistant', titre: 'Assistant' },
     { id: 'curseurs', titre: 'Curseurs' },
@@ -39,9 +45,6 @@
   let confirmer = $state<'appliquer' | 'origine' | null>(null);
   let nom = $state('');
   let aSupprimer = $state<string | null>(null);
-  // Le résultat reste visible où qu'on soit : le message du socle, en bas de page, sort de l'écran ici.
-  // Contournement de ZedjeK/Aria-Modele#203 : à retirer quand le socle montrera son message à l'écran.
-  let retour = $state<{ texte: string; erreur: boolean } | null>(null);
 
   let puissance = $state(0);
   let plafonne = $state(false);
@@ -104,7 +107,7 @@
 
   async function agir(action: () => Promise<void>, fait: string) {
     confirmer = null;
-    retour = null;
+    signaler('');
     enCours = true;
     let refus = '';
     try {
@@ -117,20 +120,20 @@
     await lire();
     // Après un refus aussi, on dit ce qui est lu sur la carte : un échec tardif (la tâche) peut suivre une écriture.
     const lu = vue ? ` Sur la carte : ${vue.actuelTexte}.` : '';
-    retour = { texte: `${refus || fait}${lu}`, erreur: refus !== '' };
+    signaler(`${refus || fait}${lu}`, refus !== '');
   }
 
   // Ce que la personne faisait pendant chaque incident : le texte saisi, par repère d'incident, tant qu'il n'est pas gardé.
   let notes = $state<Record<string, string>>({});
 
   async function copierLeRapport() {
-    retour = null;
+    signaler('');
     enCours = true;
     try {
       await navigator.clipboard.writeText(await rapportDesIncidents());
-      retour = { texte: 'Rapport copié : colle-le dans une IA ou envoie-le à quelqu’un. Rien d’identifiant n’y figure.', erreur: false };
+      signaler('Rapport copié : colle-le dans une IA ou envoie-le à quelqu’un. Rien d’identifiant n’y figure.');
     } catch (e) {
-      retour = { texte: messageErreur(e), erreur: true };
+      signaler(messageErreur(e), true);
     } finally {
       enCours = false;
     }
@@ -199,7 +202,7 @@
 {#if onglet === 'assistant'}
   <Assistant />
 {:else if onglet === 'ventilateur'}
-  <Ventilation partie="page" />
+  <Ventilation partie="page" {signaler} />
 {:else if erreur}
   <ASavoir titre="Indisponible">{erreur}</ASavoir>
 {:else if vue === null}
@@ -351,7 +354,7 @@
       </ul>
     {/if}
   </Panneau>
-  <Ventilation partie="courbes" />
+  <Ventilation partie="courbes" {signaler} />
 
   {:else}
   <Panneau titre="Incidents du pilote (30 jours)">
@@ -397,10 +400,6 @@
     {/if}
   </Panneau>
   {/if}
-{/if}
-
-{#if retour && onglet !== 'assistant'}
-  <p class="retour" class:erreur={retour.erreur} role="status">{retour.texte}</p>
 {/if}
 
 {#if aSupprimer !== null}
@@ -523,19 +522,6 @@
 
   .nommer label {
     flex: 1;
-  }
-
-  .retour {
-    position: sticky;
-    bottom: 0;
-    margin: 12px 0 0;
-    padding: 10px 14px;
-    background: var(--fond);
-    border: 1px solid var(--ligne);
-  }
-
-  .retour.erreur {
-    color: var(--rouge);
   }
 
   fieldset {
