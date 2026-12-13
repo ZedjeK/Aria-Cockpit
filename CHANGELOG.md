@@ -5,7 +5,9 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
-Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
+## 0.31.0
+
+Notes complètes : [docs/releases/v0.31.0.md](docs/releases/v0.31.0.md).
 
 ### Ajouté
 
@@ -31,6 +33,11 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
   explique comment l'activer chez le fabricant.
 - La fenêtre n'utilise plus le correcteur orthographique ni SmartScreen du moteur d'affichage, qui peuvent contacter
   Microsoft.
+
+### Sécurité
+
+- Aria Cockpit s'installe désormais dans `C:\Program Files\Aria-Cockpit`, et non plus dans le dossier de
+  l'utilisateur. Si tu as la 0.30.0, mets à jour et accepte le déplacement.
 
 ### Retiré
 
