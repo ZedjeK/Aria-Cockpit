@@ -163,6 +163,8 @@ pub fn collecter() -> Result<Profil, String> {
             protections,
             batterie,
             limite_de_charge,
+            // Posé par l'appelant, qui sait s'il a les droits.
+            limite_a_lire: None,
             pilote_nvidia,
             puissance_gpu,
             jeux,

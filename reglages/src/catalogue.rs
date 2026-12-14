@@ -20,9 +20,8 @@ pub fn catalogue(profil: &Profil, systeme: &dyn Systeme, donnees: &Path) -> Vec<
     }
     tous.extend(confidentialite::reglages(profil, systeme));
     tous.extend(demarrage::reglages(&profil.demarrage));
-    tous.extend(charge::reglages(
-        profil.limite_de_charge.as_ref().map(|l| l.fabricant),
-    ));
+    let lue = profil.limite_de_charge.as_ref().map(|l| l.fabricant);
+    tous.extend(charge::reglages(lue.or(profil.limite_a_lire), lue.is_none()));
     tous.extend(applis::reglages());
     tous
 }

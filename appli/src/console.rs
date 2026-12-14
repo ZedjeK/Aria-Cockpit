@@ -327,6 +327,9 @@ fn parcours(mode: &Mode, console: &mut Console<'_>) -> Result<(), String> {
     let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
     println!("Analyse du matériel…");
     let mut profil = aria_pc::inventaire::collecter()?;
+    if !eleve() {
+        profil.limite_a_lire = aria_pc::charge::a_lire(&profil);
+    }
     let guide = Guide::pour(&profil.carte_mere.fabricant, &mut profil.avertissements);
     let reglages = catalogue(&profil, &Windows, &donnees);
     let mut notes: Vec<String> = Vec::new();

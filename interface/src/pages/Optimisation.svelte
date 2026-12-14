@@ -5,7 +5,8 @@
 <script lang="ts">
   import { ASavoir, Bouton, Dialogue, Panneau, SousOnglets, messageErreur } from 'aria-interface';
   import BilanReglages from '../Bilan.svelte';
-  import { appliquerLesReglages, planDesReglages, type Bilan, type Reglage } from '../api';
+  import { etat } from '../analyse.svelte';
+  import { appliquerLesReglages, lireLaLimiteDeCharge, planDesReglages, type Bilan, type Reglage } from '../api';
 
   interface Props {
     signaler: (texte: string, erreur?: boolean) => void;
@@ -49,6 +50,7 @@
   const proposes = $derived(lignes.filter((r) => r.aChanger));
   const autres = $derived(lignes.filter((r) => !r.aChanger));
   const choisis = $derived(proposes.filter((r) => coches[r.id]));
+  const aLire = $derived(lignes.some((r) => r.aLire));
 
   async function lire() {
     enCours = true;
@@ -61,6 +63,20 @@
     } finally {
       enCours = false;
     }
+  }
+
+  // Seul ce clic fait demander l’accord de Windows ; « Mon PC » reprend ensuite la nouvelle analyse.
+  async function lireLaLimite() {
+    enCours = true;
+    try {
+      await lireLaLimiteDeCharge();
+      await etat.analyser(false, signaler);
+    } catch (e) {
+      signaler(messageErreur(e), true);
+    } finally {
+      enCours = false;
+    }
+    await lire();
   }
 
   async function appliquer() {
@@ -107,7 +123,8 @@
         {/each}
       </ul>
     </Panneau>
-  {:else}
+  {:else if !aLire}
+    <!-- Tant qu’une valeur n’a pas été lue, on ne peut pas dire que tout est bon. -->
     <ASavoir titre="Rien à changer">Tous les réglages de cet onglet sont déjà à la bonne valeur.</ASavoir>
   {/if}
 
@@ -127,6 +144,9 @@
 
 <div class="actions">
   <Bouton desactive={enCours} onclick={lire}>Relire</Bouton>
+  {#if aLire}
+    <Bouton desactive={enCours} onclick={lireLaLimite}>Lire la limite de charge</Bouton>
+  {/if}
   <Bouton genre="principal" desactive={enCours || choisis.length === 0} onclick={() => (confirmer = true)}>
     {onglet === 'Apps' ? 'Désinstaller' : 'Appliquer'} ({choisis.length})
   </Bouton>

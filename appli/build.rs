@@ -12,6 +12,7 @@ const ELEVEE_EN_PERMANENCE: bool = true;
 /// Les commandes de l'appli (main.rs, `generate_handler!`).
 const COMMANDES_APPLI: &[&str] = &[
     "analyser_pc",
+    "lire_la_limite_de_charge",
     "chercher_les_mises_a_jour_applis",
     "chercher_les_mises_a_jour_windows",
     "installer_les_mises_a_jour_applis",

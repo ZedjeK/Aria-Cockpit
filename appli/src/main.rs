@@ -145,6 +145,7 @@ fn main() -> ExitCode {
             mises_a_jour::situer_le_bios,
             mises_a_jour::verifier_le_pilote_nvidia,
             mon_pc::analyser_pc,
+            mon_pc::lire_la_limite_de_charge,
             nettoyage::analyser_le_nettoyage,
             nettoyage::nettoyer_le_pc,
             mon_pc::exporter_la_fiche,

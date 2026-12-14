@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use aria_coeur::canal::{ARGUMENT_PROCESSUS, Client, OperationPermanente};
 use aria_coeur::demarrage::nom_valeur;
 use aria_coeur::demarrage::tache::windows as tache;
-use aria_coeur::fenetre::droits::demander_eleve;
+use aria_coeur::fenetre::droits::{demander_eleve, interroger_eleve};
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
 use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
 use aria_pc::reglage_gpu::{EtatGpu, Identite, Limites};
@@ -36,6 +36,7 @@ pub(crate) const OPERATIONS: &[(&str, OperationPermanente)] = &[
     (TACHE, regler_la_tache),
     (BIOS, redemarrer_sur_le_bios),
     (DEMARRAGE, reprendre_le_demarrage),
+    (LIMITE, lire_la_limite),
     (mises_a_jour::MAJ_WINDOWS, mises_a_jour::installer_windows),
     (mises_a_jour::MAJ_APPLIS, mises_a_jour::installer_applis),
     (nettoyage::NETTOYAGE, nettoyage::nettoyer_windows),
@@ -59,6 +60,7 @@ const CARTE: &str = "carte-reglage";
 const TACHE: &str = "carte-tache";
 pub(crate) const BIOS: &str = "bios";
 pub(crate) const DEMARRAGE: &str = "demarrage-0-30";
+const LIMITE: &str = "limite-de-charge";
 
 /// Le plus de réglages qu'une demande peut porter, et la longueur de chacun.
 const VALEURS_MAX: usize = 500;
@@ -208,6 +210,14 @@ fn redemarrer_sur_le_bios(_: &Client, _: &Value) -> Result<Value, String> {
     }
 }
 
+/// La limite de charge du BIOS, que Windows ne montre qu'aux administrateurs. Rien n'est reçu : les deux fabricants
+/// connus sont essayés, et seul le bon répond.
+fn lire_la_limite(_: &Client, donnees: &Value) -> Result<Value, String> {
+    lire_la_demande::<()>(donnees)?;
+    let limite = aria_pc::charge::lire(Fabricant::Dell).or_else(|| aria_pc::charge::lire(Fabricant::Hp));
+    serde_json::to_value(limite).map_err(|e| e.to_string())
+}
+
 // ─── Côté interface ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /// Demande une opération au processus élevé, en le lançant au besoin (accord de Windows).
@@ -219,6 +229,17 @@ pub(crate) fn demander<T: DeserializeOwned>(
     let donnees = serde_json::to_value(demande).map_err(|e| e.to_string())?;
     let reponse = demander_eleve(app, nom, donnees)?;
     serde_json::from_value(reponse).map_err(|e| format!("Réponse illisible du processus élevé : {e}"))
+}
+
+/// La limite de charge lue par le processus élevé, s'il tourne déjà : une lecture ne le lance jamais.
+pub(crate) fn limite_elevee(app: &AppHandle) -> Result<Option<LimiteDeCharge>, String> {
+    let reponse = interroger_eleve(app, LIMITE, Value::Null)?;
+    serde_json::from_value(reponse).map_err(|e| format!("Réponse illisible du processus élevé : {e}"))
+}
+
+/// Lance au besoin le processus élevé (accord de Windows) pour qu'il puisse répondre à `limite_elevee`.
+pub(crate) fn lancer_pour_la_limite(app: &AppHandle) -> Result<(), String> {
+    demander::<Option<LimiteDeCharge>>(app, LIMITE, &()).map(|_| ())
 }
 
 /// Windows vu de l'interface : elle lit et écrit elle-même ce qui n'exige pas les droits, et confie le reste.
@@ -432,7 +453,12 @@ impl Systeme for DeLInterface {
     }
 
     fn limite_de_charge(&self, fabricant: Fabricant) -> Option<LimiteDeCharge> {
-        Windows.limite_de_charge(fabricant)
+        Windows.limite_de_charge(fabricant).or_else(|| {
+            limite_elevee(&self.0)
+                .ok()
+                .flatten()
+                .filter(|limite| limite.fabricant == fabricant)
+        })
     }
 
     fn ecrire_bios_dell(&self, attribut: &str, valeur: &str) -> Issue {
@@ -511,6 +537,7 @@ mod tests {
             assert!(poser_les_reglages(&client(), &donnees).is_err(), "{donnees}");
         }
         assert!(creer_le_point(&client(), &json!("autre")).is_err());
+        assert!(lire_la_limite(&client(), &json!({ "fabricant": "Dell" })).is_err());
         assert!(regler_la_carte(&client(), &json!({ "cible": 12 })).is_err());
         assert!(regler_la_tache(&client(), &json!({ "creer": "oui" })).is_err());
         assert!(reprendre_le_demarrage(&client(), &json!({ "demarrer": true, "exe": "x" })).is_err());

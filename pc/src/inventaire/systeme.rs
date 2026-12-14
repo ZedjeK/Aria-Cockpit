@@ -3,6 +3,7 @@
 use windows::Win32::Storage::FileSystem::GetVolumeNameForVolumeMountPointW;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::{FIRMWARE_TYPE, GetFirmwareType, GetSystemDirectoryW};
+use windows::Win32::System::TpmBaseServices::{TPM_DEVICE_INFO, Tbsi_GetDeviceInfo};
 use windows::core::PCWSTR;
 
 use super::registre;
@@ -70,7 +71,8 @@ fn demarrage() -> Demarrage {
     }
 }
 
-/// (prêt, version) ; aucun TPM visible veut dire absent ou désactivé. Demande les droits administrateur.
+/// (prêt, version) ; aucun TPM visible veut dire absent ou désactivé. WMI, plus précis, demande les droits ; sans eux,
+/// le service TPM de Windows répond.
 fn tpm(avis: &mut Vec<String>) -> (Option<bool>, Option<String>) {
     match wmi::lire(
         r"ROOT\CIMV2\Security\MicrosoftTpm",
@@ -92,12 +94,32 @@ fn tpm(avis: &mut Vec<String>) -> (Option<bool>, Option<String>) {
                 .map(str::to_owned);
             (Some(pret), version)
         }
-        Err(e) => {
-            avis.push(format!(
-                "État du TPM illisible (droits administrateur nécessaires) : {e}"
-            ));
+        Err(e) => tpm_du_service(service_tpm()).unwrap_or_else(|| {
+            avis.push(format!("État du TPM illisible : {e}"));
             (None, None)
-        }
+        }),
+    }
+}
+
+/// La version du TPM que voit Windows (1 : 1.2, 2 : 2.0), ou son code d'erreur. Lisible sans les droits.
+#[allow(unsafe_code)]
+fn service_tpm() -> Result<u32, u32> {
+    let mut info = TPM_DEVICE_INFO::default();
+    let taille = u32::try_from(size_of::<TPM_DEVICE_INFO>()).unwrap_or(0);
+    // SAFETY : la structure est locale, et sa taille est celle annoncée.
+    let code = unsafe { Tbsi_GetDeviceInfo(taille, (&raw mut info).cast()) };
+    if code == 0 { Ok(info.tpmVersion) } else { Err(code) }
+}
+
+/// Un TPM 2.0 que Windows voit est actif : désactivé dans le BIOS, il ne se montre pas. Un TPM 1.2 peut être présent
+/// sans être prêt : on ne le dit pas. `None` : la réponse ne permet pas de conclure.
+fn tpm_du_service(reponse: Result<u32, u32>) -> Option<(Option<bool>, Option<String>)> {
+    const INTROUVABLE: u32 = 0x8028_400F;
+    match reponse {
+        Ok(2) => Some((Some(true), Some("2.0".to_owned()))),
+        Ok(1) => Some((None, Some("1.2".to_owned()))),
+        Err(INTROUVABLE) => Some((Some(false), None)),
+        _ => None,
     }
 }
 
@@ -329,5 +351,14 @@ mod tests {
         assert_eq!(genre(&[10], false), GenreMachine::Portable);
         assert_eq!(genre(&[1], true), GenreMachine::Portable);
         assert_eq!(genre(&[], false), GenreMachine::Fixe);
+    }
+
+    #[test]
+    fn le_service_tpm_dit_la_version_ou_l_absence_et_rien_de_plus() {
+        assert_eq!(tpm_du_service(Ok(2)), Some((Some(true), Some("2.0".to_owned()))));
+        assert_eq!(tpm_du_service(Ok(1)), Some((None, Some("1.2".to_owned()))));
+        assert_eq!(tpm_du_service(Err(0x8028_400F)), Some((Some(false), None)));
+        assert_eq!(tpm_du_service(Ok(0)), None);
+        assert_eq!(tpm_du_service(Err(5)), None);
     }
 }

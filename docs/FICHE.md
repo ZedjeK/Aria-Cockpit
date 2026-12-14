@@ -48,6 +48,7 @@ arrêté avec elle, n'a que ces opérations et revérifie chaque valeur :
 | `nettoyage-windows` | nettoie, sous le dossier de Windows seulement | les éléments cochés |
 | `travail-suivre`, `travail-annuler` | dit où en est un travail, ou l'arrête | rien |
 | `ventilation-demarrer`, `-suivre`, `-arreter`, `-rendre` | tient la courbe, la relit, rend la main au pilote | de 2 à 6 points vérifiés |
+| `limite-de-charge` | lit la limite de charge du BIOS Dell ou HP, sans rien écrire | rien |
 
 Un lancement à part, `--reprendre-les-droits`, avec l'accord de Windows, sert une seule fois après la 0.30 : elle
 réservait `%USERPROFILE%\.Aria-Cockpit` aux administrateurs. L'écriture est rendue au compte, sur ce seul dossier s'il

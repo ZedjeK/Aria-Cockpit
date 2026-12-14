@@ -17,7 +17,7 @@ use aria_reglages::fichiers;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::droits::{BIOS, demander};
+use crate::droits::{BIOS, demander, lancer_pour_la_limite, limite_elevee};
 
 /// Un inventaire et ce qu'on en montre.
 #[derive(Serialize)]
@@ -55,6 +55,16 @@ pub(crate) fn analyse(app: &AppHandle, etat: &Etat, relancer: bool) -> Result<Ar
             return Err(raison);
         }
     };
+    // Chez Dell et HP, la limite de charge ne se lit qu'avec les droits : on la demande au processus élevé s'il tourne
+    // déjà, sans jamais le lancer depuis une lecture.
+    if let Some(fabricant) = aria_pc::charge::a_lire(&profil)
+        && !crate::console::eleve()
+    {
+        match limite_elevee(app) {
+            Ok(limite) => profil.limite_de_charge = limite,
+            Err(_) => profil.limite_a_lire = Some(fabricant),
+        }
+    }
     let quand = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -84,6 +94,13 @@ pub(crate) fn analyse(app: &AppHandle, etat: &Etat, relancer: bool) -> Result<Ar
 #[tauri::command(async)]
 pub fn analyser_pc(app: AppHandle, etat: State<'_, Etat>, relancer: bool) -> Result<Arc<Analyse>, String> {
     analyse(&app, &etat, relancer)
+}
+
+/// Lit la limite de charge du BIOS avec les droits (accord de Windows), puis refait l'analyse qui la montre.
+#[tauri::command(async)]
+pub fn lire_la_limite_de_charge(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
+    lancer_pour_la_limite(&app)?;
+    analyse(&app, &etat, true).map(|_| ())
 }
 
 /// Redémarre le PC dans 10 secondes, droit sur le BIOS. Rien n'y est écrit ici : l'appli y mène seulement.

@@ -536,6 +536,20 @@ pub(super) fn limite_de_charge(contexte: &Contexte<'_>, constats: &mut Vec<Const
         Constat::nouveau("battery.chargelimit", gravite, titre, detail)
     };
     let Some(limite) = &profil.limite_de_charge else {
+        if let Some(fabricant) = profil.limite_a_lire {
+            constats.push(
+                constat(
+                    Gravite::Info,
+                    "Limite de charge de la batterie : à lire avec les droits",
+                    format!(
+                        "{POURQUOI} Chez {}, elle ne se lit qu'avec les droits administrateur.",
+                        fabricant.nom()
+                    ),
+                )
+                .conseil("Optimisation → Batterie : « Lire la limite de charge »."),
+            );
+            return;
+        }
         constats.push(
             constat(
                 Gravite::Info,

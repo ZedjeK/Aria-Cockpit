@@ -51,7 +51,7 @@ fn reglages_de(app: &AppHandle, etat: &Etat) -> Result<(Vec<Box<dyn Reglage>>, P
 #[tauri::command(async)]
 pub fn plan_des_reglages(app: AppHandle, etat: State<'_, Etat>) -> Result<Vec<Resume>, String> {
     let (reglages, _) = reglages_de(&app, &etat)?;
-    Ok(moteur::planifier(&reglages, &Windows)
+    Ok(moteur::planifier(&reglages, &DeLInterface::nouveau(&app))
         .iter()
         .map(Ligne::resume)
         .collect())
@@ -116,11 +116,11 @@ pub fn appliquer_les_reglages(
     let (reglages, _) = reglages_de(&app, &etat)?;
     Ok(modifier(&app, &etat, "Optimisation", |contexte, progres| {
         // Relus maintenant : l'état a pu changer depuis l'affichage de la page.
-        let lignes: Vec<Ligne<'_>> = moteur::planifier(&reglages, &Windows)
+        let windows = DeLInterface::nouveau(&app);
+        let lignes: Vec<Ligne<'_>> = moteur::planifier(&reglages, &windows)
             .into_iter()
             .filter(|l| l.a_changer() && ids.contains(&l.reglage.fiche().id))
             .collect();
-        let windows = DeLInterface::nouveau(&app);
         session::appliquer(contexte, &windows, &lignes, "Avant optimisation", progres)
     }))
 }
@@ -168,7 +168,11 @@ pub fn examiner_la_sauvegarde(
 ) -> Result<Vec<Restaurable>, String> {
     let sauvegarde = sauvegarde::charger(&dossier(&etat), &nom)?;
     let (reglages, _) = reglages_de(&app, &etat)?;
-    Ok(session::examiner(&reglages, &Windows, &sauvegarde))
+    Ok(session::examiner(
+        &reglages,
+        &DeLInterface::nouveau(&app),
+        &sauvegarde,
+    ))
 }
 
 /// Remet les valeurs d'une sauvegarde ; les valeurs actuelles sont sauvegardées à leur tour.
