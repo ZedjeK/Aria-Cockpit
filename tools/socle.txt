@@ -31,6 +31,8 @@ docs/decisions/0014-versions-d-essai.md
 docs/decisions/0015-sobriete.md
 docs/decisions/0016-cartouche-de-famille.md
 docs/decisions/0017-appli-elevee-dossier-reserve.md
+docs/decisions/0018-interface-sans-droits.md
+docs/decisions/0019-lectures-hors-du-journal.md
 docs/logo.svg
 docs/decisions/LISEZ-MOI.md
 docs/releases/LISEZ-MOI.md
