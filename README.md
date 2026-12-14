@@ -101,6 +101,8 @@ Si Windows ou ton antivirus bloque l'exe, voir « Si ça ne marche pas ».
 - **« Windows a protégé votre ordinateur »** (SmartScreen) : l'exe n'est pas signé, et Windows se méfie d'un exe qu'il
   voit peu. Clique sur « Informations complémentaires », puis sur « Exécuter quand même ». Le code source complet est
   dans ce dépôt.
+- **L'exe est bloqué sans bouton « Exécuter quand même »** : c'est le « Contrôle intelligent des applications » de
+  Windows 11, voir [Limites à connaître](#limites-à-connaître).
 - **L'antivirus met l'exe en quarantaine** : un exe récent et non signé est parfois pris pour suspect. Vérifie d'abord
   qu'il vient de la page des versions de ce dépôt : l'empreinte du zip (`Get-FileHash`) doit être celle du fichier
   `.sha256` publié avec la version, et `gh attestation verify Aria-Cockpit-<version>.zip --repo ZedjeK/Aria-Cockpit`
@@ -857,6 +859,11 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 - **L'exe n'est pas signé.** Windows SmartScreen peut afficher un avertissement au premier lancement. La signature par
   la SignPath Foundation est prévue ([docs/POLITIQUE-SIGNATURE.md](docs/POLITIQUE-SIGNATURE.md)) ; tant qu'elle n'est
   pas active, l'exe reste non signé.
+- **Le Contrôle intelligent des applications peut bloquer l'exe.** Quand cette protection de Windows 11 est active
+  (Sécurité Windows, « Contrôle des applications et du navigateur »), elle refuse un exe non signé qu'elle ne connaît
+  pas, sans bouton pour passer outre : Aria Cockpit ne peut alors pas se lancer. Microsoft ne prévoit aucune exception
+  application par application
+  ([sa FAQ](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)).
 - **L'empreinte du zip ne dit pas qui a publié le fichier.** Elle vient de GitHub, comme le fichier : elle prouve qu'il
   est arrivé intact, pas que la release est bien celle de l'auteur. Cette garantie-là repose sur le compte GitHub de
   l'auteur, sur les releases immuables (une version publiée ne change plus de fichiers et son tag ne bouge plus ; les
