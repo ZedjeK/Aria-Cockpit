@@ -225,13 +225,14 @@ pub(super) fn etat() -> EtatWindows {
     ) || registre::existe(
         r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",
     );
-    let protection = volume_systeme(&format!("{disque}\\")).map(|volume| {
-        let clients = registre::textes(
-            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SPP\Clients",
-            "{09F7EDC5-294E-4180-AF6A-FB0E6A0E9513}",
-        );
-        lecture::volume_liste(&clients, &volume)
-    });
+    // La liste des disques protégés ne se lit pas sans droits : « on ne sait pas », jamais « désactivée ».
+    const CLIENTS: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SPP\Clients";
+    let protection = volume_systeme(&format!("{disque}\\"))
+        .filter(|_| registre::lisible(CLIENTS))
+        .map(|volume| {
+            let clients = registre::textes(CLIENTS, "{09F7EDC5-294E-4180-AF6A-FB0E6A0E9513}");
+            lecture::volume_liste(&clients, &volume)
+        });
     EtatWindows {
         redemarrage_attendu: Some(attendu),
         protection_systeme: protection,

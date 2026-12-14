@@ -19,6 +19,11 @@ pub(crate) fn entier(chemin: &str, nom: &str) -> Option<u32> {
     cle(chemin)?.get_value(nom).ok()
 }
 
+/// La clé s'ouvre-t-elle ? Faux aussi quand Windows la refuse sans droits : ne rien en conclure.
+pub(crate) fn lisible(chemin: &str) -> bool {
+    cle(chemin).is_some()
+}
+
 pub(crate) fn textes(chemin: &str, nom: &str) -> Vec<String> {
     cle(chemin)
         .and_then(|c| c.get_value(nom).ok())
