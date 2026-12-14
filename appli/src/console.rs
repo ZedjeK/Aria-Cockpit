@@ -528,7 +528,7 @@ fn restaurer(
 }
 
 /// Ce lancement a-t-il les droits administrateur ?
-fn eleve() -> bool {
+pub(crate) fn eleve() -> bool {
     aria_coeur::canal::windows::decrire(std::process::id())
         .is_ok_and(|p| p.integrite >= aria_coeur::canal::windows::INTEGRITE_ELEVEE)
 }

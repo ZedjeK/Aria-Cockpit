@@ -8,6 +8,7 @@
 mod assistant;
 mod bandeau;
 mod console;
+mod deverrouillage;
 mod droits;
 mod mises_a_jour;
 mod mon_pc;
@@ -86,6 +87,13 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         };
     }
+    // Rendre à la personne les données que la 0.30 réservait aux administrateurs : la suite de son lancement avec les
+    // droits, demandée par l'exe lui-même.
+    if let Some((premier, reste)) = arguments.split_first()
+        && premier == deverrouillage::ARGUMENT
+    {
+        return deverrouillage::processus(reste);
+    }
     // La version console : le même exe, sans fenêtre, pour régler le PC dans un terminal.
     if let Some((premier, reste)) = arguments.split_first()
         && premier == console::ARGUMENT
@@ -111,6 +119,12 @@ fn main() -> ExitCode {
     {
         // La 0.30 vient peut-être de poser cette version à sa place : finir ce qu'elle ne sait pas faire.
         transition::finir();
+        // Les données réservées aux administrateurs par la 0.30 : rien ne s'écrirait, pas même le cache de la fenêtre.
+        if (arguments.is_empty() || aria_coeur::demarrage::est_silencieux(&arguments))
+            && let Some(code) = deverrouillage::avant_la_fenetre()
+        {
+            return code;
+        }
     }
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(

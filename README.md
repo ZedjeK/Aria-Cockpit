@@ -815,7 +815,10 @@ bouton de mise à jour, comme ses précédentes versions, puis relance la nouvel
 utilisateur, la 0.31 propose ensuite de s'installer dans `C:\Program Files\Aria-Cockpit`. Si la 0.30 démarrait avec
 Windows, quitte-la et rouvre-la depuis son exe avant de mettre à jour ; la 0.31 demande ensuite, à son premier
 lancement, si elle démarre avec Windows à la place de l'ancienne.
-Tes données
+La 0.30
+réservait ses données aux administrateurs : la 0.31 rend ce dossier à ton compte (Windows peut te demander ton accord,
+une fois) et désactive les tâches de démarrage de la 0.30. La limite de charge ASUS ou Lenovo qu'elle reposait à chaque
+ouverture de session ne l'est donc plus. Tes données
 sont reprises sur place dans `%USERPROFILE%\.Aria-Cockpit` : les réglages (fond animé, recherche de mise à jour) et le
 journal sont repris, après une copie du dossier dans `Sauvegardes\` ; tes profils GPU, tes courbes de ventilation, tes
 sauvegardes, tes rapports et le résultat d'Équilibre restent à leur place. L'assistant de premier lancement dit ce qui a

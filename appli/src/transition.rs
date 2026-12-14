@@ -133,7 +133,7 @@ fn reprendre_le_demarrage(app: &AppHandle) {
 
 /// Une boîte de Windows : « Oui ou Non », ou un simple avertissement.
 #[allow(unsafe_code)]
-fn boite(texte: &str, oui_non: bool) -> bool {
+pub(crate) fn boite(texte: &str, oui_non: bool) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         IDYES, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_YESNO, MessageBoxW,
     };

@@ -49,6 +49,10 @@ arrêté avec elle, n'a que ces opérations et revérifie chaque valeur :
 | `travail-suivre`, `travail-annuler` | dit où en est un travail, ou l'arrête | rien |
 | `ventilation-demarrer`, `-suivre`, `-arreter`, `-rendre` | tient la courbe, la relit, rend la main au pilote | de 2 à 6 points vérifiés |
 
+Un lancement à part, `--reprendre-les-droits`, avec l'accord de Windows, sert une seule fois après la 0.30 : elle
+réservait `%USERPROFILE%\.Aria-Cockpit` aux administrateurs. L'écriture est rendue au compte, sur ce seul dossier s'il
+porte ce verrou, et les tâches de la 0.30 qui le reliraient avec les droits sont désactivées.
+
 Les réglages de l'utilisateur, le profil NVIDIA et la part du compte du nettoyage sont faits par l'interface, sans
 droits. L'installation, la mise à jour et « Démarrer avec Windows » passent par les copies élevées du socle.
 
@@ -58,6 +62,8 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 
 - `%ProgramFiles%\Aria-Cockpit` : l'appli installée, les versions gardées et le travail des mises à jour.
 - Le raccourci du Bureau de l'utilisateur, sur demande.
+- Reprise de la 0.30, une fois : les droits du dossier de données sont rendus à l'utilisateur, et les tâches « Zone de
+  notification », « Limite de charge » et, si elle lance un autre exe, « Profil GPU » sont désactivées.
 - Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7).
 - Reprise de la 0.30, une fois : la tâche « Aria Cockpit\Zone de notification » est retirée après un Oui ou un Non de
   l'utilisateur, par le processus élevé (et remplacée sur un Oui) ; après sa mise à jour par la 0.30, l'appli écrit

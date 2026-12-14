@@ -25,6 +25,8 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
 
 - Aria Cockpit est réécrit en Rust, Tauri et Svelte sur le socle commun des applis Aria : un seul exe, plus de runtime
   .NET, plus de zip « léger ». Les données de la 0.30 sont reprises sur place.
+- Le dossier de données, réservé aux administrateurs par la 0.30, est rendu à ton compte à la mise à jour, et les tâches
+  de démarrage de la 0.30 sont désactivées.
 - La fenêtre s'ouvre sans les droits administrateur : Windows demande ton accord à la première action qui en a besoin,
   et les réglages de ton compte vont dans ton compte même si un autre administrateur valide.
 - Le banc d'essai remplit les écrans larges : ses FPS ne se comparent plus à ceux de la 0.30 sur un écran plus large que
