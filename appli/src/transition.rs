@@ -100,9 +100,15 @@ pub fn reprendre_le_demarrage() {
     }
     // La nouvelle tâche d'abord : si elle est refusée, l'ancienne reste.
     let bilan = if demander(QUESTION, true) {
-        aria_coeur::demarrage::tache::windows::inscrire(TACHE, &exe, dossier)
-            .map_err(|e| e.to_string())
-            .and_then(|()| ancienne::retirer())
+        // À refaire avec la décision 0018 : l'interface, sans droits, ne pose ni ne retire de tâche élevée.
+        aria_coeur::demarrage::tache::windows::inscrire(
+            TACHE,
+            &exe,
+            dossier,
+            aria_coeur::demarrage::ARGUMENT_SILENCIEUX,
+        )
+        .map_err(|e| e.to_string())
+        .and_then(|()| ancienne::retirer())
     } else {
         ancienne::retirer()
     };
