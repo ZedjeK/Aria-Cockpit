@@ -15,10 +15,10 @@ jour quand l'appli change.
 | Socle | la version épinglée dans `appli/Cargo.toml` et `interface/package.json` |
 | Modules en option | `droits` (appli élevée en permanence) |
 | Moteurs et modèles | aucun |
-| Droits administrateur | oui, « en permanence » (décision 0017) : registre de la machine, services, pilote NVIDIA, tâches planifiées, courbe de ventilation tenue en continu |
+| Droits administrateur | oui, « en permanence » (décisions 0017, 0018 et 0019) : interface sans droits, processus élevé à liste fermée (voir « Ce que fait le processus élevé ») |
 | Démarrage automatique | oui, désactivé par défaut |
 | Installation | dans `%USERPROFILE%\.Aria-Cockpit\programme`, comme toute appli Aria (décision 0008) ; dans `%ProgramFiles%\Aria-Cockpit` si les droits administrateur sont « en permanence » (décision 0017) |
-| Version console | `Aria-Cockpit.exe --console` : le même exe, sans fenêtre (diagnostic, réglages, restauration), pour régler le PC dans un terminal ; elle ouvre sa propre console et suit les mêmes sauvegardes et le même point de restauration |
+| Version console | `Aria-Cockpit.exe --console` : le même exe, sans fenêtre (diagnostic, réglages, restauration), pour régler le PC dans un terminal ; elle ouvre sa propre console et suit les mêmes sauvegardes et le même point de restauration ; pour régler ou restaurer, elle se relance avec les droits |
 | Port local (interface web) | aucun |
 | Données de l'utilisateur | `%USERPROFILE%\.Aria-Cockpit`, traité comme non fiable ; secrètes : aucune |
 | Écritures hors du dossier de données | voir la liste ci-dessous |
@@ -31,6 +31,27 @@ jour quand l'appli change.
 | Plateformes | Windows 11 x64 ; carte NVIDIA pour le réglage GPU et le banc |
 | Budget | taille de l'exe, mémoire au repos et délai d'ouverture : relevés à la première recette, qui fixe les plafonds |
 
+## Ce que fait le processus élevé
+
+L'interface garde les sauvegardes, les fichiers et le journal. Le processus élevé, lancé après l'accord de Windows et
+arrêté avec elle, n'a que ces opérations et revérifie chaque valeur :
+
+| Opération | Ce qu'il fait | Ce qu'il reçoit |
+| --- | --- | --- |
+| `reglages` | applique les réglages qui demandent les droits, après un point de restauration | identifiants du catalogue et valeurs qu'il reconnaît |
+| `point-de-restauration` | crée un point de restauration | un nom court qui commence par « Aria Cockpit - » |
+| `carte-reglage` | pose puissance et fréquences de la carte | des valeurs dans les bornes d'Aria, ou celles trouvées au départ |
+| `carte-tache` | crée ou retire la tâche du réglage GPU | oui ou non |
+| `bios` | redémarre sur le BIOS | rien |
+| `demarrage-0-30` | remplace la tâche de démarrage de la 0.30, seulement si elle existe | oui ou non |
+| `maj-windows`, `maj-applis` | installe les mises à jour cochées, retrouvées par une nouvelle recherche | leurs identifiants |
+| `nettoyage-windows` | nettoie, sous le dossier de Windows seulement | les éléments cochés |
+| `travail-suivre`, `travail-annuler` | dit où en est un travail, ou l'arrête | rien |
+| `ventilation-demarrer`, `-suivre`, `-arreter`, `-rendre` | tient la courbe, la relit, rend la main au pilote | de 2 à 6 points vérifiés |
+
+Les réglages de l'utilisateur, le profil NVIDIA et la part du compte du nettoyage sont faits par l'interface, sans
+droits. L'installation, la mise à jour et « Démarrer avec Windows » passent par les copies élevées du socle.
+
 ## Écritures hors du dossier de données
 
 Celles que la version C# faisait et que la migration reprend, lot par lot :
@@ -39,7 +60,7 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Le raccourci du Bureau de l'utilisateur, sur demande.
 - Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7).
 - Reprise de la 0.30, une fois : la tâche « Aria Cockpit\Zone de notification » est retirée après un Oui ou un Non de
-  l'utilisateur (et remplacée par celle de l'appli sur un Oui) ; après sa mise à jour par la 0.30, l'appli écrit
+  l'utilisateur, par le processus élevé (et remplacée sur un Oui) ; après sa mise à jour par la 0.30, l'appli écrit
   `fichiers.txt` et `BUILDINFO.txt` dans son dossier et retire le témoin `Aria-Bench.exe`.
 - Limite de charge de la batterie, sur les portables Dell et HP : un réglage du BIOS, par l'interface WMI du
   fabricant (lot 5). Les méthodes ASUS et Lenovo de la 0.30 ne sont pas reprises.
@@ -47,8 +68,8 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Réglage de la carte graphique (puissance, fréquences) par NVML, après sauvegarde (lot 7), à la main ou par
   l'assistant (lot 8), dont les paliers d'essai ne sont jamais reposés au démarrage.
 - Ventilateurs de la carte : vitesse imposée par NVML tant qu'une courbe tourne, rendue au pilote NVIDIA quand on l'arrête,
-  quand l'appli se ferme ou plante (lot 9). La courbe tourne dans un second processus du même exe (`--ventilation`),
-  lancé depuis l'exe installé seulement ; `ventilateur.json` et `ventilateur-profils.json` gardent la courbe choisie et
+  quand l'appli se ferme ou plante (lot 9). La courbe tourne dans un processus du même exe (`--ventilation`),
+  lancé par le processus élevé depuis l'exe installé seulement ; `ventilateur.json` et `ventilateur-profils.json` gardent la courbe choisie et
   les courbes enregistrées.
 - Programmes au démarrage désactivés ou réactivés, là où Windows le note ; applications préinstallées retirées du
   compte, sur demande (lot 5).
