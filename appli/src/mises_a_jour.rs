@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use aria_coeur::canal::Client;
 use aria_coeur::fenetre::{Etat, taches};
 use aria_coeur::http;
 use aria_coeur::journal;
@@ -11,12 +12,14 @@ use aria_pc::diagnostic::bios::Guide;
 use aria_pc::game_ready::{self, Pilote};
 use aria_pc::windows_update::{self, Historique, MiseAJour};
 use aria_reglages::systeme::Systeme;
+use aria_reglages::windows_reel::Windows;
 use aria_reglages::windows_update_installation::{self, Resultat};
 use aria_reglages::winget;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::droits::DeLInterface;
+use crate::travaux::{self, mener};
 
 const TABLE_DISTANTE: &str = "https://raw.githubusercontent.com/ZenitH-AT/nvidia-data/main/gpu-data.json";
 const RECHERCHE: &str = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup";
@@ -286,35 +289,24 @@ pub fn installer_les_mises_a_jour_windows(
     cles: Vec<String>,
 ) -> Result<BilanWindowsUpdate, String> {
     crate::assistant::libre()?;
-    if cles.is_empty() {
-        return Err("Rien n'est coché.".to_owned());
-    }
-    // Un identifiant de Windows Update est un GUID : rien d'autre n'a de raison de venir de la page.
-    if cles.len() > MISES_MAX
-        || cles
-            .iter()
-            .any(|c| c.len() > 64 || !c.chars().all(|x| x.is_ascii_hexdigit() || x == '-'))
-    {
-        return Err("Demande refusée.".to_owned());
-    }
+    cles_admises(&cles)?;
     let _seule = crate::optimisation::EN_COURS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let tache = taches::commencer(&app, "Mises à jour Windows");
-    tache.avancer(None, "création d'un point de restauration Windows");
-    let (point_cree, point) =
-        DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - Avant mises à jour");
-    journal::consigner(&etat.dossier, "restauration", &point);
-    let issue = windows_update_installation::installer(
-        &cles,
-        &mut |fait, total, texte| {
-            #[allow(clippy::cast_precision_loss)]
-            tache.avancer(Some(fait as f64 / total.max(1) as f64), texte);
-        },
+    let issue = mener::<FaitWindows>(
+        &app,
+        MAJ_WINDOWS,
+        &DemandeDeMises { choisies: cles },
+        &mut |fait, texte| tache.avancer(fait, texte),
         &|| tache.annulee(),
     );
-    let resultats = match issue {
-        Ok(r) => r,
+    let FaitWindows {
+        point_cree,
+        point,
+        resultats,
+    } = match issue {
+        Ok(fait) => fait,
         Err(e) => {
             journal::consigner(
                 &etat.dossier,
@@ -325,6 +317,7 @@ pub fn installer_les_mises_a_jour_windows(
             return Err(e);
         }
     };
+    journal::consigner(&etat.dossier, "restauration", &point);
     for r in &resultats {
         let ligne = format!(
             "{} : {:?}{}",
@@ -393,31 +386,24 @@ pub fn installer_les_mises_a_jour_applis(
     ids: Vec<String>,
 ) -> Result<BilanApplis, String> {
     crate::assistant::libre()?;
-    if ids.is_empty() {
-        return Err("Rien n'est coché.".to_owned());
-    }
-    if ids.len() > MISES_MAX || ids.iter().any(|i| !winget::argument_sur(i)) {
-        return Err("Demande refusée.".to_owned());
-    }
+    ids_admis(&ids)?;
     let _seule = crate::optimisation::EN_COURS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let tache = taches::commencer(&app, "Mises à jour d'applications");
-    tache.avancer(None, "création d'un point de restauration Windows");
-    let (point_cree, point) =
-        DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - Avant mises à jour");
-    journal::consigner(&etat.dossier, "restauration", &point);
-    let issue = winget::installer(
-        &ids,
-        &mut |fait, total, texte, avancement| {
-            #[allow(clippy::cast_precision_loss)]
-            let global = (fait as f64 + avancement.unwrap_or(0.0)) / total.max(1) as f64;
-            tache.avancer(Some(global.min(1.0)), texte);
-        },
+    let issue = mener::<FaitApplis>(
+        &app,
+        MAJ_APPLIS,
+        &DemandeDeMises { choisies: ids },
+        &mut |fait, texte| tache.avancer(fait, texte),
         &|| tache.annulee(),
     );
-    let resultats = match issue {
-        Ok(r) => r,
+    let FaitApplis {
+        point_cree,
+        point,
+        resultats,
+    } = match issue {
+        Ok(fait) => fait,
         Err(e) => {
             journal::consigner(
                 &etat.dossier,
@@ -428,6 +414,7 @@ pub fn installer_les_mises_a_jour_applis(
             return Err(e);
         }
     };
+    journal::consigner(&etat.dossier, "restauration", &point);
     for r in &resultats {
         let ligne = format!(
             "{} : {:?}{}",
@@ -444,6 +431,110 @@ pub fn installer_les_mises_a_jour_applis(
         point_de_restauration: point,
         point_cree,
         redemarrage,
+    })
+}
+
+// ─── Côté processus élevé ────────────────────────────────────────────────────────────────────────────────────────
+
+pub(crate) const MAJ_WINDOWS: &str = "maj-windows";
+pub(crate) const MAJ_APPLIS: &str = "maj-applis";
+const POINT_AVANT: &str = "Aria Cockpit - Avant mises à jour";
+
+/// Les mises à jour cochées : des identifiants, que l'installation va rechercher de nouveau.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DemandeDeMises {
+    choisies: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FaitWindows {
+    point_cree: bool,
+    point: String,
+    resultats: Vec<windows_update_installation::Resultat>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FaitApplis {
+    point_cree: bool,
+    point: String,
+    resultats: Vec<winget::Resultat>,
+}
+
+/// Un identifiant de Windows Update est un GUID : rien d'autre n'a de raison de venir de la page.
+fn cles_admises(cles: &[String]) -> Result<(), String> {
+    if cles.is_empty() {
+        return Err("Rien n'est coché.".to_owned());
+    }
+    let douteuse = |c: &String| c.len() > 64 || !c.chars().all(|x| x.is_ascii_hexdigit() || x == '-');
+    if cles.len() > MISES_MAX || cles.iter().any(douteuse) {
+        return Err("Demande refusée.".to_owned());
+    }
+    Ok(())
+}
+
+fn ids_admis(ids: &[String]) -> Result<(), String> {
+    if ids.is_empty() {
+        return Err("Rien n'est coché.".to_owned());
+    }
+    if ids.len() > MISES_MAX || ids.iter().any(|i| !winget::argument_sur(i)) {
+        return Err("Demande refusée.".to_owned());
+    }
+    Ok(())
+}
+
+fn demande_de_mises(donnees: &Value) -> Result<Vec<String>, String> {
+    DemandeDeMises::deserialize(donnees)
+        .map(|d| d.choisies)
+        .map_err(|_| "Demande illisible.".to_owned())
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn part(fait: usize, total: usize) -> f64 {
+    fait as f64 / total.max(1) as f64
+}
+
+pub(crate) fn installer_windows(_: &Client, donnees: &Value) -> Result<Value, String> {
+    let cles = demande_de_mises(donnees)?;
+    cles_admises(&cles)?;
+    travaux::lancer(move || {
+        travaux::avancer(None, "création d'un point de restauration Windows");
+        let (point_cree, point) = Windows.point_de_restauration(POINT_AVANT);
+        let resultats = windows_update_installation::installer(
+            &cles,
+            &mut |fait, total, texte| travaux::avancer(Some(part(fait, total)), texte),
+            &travaux::annule,
+        )?;
+        let fait = FaitWindows {
+            point_cree,
+            point,
+            resultats,
+        };
+        serde_json::to_value(fait).map_err(|e| e.to_string())
+    })
+}
+
+pub(crate) fn installer_applis(_: &Client, donnees: &Value) -> Result<Value, String> {
+    let ids = demande_de_mises(donnees)?;
+    ids_admis(&ids)?;
+    travaux::lancer(move || {
+        travaux::avancer(None, "création d'un point de restauration Windows");
+        let (point_cree, point) = Windows.point_de_restauration(POINT_AVANT);
+        let resultats = winget::installer(
+            &ids,
+            &mut |fait, total, texte, avancement| {
+                #[allow(clippy::cast_precision_loss)]
+                let global = (fait as f64 + avancement.unwrap_or(0.0)) / total.max(1) as f64;
+                travaux::avancer(Some(global.min(1.0)), texte);
+            },
+            &travaux::annule,
+        )?;
+        let fait = FaitApplis {
+            point_cree,
+            point,
+            resultats,
+        };
+        serde_json::to_value(fait).map_err(|e| e.to_string())
     })
 }
 

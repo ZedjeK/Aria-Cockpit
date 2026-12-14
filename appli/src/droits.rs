@@ -26,6 +26,8 @@ use serde_json::{Value, json};
 use tauri::AppHandle;
 use time::OffsetDateTime;
 
+use crate::{mises_a_jour, nettoyage, travaux, ventilation};
+
 /// Les opérations du processus élevé, et rien d'autre.
 pub(crate) const OPERATIONS: &[(&str, OperationPermanente)] = &[
     (REGLAGES, poser_les_reglages),
@@ -34,7 +36,22 @@ pub(crate) const OPERATIONS: &[(&str, OperationPermanente)] = &[
     (TACHE, regler_la_tache),
     (BIOS, redemarrer_sur_le_bios),
     (DEMARRAGE, reprendre_le_demarrage),
+    (mises_a_jour::MAJ_WINDOWS, mises_a_jour::installer_windows),
+    (mises_a_jour::MAJ_APPLIS, mises_a_jour::installer_applis),
+    (nettoyage::NETTOYAGE, nettoyage::nettoyer_windows),
+    (travaux::SUIVRE, travaux::suivre),
+    (travaux::ANNULER, travaux::annuler),
+    (ventilation::DEMARRER, ventilation::demarrer_eleve),
+    (ventilation::SUIVRE, ventilation::suivre_eleve),
+    (ventilation::ARRETER, ventilation::arreter_eleve),
+    (ventilation::RENDRE, ventilation::rendre_eleve),
 ];
+
+/// Joué par le processus élevé quand l'interface ferme ou disparaît : ventilateurs rendus, travail arrêté.
+pub(crate) fn a_l_arret() {
+    ventilation::arreter_la_tenue();
+    travaux::arreter();
+}
 
 const REGLAGES: &str = "reglages";
 const POINT: &str = "point-de-restauration";

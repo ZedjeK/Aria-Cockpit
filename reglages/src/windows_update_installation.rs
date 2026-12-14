@@ -9,14 +9,14 @@
 use std::collections::HashMap;
 
 use aria_pc::windows_update::{Com, decrire_l_erreur, texte_de};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::System::UpdateAgent::{
     IUpdate, IUpdateCollection, IUpdateSession, UpdateCollection, UpdateSession,
 };
 use windows::core::BSTR;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Statut {
     Installee,
@@ -27,7 +27,7 @@ pub enum Statut {
 }
 
 /// Ce qu'une mise à jour a donné.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Resultat {
     pub cle: String,

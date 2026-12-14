@@ -16,6 +16,7 @@ mod optimisation;
 mod reglage_gpu;
 mod reprise;
 mod transition;
+mod travaux;
 mod ventilation;
 
 use std::io::Write;
@@ -171,7 +172,7 @@ fn main() -> ExitCode {
     .empecher_mise_a_jour(|_| assistant::en_cours().then(|| "l'assistant travaille sur la carte".to_owned()))
     .elevee_en_permanence()
     // Ce qui exige les droits, fait par un processus élevé qui vit avec l'interface.
-    .operations_permanentes(droits::OPERATIONS, None);
+    .operations_permanentes(droits::OPERATIONS, Some(droits::a_l_arret));
     // La version C# rangeait ses données dans le même dossier : elles se reprennent sur place, une fois.
     if let Some(profil) = std::env::var_os("USERPROFILE") {
         let ancien = PathBuf::from(profil).join(".Aria-Cockpit");
