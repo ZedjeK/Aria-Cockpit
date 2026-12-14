@@ -6,7 +6,9 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use aria_coeur::canal::{Client, OperationPermanente};
+use aria_coeur::canal::{ARGUMENT_PROCESSUS, Client, OperationPermanente};
+use aria_coeur::demarrage::nom_valeur;
+use aria_coeur::demarrage::tache::windows as tache;
 use aria_coeur::fenetre::droits::demander_eleve;
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
 use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
@@ -15,8 +17,9 @@ use aria_reglages::catalogue::catalogue;
 use aria_reglages::gpu::{Depart, Gpu, envoyer_demande};
 use aria_reglages::session::poser_confies;
 use aria_reglages::systeme::{Confie, Donnee, Issue, Ruche, Systeme};
-use aria_reglages::windows_gpu::CarteReelle;
+use aria_reglages::windows_gpu::{CarteReelle, exe_installe};
 use aria_reglages::windows_reel::{Windows, servir_le_compte};
+use aria_reglages::windows_tache_0_30 as ancienne;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -30,6 +33,7 @@ pub(crate) const OPERATIONS: &[(&str, OperationPermanente)] = &[
     (CARTE, regler_la_carte),
     (TACHE, regler_la_tache),
     (BIOS, redemarrer_sur_le_bios),
+    (DEMARRAGE, reprendre_le_demarrage),
 ];
 
 const REGLAGES: &str = "reglages";
@@ -37,6 +41,7 @@ const POINT: &str = "point-de-restauration";
 const CARTE: &str = "carte-reglage";
 const TACHE: &str = "carte-tache";
 pub(crate) const BIOS: &str = "bios";
+pub(crate) const DEMARRAGE: &str = "demarrage-0-30";
 
 /// Le plus de réglages qu'une demande peut porter, et la longueur de chacun.
 const VALEURS_MAX: usize = 500;
@@ -59,6 +64,12 @@ struct DemandeDeCarte {
 #[serde(deny_unknown_fields)]
 struct DemandeDeTache {
     creer: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DemandeDeDemarrage {
+    pub demarrer: bool,
 }
 
 fn lire_la_demande<T: DeserializeOwned>(donnees: &Value) -> Result<T, String> {
@@ -122,23 +133,47 @@ fn regler_la_carte(_: &Client, donnees: &Value) -> Result<Value, String> {
     envoyer_demande(&carte, depart, &demande.cible).map(|()| Value::Null)
 }
 
+/// Une tâche s'ouvre avec la session du compte qui la crée : celui de l'interface, ou rien.
+fn du_meme_compte(client: &Client) -> Result<(), String> {
+    let moi = aria_coeur::canal::windows::decrire(std::process::id()).map_err(|e| e.to_string())?;
+    if moi.sid == client.sid {
+        Ok(())
+    } else {
+        Err(
+            "Démarrer avec Windows demande que ce soit ton compte qui donne l'accord administrateur."
+                .to_owned(),
+        )
+    }
+}
+
 fn regler_la_tache(client: &Client, donnees: &Value) -> Result<Value, String> {
     let demande: DemandeDeTache = lire_la_demande(donnees)?;
     let carte = carte()?;
     if demande.creer {
-        // La tâche s'ouvre avec la session du compte qui la crée : celui de l'interface, ou rien.
-        let moi = aria_coeur::canal::windows::decrire(std::process::id()).map_err(|e| e.to_string())?;
-        if moi.sid != client.sid {
-            return Err(
-                "« Garder au démarrage » demande que ce soit ton compte qui donne l'accord administrateur."
-                    .to_owned(),
-            );
-        }
+        du_meme_compte(client)?;
         carte.creer_la_tache()?;
     } else {
         carte.supprimer_la_tache()?;
     }
     Ok(Value::Null)
+}
+
+/// Remplace la tâche « Démarrer avec Windows » de la 0.30. Rien sans elle : cette opération ne sert qu'une fois, et ne
+/// pose pas de tâche élevée sur un PC qui n'en avait pas.
+fn reprendre_le_demarrage(client: &Client, donnees: &Value) -> Result<Value, String> {
+    let demande: DemandeDeDemarrage = lire_la_demande(donnees)?;
+    if !ancienne::existe() {
+        return Err("La tâche de la 0.30 n'est plus là : rien à reprendre.".to_owned());
+    }
+    // La nouvelle d'abord : si elle est refusée, l'ancienne reste.
+    if demande.demarrer {
+        du_meme_compte(client)?;
+        let exe = exe_installe()?;
+        let reserve = exe.parent().ok_or("Le dossier de l'appli est introuvable.")?;
+        let arguments = format!("{ARGUMENT_PROCESSUS} {}", client.sid);
+        tache::inscrire(nom_valeur(), &exe, reserve, &arguments).map_err(|e| e.to_string())?;
+    }
+    ancienne::retirer().map(|()| Value::Null)
 }
 
 fn redemarrer_sur_le_bios(_: &Client, _: &Value) -> Result<Value, String> {
@@ -461,5 +496,6 @@ mod tests {
         assert!(creer_le_point(&client(), &json!("autre")).is_err());
         assert!(regler_la_carte(&client(), &json!({ "cible": 12 })).is_err());
         assert!(regler_la_tache(&client(), &json!({ "creer": "oui" })).is_err());
+        assert!(reprendre_le_demarrage(&client(), &json!({ "demarrer": true, "exe": "x" })).is_err());
     }
 }

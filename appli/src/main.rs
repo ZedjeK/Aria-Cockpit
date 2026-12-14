@@ -110,10 +110,6 @@ fn main() -> ExitCode {
     {
         // La 0.30 vient peut-être de poser cette version à sa place : finir ce qu'elle ne sait pas faire.
         transition::finir();
-        // Un lancement à la main seulement : jamais à l'ouverture de session ni pour quitter.
-        if arguments.is_empty() {
-            transition::reprendre_le_demarrage();
-        }
     }
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(
@@ -162,8 +158,13 @@ fn main() -> ExitCode {
             ventilation::supprimer_une_courbe
         ],
     )
-    // La courbe gardée repart à l'ouverture ; les ventilateurs sont rendus au pilote à la fermeture.
-    .preparer(|constructeur| constructeur.plugin(ventilation::greffon()))
+    // La courbe gardée repart à l'ouverture ; les ventilateurs sont rendus au pilote à la fermeture. Le démarrage avec
+    // Windows d'une 0.30 se reprend une fois.
+    .preparer(|constructeur| {
+        constructeur
+            .plugin(ventilation::greffon())
+            .plugin(transition::greffon())
+    })
     // Les pages que l'appli ouvre dans le navigateur, sur clic (docs/FICHE.md, « Connexions sortantes »).
     .liens(mises_a_jour::HOTES_DES_LIENS)
     .menu_icone(MENU_ICONE)

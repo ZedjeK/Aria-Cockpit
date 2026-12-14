@@ -7,6 +7,12 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
 
+use aria_reglages::windows_tache_0_30 as ancienne;
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{AppHandle, Wry};
+
+use crate::droits::{DEMARRAGE, DemandeDeDemarrage, demander};
+
 /// Le début du témoin : le même texte que dans tools\transition-030.ps1.
 const TEMOIN: &str = "Aria Cockpit : fichier de transition depuis la 0.30";
 const TEMOIN_TAILLE_MAX: u64 = 1024;
@@ -29,7 +35,7 @@ fn est_le_temoin(chemin: &Path) -> bool {
 }
 
 /// Écrit un fichier neuf : ce qui porte déjà ce nom est retiré (un lien, lui-même et non sa cible), jamais suivi.
-/// L'appli est élevée : elle n'écrit à travers aucun lien posé là.
+/// Lancée par la 0.30, l'appli a ses droits : elle n'écrit à travers aucun lien posé là.
 fn ecrire_neuf(chemin: &Path, texte: &str) -> std::io::Result<()> {
     match fs::remove_file(chemin) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
@@ -75,54 +81,59 @@ pub fn finir() {
     }
 }
 
-/// Le nom de la tâche « Démarrer avec Windows » de la 0.31 : celui que le socle lui donne, le nom de l'exe.
-const TACHE: &str = "Aria-Cockpit";
+/// Le dossier d'installation de la 0.31 dans Program Files : le nom de l'exe.
+const DOSSIER: &str = "Aria-Cockpit";
 
 const QUESTION: &str = "La version 0.30 démarre encore avec Windows : elle reviendrait à chaque ouverture de session.\n\n\
 Veux-tu que la nouvelle version démarre avec Windows à sa place ?\n\n\
 Oui : la nouvelle version prend sa place.\n\
 Non : Aria Cockpit ne démarre plus avec Windows.\n\n\
-Dans les deux cas, si l'icône de l'ancienne version est encore près de l'horloge, quitte-la.";
+Windows peut demander ton accord. Dans les deux cas, si l'icône de l'ancienne version est encore près de l'horloge, \
+quitte-la.";
 
-/// La 0.30 démarrait avec Windows par sa propre tâche, qui lance toujours l'ancien exe : demande quoi en faire. Rien
-/// n'est changé sans réponse, et seul l'exe installé pose la question.
-pub fn reprendre_le_demarrage() {
-    use aria_reglages::windows_tache_0_30 as ancienne;
+/// La 0.30 démarrait avec Windows par sa propre tâche, qui lance toujours l'ancien exe : à l'ouverture de la fenêtre,
+/// demande quoi en faire. Un greffon, parce que la réponse passe par le processus élevé.
+pub fn greffon() -> TauriPlugin<Wry> {
+    Builder::new("reprise-0-30")
+        .setup(|app, _| {
+            // Un lancement à la main seulement : jamais à l'ouverture de session ni pour quitter.
+            if std::env::args().len() == 1 {
+                let app = app.clone();
+                std::thread::spawn(move || reprendre_le_demarrage(&app));
+            }
+            Ok(())
+        })
+        .build()
+}
 
+/// Rien n'est changé sans réponse, et seul l'exe installé pose la question.
+fn reprendre_le_demarrage(app: &AppHandle) {
     let Ok(exe) = aria_reglages::windows_gpu::exe_installe() else {
         return;
     };
-    let Some(dossier) = exe.parent().filter(|d| d.ends_with(TACHE)) else {
-        return;
-    };
-    if !ancienne::existe() {
+    if !exe.parent().is_some_and(|d| d.ends_with(DOSSIER)) || !ancienne::existe() {
         return;
     }
-    // La nouvelle tâche d'abord : si elle est refusée, l'ancienne reste.
-    let bilan = if demander(QUESTION, true) {
-        // À refaire avec la décision 0018 : l'interface, sans droits, ne pose ni ne retire de tâche élevée.
-        aria_coeur::demarrage::tache::windows::inscrire(
-            TACHE,
-            &exe,
-            dossier,
-            aria_coeur::demarrage::ARGUMENT_SILENCIEUX,
-        )
-        .map_err(|e| e.to_string())
-        .and_then(|()| ancienne::retirer())
-    } else {
-        ancienne::retirer()
-    };
+    let demarrer = boite(QUESTION, true);
+    // La tâche élevée par le processus élevé ; l'entrée de l'appli, dans le compte, par l'interface.
+    let bilan = demander::<()>(app, DEMARRAGE, &DemandeDeDemarrage { demarrer }).and_then(|()| {
+        if demarrer {
+            aria_coeur::demarrage::windows::inscrire(&exe).map_err(|e| e.to_string())
+        } else {
+            Ok(())
+        }
+    });
     if let Err(raison) = bilan {
-        demander(
+        boite(
             &format!("Le démarrage avec Windows n'a pas pu être changé : {raison}"),
             false,
         );
     }
 }
 
-/// Une boîte de Windows, avant la fenêtre de l'appli : « Oui ou Non », ou un simple avertissement.
+/// Une boîte de Windows : « Oui ou Non », ou un simple avertissement.
 #[allow(unsafe_code)]
-fn demander(texte: &str, oui_non: bool) -> bool {
+fn boite(texte: &str, oui_non: bool) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         IDYES, MB_ICONQUESTION, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_YESNO, MessageBoxW,
     };
@@ -172,8 +183,8 @@ mod tests {
     }
 
     #[test]
-    fn la_tache_porte_le_nom_de_l_exe() {
-        assert_eq!(format!("{TACHE}.exe"), EXE);
+    fn le_dossier_porte_le_nom_de_l_exe() {
+        assert_eq!(format!("{DOSSIER}.exe"), EXE);
     }
 
     #[test]
