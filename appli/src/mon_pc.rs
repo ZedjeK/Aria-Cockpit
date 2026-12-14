@@ -17,6 +17,8 @@ use aria_reglages::fichiers;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::droits::{BIOS, demander};
+
 /// Un inventaire et ce qu'on en montre.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -87,29 +89,19 @@ pub fn analyser_pc(app: AppHandle, etat: State<'_, Etat>, relancer: bool) -> Res
 /// Redémarre le PC dans 10 secondes, droit sur le BIOS. Rien n'y est écrit ici : l'appli y mène seulement.
 /// La confirmation se demande dans l'interface.
 #[tauri::command(async)]
-pub fn redemarrer_dans_le_bios(etat: State<'_, Etat>) -> Result<(), String> {
-    let programme = aria_pc::inventaire::system32()
-        .map(|d| d.join("shutdown.exe"))
-        .ok_or("Le dossier de Windows est introuvable.")?;
-    let issue = std::process::Command::new(programme)
-        .args(["/r", "/fw", "/t", "10"])
-        .output();
-    let raison = match issue {
-        Ok(sortie) if sortie.status.success() => {
+pub fn redemarrer_dans_le_bios(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
+    match demander::<()>(&app, BIOS, &()) {
+        Ok(()) => {
             journal::consigner(&etat.dossier, "bios", "redémarrage vers le BIOS demandé");
-            return Ok(());
+            Ok(())
         }
-        Ok(sortie) => format!("Windows a refusé (code {}).", sortie.status.code().unwrap_or(-1)),
-        Err(e) => format!("Windows n'a pas pu être appelé : {e}."),
-    };
-    journal::consigner(
-        &etat.dossier,
-        "bios",
-        &format!("redémarrage vers le BIOS : {raison}"),
-    );
-    Err(format!(
-        "Redémarrage vers le BIOS impossible : {raison} Redémarre le PC et utilise la touche indiquée."
-    ))
+        Err(e) => {
+            journal::consigner(&etat.dossier, "bios", &format!("redémarrage vers le BIOS : {e}"));
+            Err(format!(
+                "Redémarrage vers le BIOS impossible : {e} Redémarre le PC et utilise la touche indiquée."
+            ))
+        }
+    }
 }
 
 /// La carte lue en direct, ouverte une fois ; `None` sans pilote NVIDIA.

@@ -7,9 +7,11 @@
 // rend sûr.
 #![allow(unsafe_code)]
 
+use std::borrow::Cow;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -28,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SPIF_UPDATEINIFILE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
 use windows::core::{GUID, HSTRING, PCWSTR};
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, RegType};
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS, KEY_SET_VALUE, RegType};
 use winreg::{RegKey, RegValue};
 use wmi::{Variant, WMIConnection};
 
@@ -49,11 +51,22 @@ const ETAT_MINIMAL: GUID = GUID::from_u128(0x893d_ee8e_2bef_41e0_89c6_b55d_0929_
 windows::core::link!("powrprof.dll" "system" fn PowerGetEffectiveOverlayScheme(overlay: *mut GUID) -> u32);
 windows::core::link!("powrprof.dll" "system" fn PowerSetActiveOverlayScheme(overlay: GUID) -> u32);
 
-fn ruche(ruche: Ruche) -> RegKey {
-    RegKey::predef(match ruche {
-        Ruche::Utilisateur => HKEY_CURRENT_USER,
-        Ruche::Machine => HKEY_LOCAL_MACHINE,
-    })
+/// Le compte dont le processus élevé sert l'interface : sa ruche est alors « l'utilisateur ».
+static COMPTE_SERVI: OnceLock<String> = OnceLock::new();
+
+/// Dans le processus élevé seulement : les réglages du compte s'écrivent sous `HKEY_USERS\<sid>`, qui n'est pas son
+/// `HKEY_CURRENT_USER` quand un autre administrateur a donné l'accord.
+pub fn servir_le_compte(sid: &str) {
+    let _ = COMPTE_SERVI.set(sid.to_owned());
+}
+
+/// La racine et le chemin d'une clé.
+fn situer<'a>(ruche: Ruche, cle: &'a str) -> (RegKey, Cow<'a, str>) {
+    match (ruche, COMPTE_SERVI.get()) {
+        (Ruche::Utilisateur, Some(sid)) => (RegKey::predef(HKEY_USERS), format!(r"{sid}\{cle}").into()),
+        (Ruche::Utilisateur, None) => (RegKey::predef(HKEY_CURRENT_USER), cle.into()),
+        (Ruche::Machine, _) => (RegKey::predef(HKEY_LOCAL_MACHINE), cle.into()),
+    }
 }
 
 fn accepte(code: u32, quoi: &str) -> Issue {
@@ -372,7 +385,8 @@ pub struct Windows;
 
 impl Systeme for Windows {
     fn lire(&self, r: Ruche, cle: &str, nom: &str) -> Option<Donnee> {
-        let cle = ruche(r).open_subkey(cle).ok()?;
+        let (racine, chemin) = situer(r, cle);
+        let cle = racine.open_subkey(chemin.as_ref()).ok()?;
         let brute = cle.get_raw_value(nom).ok()?;
         match brute.vtype {
             RegType::REG_DWORD => cle.get_value::<u32, _>(nom).ok().map(Donnee::Mot),
@@ -385,19 +399,22 @@ impl Systeme for Windows {
     }
 
     fn cle_existe(&self, r: Ruche, cle: &str) -> bool {
-        ruche(r).open_subkey(cle).is_ok()
+        let (racine, chemin) = situer(r, cle);
+        racine.open_subkey(chemin.as_ref()).is_ok()
     }
 
     fn sous_cles(&self, r: Ruche, cle: &str) -> Vec<String> {
-        ruche(r)
-            .open_subkey(cle)
+        let (racine, chemin) = situer(r, cle);
+        racine
+            .open_subkey(chemin.as_ref())
             .map(|c| c.enum_keys().filter_map(Result::ok).collect())
             .unwrap_or_default()
     }
 
     fn ecrire(&self, r: Ruche, cle: &str, nom: &str, valeur: &Donnee) -> Issue {
-        let (cle, _) = ruche(r)
-            .create_subkey(cle)
+        let (racine, chemin) = situer(r, cle);
+        let (cle, _) = racine
+            .create_subkey(chemin.as_ref())
             .map_err(|e| format!("Registre inaccessible : {e}"))?;
         match valeur {
             Donnee::Mot(v) => cle.set_value(nom, v),
@@ -415,8 +432,9 @@ impl Systeme for Windows {
     }
 
     fn effacer(&self, r: Ruche, cle: &str, nom: &str) -> Issue {
-        let issue = ruche(r)
-            .open_subkey_with_flags(cle, KEY_SET_VALUE)
+        let (racine, chemin) = situer(r, cle);
+        let issue = racine
+            .open_subkey_with_flags(chemin.as_ref(), KEY_SET_VALUE)
             .and_then(|c| c.delete_value(nom));
         match issue {
             Ok(()) => Ok(()),

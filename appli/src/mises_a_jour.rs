@@ -11,11 +11,12 @@ use aria_pc::diagnostic::bios::Guide;
 use aria_pc::game_ready::{self, Pilote};
 use aria_pc::windows_update::{self, Historique, MiseAJour};
 use aria_reglages::systeme::Systeme;
-use aria_reglages::windows_reel::Windows;
 use aria_reglages::windows_update_installation::{self, Resultat};
 use aria_reglages::winget;
 use serde::Serialize;
 use tauri::{AppHandle, State};
+
+use crate::droits::DeLInterface;
 
 const TABLE_DISTANTE: &str = "https://raw.githubusercontent.com/ZenitH-AT/nvidia-data/main/gpu-data.json";
 const RECHERCHE: &str = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup";
@@ -301,7 +302,8 @@ pub fn installer_les_mises_a_jour_windows(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let tache = taches::commencer(&app, "Mises à jour Windows");
     tache.avancer(None, "création d'un point de restauration Windows");
-    let (point_cree, point) = Windows.point_de_restauration("Aria Cockpit - Avant mises à jour");
+    let (point_cree, point) =
+        DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - Avant mises à jour");
     journal::consigner(&etat.dossier, "restauration", &point);
     let issue = windows_update_installation::installer(
         &cles,
@@ -402,7 +404,8 @@ pub fn installer_les_mises_a_jour_applis(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let tache = taches::commencer(&app, "Mises à jour d'applications");
     tache.avancer(None, "création d'un point de restauration Windows");
-    let (point_cree, point) = Windows.point_de_restauration("Aria Cockpit - Avant mises à jour");
+    let (point_cree, point) =
+        DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - Avant mises à jour");
     journal::consigner(&etat.dossier, "restauration", &point);
     let issue = winget::installer(
         &ids,

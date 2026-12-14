@@ -55,6 +55,8 @@ pub struct Fiche {
     pub coche: bool,
     /// Absent de la page quand il ne s'applique pas (application non installée…).
     pub cache_si_sans_objet: bool,
+    /// L'écrire demande les droits administrateur : l'interface le confie au processus élevé.
+    pub droits: bool,
 }
 
 impl Fiche {
@@ -67,7 +69,15 @@ impl Fiche {
             redemarrage: false,
             coche: true,
             cache_si_sans_objet: false,
+            droits: false,
         }
+    }
+
+    /// Marque le réglage comme demandant les droits administrateur.
+    #[must_use]
+    pub fn avec_les_droits(mut self) -> Self {
+        self.droits = true;
+        self
     }
 }
 

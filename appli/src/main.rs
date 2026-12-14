@@ -8,6 +8,7 @@
 mod assistant;
 mod bandeau;
 mod console;
+mod droits;
 mod mises_a_jour;
 mod mon_pc;
 mod nettoyage;
@@ -102,11 +103,17 @@ fn main() -> ExitCode {
     {
         return reglage_gpu::au_demarrage();
     }
-    // La 0.30 vient peut-être de poser cette version à sa place : finir ce qu'elle ne sait pas faire.
-    transition::finir();
-    // Un lancement à la main seulement : jamais à l'ouverture de session ni pour quitter.
-    if arguments.is_empty() {
-        transition::reprendre_le_demarrage();
+    // Le processus élevé est lancé par l'interface, qui a déjà fait tout cela.
+    if arguments
+        .first()
+        .is_none_or(|a| a != aria_coeur::canal::ARGUMENT_PROCESSUS)
+    {
+        // La 0.30 vient peut-être de poser cette version à sa place : finir ce qu'elle ne sait pas faire.
+        transition::finir();
+        // Un lancement à la main seulement : jamais à l'ouverture de session ni pour quitter.
+        if arguments.is_empty() {
+            transition::reprendre_le_demarrage();
+        }
     }
     // « En permanence » : registre de la machine, services, pilote NVIDIA, tâches planifiées (docs/FICHE.md).
     let mut appli = Appli::new(
@@ -161,7 +168,9 @@ fn main() -> ExitCode {
     .liens(mises_a_jour::HOTES_DES_LIENS)
     .menu_icone(MENU_ICONE)
     .empecher_mise_a_jour(|_| assistant::en_cours().then(|| "l'assistant travaille sur la carte".to_owned()))
-    .elevee_en_permanence();
+    .elevee_en_permanence()
+    // Ce qui exige les droits, fait par un processus élevé qui vit avec l'interface.
+    .operations_permanentes(droits::OPERATIONS, None);
     // La version C# rangeait ses données dans le même dossier : elles se reprennent sur place, une fois.
     if let Some(profil) = std::env::var_os("USERPROFILE") {
         let ancien = PathBuf::from(profil).join(".Aria-Cockpit");

@@ -445,25 +445,27 @@ pub(crate) fn reglages(profil: &Profil) -> Vec<Box<dyn Reglage>> {
         .map(|e| Box::new(Frequence::nouvelle(e)) as Box<dyn Reglage>)
         .collect();
     tous.push(Box::new(PlanAlimentation {
-        fiche: fiche_windows("windows.powerplan", "Plan d'alimentation"),
+        fiche: fiche_windows("windows.powerplan", "Plan d'alimentation").avec_les_droits(),
         portable,
     }));
     tous.push(Box::new(EtatMinimal {
         fiche: fiche_windows(
             "windows.cpuminstate",
             "État minimal du processeur (Performances élevées)",
-        ),
+        )
+        .avec_les_droits(),
         portable,
     }));
     tous.push(Box::new(ModeAlimentation {
-        fiche: fiche_windows("windows.powermode", "Mode d'alimentation (sur secteur)"),
+        fiche: fiche_windows("windows.powermode", "Mode d'alimentation (sur secteur)").avec_les_droits(),
         portable,
     }));
     tous.push(Box::new(Hibernation {
         fiche: non_coche(fiche_windows(
             "windows.hibernation",
             "Veille prolongée et démarrage rapide",
-        )),
+        ))
+        .avec_les_droits(),
         portable,
     }));
     tous.push(Box::new(Dword {
@@ -478,7 +480,7 @@ pub(crate) fn reglages(profil: &Profil) -> Vec<Box<dyn Reglage>> {
         sans_objet: None,
     }));
     tous.push(Box::new(Dword {
-        fiche: au_redemarrage(fiche_windows("windows.hags", "Planification GPU accélérée")),
+        fiche: au_redemarrage(fiche_windows("windows.hags", "Planification GPU accélérée")).avec_les_droits(),
         ruche: Ruche::Machine,
         cle: r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers",
         nom: "HwSchMode",
@@ -522,7 +524,7 @@ pub(crate) fn reglages(profil: &Profil) -> Vec<Box<dyn Reglage>> {
         fiche: non_coche(fiche_windows("windows.animations", "Animations de Windows")),
     }));
     tous.push(Box::new(Dword {
-        fiche: non_coche(fiche_windows("windows.wudrivers", "Pilotes livrés par Windows Update")),
+        fiche: non_coche(fiche_windows("windows.wudrivers", "Pilotes livrés par Windows Update")).avec_les_droits(),
         ruche: Ruche::Machine,
         cle: r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate",
         nom: "ExcludeWUDriversInQualityUpdate",

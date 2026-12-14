@@ -16,6 +16,7 @@ use aria_reglages::windows_reel::Windows;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::droits::DeLInterface;
 use crate::mon_pc;
 
 /// Une seule modification du PC à la fois.
@@ -119,7 +120,8 @@ pub fn appliquer_les_reglages(
             .into_iter()
             .filter(|l| l.a_changer() && ids.contains(&l.reglage.fiche().id))
             .collect();
-        session::appliquer(contexte, &Windows, &lignes, "Avant optimisation", progres)
+        let windows = DeLInterface::nouveau(&app);
+        session::appliquer(contexte, &windows, &lignes, "Avant optimisation", progres)
     }))
 }
 
@@ -182,15 +184,16 @@ pub fn restaurer_la_sauvegarde(
     let sauvegarde = sauvegarde::charger(&dossier(&etat), &nom)?;
     let (reglages, _) = reglages_de(&app, &etat)?;
     Ok(modifier(&app, &etat, "Restauration", |contexte, progres| {
-        session::restaurer(contexte, &Windows, &reglages, &sauvegarde, &ids, progres)
+        let windows = DeLInterface::nouveau(&app);
+        session::restaurer(contexte, &windows, &reglages, &sauvegarde, &ids, progres)
     }))
 }
 
 /// Un point de restauration Windows, à la demande.
 #[tauri::command(async)]
-pub fn creer_un_point_de_restauration(etat: State<'_, Etat>) -> Result<String, String> {
+pub fn creer_un_point_de_restauration(app: AppHandle, etat: State<'_, Etat>) -> Result<String, String> {
     let _seule = EN_COURS.lock().unwrap_or_else(PoisonError::into_inner);
-    let (cree, message) = Windows.point_de_restauration("Aria Cockpit - à la demande");
+    let (cree, message) = DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - à la demande");
     journal::consigner(&etat.dossier, "restauration", &message);
     if cree { Ok(message) } else { Err(message) }
 }

@@ -94,7 +94,8 @@ pub(crate) fn reglages(fabricant: Option<Fabricant>) -> Vec<Box<dyn Reglage>> {
                 "battery.chargelimit",
                 "Limite de charge de la batterie",
                 Categorie::Batterie,
-            );
+            )
+            .avec_les_droits();
             Box::new(Charge { fiche, fabricant }) as Box<dyn Reglage>
         })
         .collect()

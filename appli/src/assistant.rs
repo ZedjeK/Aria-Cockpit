@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use crate::droits::CarteConfiee;
 use aria_coeur::donnees::Dossier;
 use aria_coeur::fenetre::{Etat, taches};
 use aria_coeur::journal;
@@ -119,7 +120,7 @@ struct PosteReel {
     app: AppHandle,
     donnees: PathBuf,
     journal: Dossier,
-    carte: CarteReelle,
+    carte: CarteConfiee,
     releve: Carte,
     /// Le banc d'essai, ouvert à la première passe et gardé jusqu'à la fin.
     banc: Banc,
@@ -407,7 +408,11 @@ pub fn interruption_de_l_assistant(etat: State<'_, Etat>) -> Option<InterrompuVu
 
 /// La réponse à la proposition : remettre le réglage d'avant, ou laisser la carte comme elle est.
 #[tauri::command(async)]
-pub fn reprendre_apres_interruption(etat: State<'_, Etat>, remettre: bool) -> Result<(), String> {
+pub fn reprendre_apres_interruption(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+    remettre: bool,
+) -> Result<(), String> {
     libre()?;
     let donnees = etat.dossier.racine();
     if !remettre {
@@ -422,7 +427,7 @@ pub fn reprendre_apres_interruption(etat: State<'_, Etat>, remettre: bool) -> Re
     let _seule = crate::optimisation::EN_COURS
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let carte = carte_utilisable()?;
+    let carte = CarteConfiee::nouvelle(carte_utilisable()?, &app);
     let reglages = Reglages { gpu: &carte, donnees };
     let Some(vu) = proposition(&reglages) else {
         return Ok(());
@@ -563,7 +568,7 @@ pub fn etat_de_l_assistant(etat: State<'_, Etat>) -> VueAssistant {
 }
 
 fn preparer(app: &AppHandle, dossier: Dossier) -> Result<(Contexte, PosteReel), String> {
-    let carte = carte_utilisable()?;
+    let carte = CarteConfiee::nouvelle(carte_utilisable()?, app);
     let releve = Carte::ouvrir().ok_or("La carte graphique ne répond pas.")?;
     let donnees = dossier.racine().to_path_buf();
     let reglages = Reglages {
