@@ -410,6 +410,7 @@ Ce que le socle ne fournit pas, et que l'appli fait elle-même :
 | `.\build.ps1` | compile (sortie dans `.work\sortie\`) |
 | `.\tools\tester.ps1` | teste |
 | `.\tools\version.ps1` | affiche la version |
+| `.\tools\preparer-version.ps1 -Version X.Y.Z` | prépare la version : numéro, `Cargo.lock`, licences, notes et CHANGELOG ; rien n'est commité |
 | `.\tools\verifier-release.ps1 -Tag vX.Y.Z` | vérifie, avant le tag, les notes, la fiche et les licences (`vX.Y.Z-essai.N` pour une version d'essai) |
 | `.\tools\proteger-depot.ps1` | pose et relit les protections GitHub du dépôt |
 | `.\tools\nettoyer.ps1` | libère la place des compilations (dossiers `target` de Cargo, `.work\sortie`, `.work\release`, `dist`), avec `-Dossier` pour tous les dépôts Aria-* d'un dossier ; montre la place gagnée et demande l'accord |
@@ -444,7 +445,7 @@ voici ce que toute appli y ajoute.
 | Recette | `docs/RECETTE.md`, cochée sur la prerelease avant de la rendre courante |
 | `release.yml` | refait le contrôle des notes, refuse un tag dont le commit n'est pas dans la branche par défaut, construit, joint l'empreinte et l'attestation de provenance, s'arrête au brouillon |
 | Essai à blanc | `gh workflow run Release --ref main` : build, zip et contrôle des notes, sans publication |
-| Zip | contient `fichiers.txt`, la liste exacte que copient l'installation et les mises à jour |
+| Zip | contient `fichiers.txt`, la liste exacte que copient l'installation et les mises à jour ; ce qu'une appli y livre en plus par choix se déclare dans `tools\zip-en-plus.txt`, sinon `publier.ps1` le refuse |
 | Tags `v*` | verrouillés par un ruleset ; un tag poussé par erreur suit le retour arrière décrit dans [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Version d'essai | `X.Y.Z-essai.N`, tag `vX.Y.Z-essai.N` (décision 0014) : mêmes notes (`docs/releases/vX.Y.Z-essai.N.md`) et mêmes contrôles ; `release.yml` la crée en brouillon **et en préversion**, jamais « latest ». Elle se télécharge à la main : aucune version publiée ne la reçoit en mise à jour |
 | Publication | annonce la version à tous les utilisateurs (l'appli lit `releases/latest`) : une prerelease d'abord pour tester sans prévenir |

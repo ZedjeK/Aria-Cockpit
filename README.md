@@ -101,8 +101,9 @@ Si Windows ou ton antivirus bloque l'exe, voir « Si ça ne marche pas ».
 - **« Windows a protégé votre ordinateur »** (SmartScreen) : l'exe n'est pas signé, et Windows se méfie d'un exe qu'il
   voit peu. Clique sur « Informations complémentaires », puis sur « Exécuter quand même ». Le code source complet est
   dans ce dépôt.
-- **L'exe est bloqué sans bouton « Exécuter quand même »** : c'est le « Contrôle intelligent des applications » de
-  Windows 11, voir [Limites à connaître](#limites-à-connaître).
+- **Le contrôle intelligent des applications bloque l'exe** : sur un PC où il est actif, Windows refuse un exe non
+  signé, sans exception possible pour une seule appli. Tant qu'elle n'est pas signée, l'appli ne peut pas s'y lancer.
+  Voir [Limites à connaître](#limites-à-connaître).
 - **L'antivirus met l'exe en quarantaine** : un exe récent et non signé est parfois pris pour suspect. Vérifie d'abord
   qu'il vient de la page des versions de ce dépôt : l'empreinte du zip (`Get-FileHash`) doit être celle du fichier
   `.sha256` publié avec la version, et `gh attestation verify Aria-Cockpit-<version>.zip --repo ZedjeK/Aria-Cockpit`
