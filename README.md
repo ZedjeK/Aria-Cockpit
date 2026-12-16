@@ -823,10 +823,9 @@ bouton de mise à jour, comme ses précédentes versions, puis relance la nouvel
 utilisateur, la 0.31 propose ensuite de s'installer dans `C:\Program Files\Aria-Cockpit`. Si la 0.30 démarrait avec
 Windows, quitte-la et rouvre-la depuis son exe avant de mettre à jour ; la 0.31 demande ensuite, à son premier
 lancement, si elle démarre avec Windows à la place de l'ancienne.
-Si la 0.30
-avait réservé ses données aux administrateurs, la 0.31 rend ce dossier à ton compte (Windows peut te demander ton accord,
-une fois) et désactive les tâches de démarrage de la 0.30, dont celle qui reposait la limite de charge ASUS ou Lenovo à
-chaque ouverture de session. Tes données
+Si la 0.30 avait réservé ses données aux administrateurs, la 0.31 rend ce dossier à ton compte (Windows peut te
+demander ton accord, une fois) et désactive les tâches de démarrage de la 0.30, dont celle qui reposait la limite de
+charge ASUS ou Lenovo à chaque ouverture de session. Tes données
 sont reprises sur place dans `%USERPROFILE%\.Aria-Cockpit` : les réglages (fond animé, recherche de mise à jour) et le
 journal sont repris, après une copie du dossier dans `Sauvegardes\` ; tes profils GPU, tes courbes de ventilation, tes
 sauvegardes, tes rapports et le résultat d'Équilibre restent à leur place. L'assistant de premier lancement dit ce qui a
@@ -888,9 +887,8 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 - **Après ton accord, les actions de la liste se font sans nouvelle demande** jusqu'à la fermeture de l'appli. Un
   programme qui parviendrait à se glisser dans la fenêtre pourrait les demander à sa place : changer les réglages du
   catalogue, piloter les ventilateurs, lancer les mises à jour ou le nettoyage, redémarrer sur le BIOS. Rien au-delà.
-- **Sans les droits, la lecture du PC en sait moins** : la version du TPM s'affiche « ? », l'état des points de
-  restauration n'est pas dit, et sur les portables Dell et HP la limite de charge de la batterie peut ne pas être
-  proposée.
+- **Sans les droits, la lecture du PC en sait moins** : l'état des points de restauration n'est pas dit, et sur les
+  portables Dell et HP la limite de charge de la batterie peut ne pas être proposée.
 - **L'installation ne contrôle pas le fichier qu'elle copie.** Elle recopie l'exe que tu viens de lancer, tel quel :
   aucune empreinte n'est vérifiée (c'est la mise à jour intégrée qui contrôle le SHA-256). Les fichiers installés n'ont
   plus la marque « téléchargé depuis Internet », puisque tu as lancé l'exe et accepté l'installation.
