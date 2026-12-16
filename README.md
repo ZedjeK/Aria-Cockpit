@@ -791,9 +791,9 @@ sans retour possible).
 
 Deux choses ne partent pas toutes seules, si tu les as créées : la tâche planifiée « Aria Cockpit\Profil GPU » du
 réglage GPU gardé au démarrage (fais d'abord « Revenir d'origine » dans l'onglet Curseurs, qui la supprime), et, si tu
-venais de la 0.30, la tâche « Aria Cockpit\Limite de charge » : elle lance toujours une copie de la 0.30, gardée dans
-`C:\Program Files\Aria Cockpit`, qui repose l'ancienne limite (supprime la tâche dans le Planificateur de tâches, puis
-ce dossier).
+venais de la 0.30, la tâche « Aria Cockpit\Limite de charge » : tant qu'elle est active, elle lance une copie de la 0.30,
+gardée dans `C:\Program Files\Aria Cockpit`, qui repose l'ancienne limite (supprime la tâche dans le Planificateur de
+tâches, puis ce dossier).
 
 ## Mises à jour
 
@@ -821,7 +821,8 @@ lancement, si elle démarre avec Windows à la place de l'ancienne.
 La 0.30
 réservait ses données aux administrateurs : la 0.31 rend ce dossier à ton compte (Windows peut te demander ton accord,
 une fois) et désactive les tâches de démarrage de la 0.30. La limite de charge ASUS ou Lenovo qu'elle reposait à chaque
-ouverture de session ne l'est donc plus. Tes données
+ouverture de session ne l'est donc plus. Si ton dossier n'était pas réservé et que cette tâche est encore active, la
+0.31 installée te demande, à un lancement à la main, si elle la désactive ; réponds « Non » pour la garder. Tes données
 sont reprises sur place dans `%USERPROFILE%\.Aria-Cockpit` : les réglages (fond animé, recherche de mise à jour) et le
 journal sont repris, après une copie du dossier dans `Sauvegardes\` ; tes profils GPU, tes courbes de ventilation, tes
 sauvegardes, tes rapports et le résultat d'Équilibre restent à leur place. L'assistant de premier lancement dit ce qui a
@@ -882,10 +883,10 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
   télécharger. L'accord de Windows reste le dernier garde-fou.
 - **Après ton accord, les actions de la liste se font sans nouvelle demande** jusqu'à la fermeture de l'appli. Un
   programme qui parviendrait à se glisser dans la fenêtre pourrait les demander à sa place : changer les réglages du
-  catalogue, piloter les ventilateurs, lancer les mises à jour ou le nettoyage, redémarrer sur le BIOS. Rien au-delà.
-- **Sans les droits, la lecture du PC en sait moins** : la version du TPM s'affiche « ? », l'état des points de
-  restauration n'est pas dit, et sur les portables Dell et HP la limite de charge de la batterie peut ne pas être
-  proposée.
+  catalogue, piloter les ventilateurs, lancer les mises à jour ou le nettoyage, redémarrer sur le BIOS, retirer ou
+  désactiver les tâches laissées par la 0.30. Rien au-delà.
+- **Sans les droits, la lecture du PC en sait moins** : l'état des points de restauration n'est pas dit, et sur les
+  portables Dell et HP la limite de charge de la batterie peut ne pas être proposée.
 - **L'installation ne contrôle pas le fichier qu'elle copie.** Elle recopie l'exe que tu viens de lancer, tel quel :
   aucune empreinte n'est vérifiée (c'est la mise à jour intégrée qui contrôle le SHA-256). Les fichiers installés n'ont
   plus la marque « téléchargé depuis Internet », puisque tu as lancé l'exe et accepté l'installation.

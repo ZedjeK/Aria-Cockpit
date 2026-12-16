@@ -36,6 +36,7 @@ pub(crate) const OPERATIONS: &[(&str, OperationPermanente)] = &[
     (TACHE, regler_la_tache),
     (BIOS, redemarrer_sur_le_bios),
     (DEMARRAGE, reprendre_le_demarrage),
+    (LIMITE_0_30, desactiver_la_limite_0_30),
     (LIMITE, lire_la_limite),
     (mises_a_jour::MAJ_WINDOWS, mises_a_jour::installer_windows),
     (mises_a_jour::MAJ_APPLIS, mises_a_jour::installer_applis),
@@ -60,6 +61,7 @@ const CARTE: &str = "carte-reglage";
 const TACHE: &str = "carte-tache";
 pub(crate) const BIOS: &str = "bios";
 pub(crate) const DEMARRAGE: &str = "demarrage-0-30";
+pub(crate) const LIMITE_0_30: &str = "limite-0-30";
 const LIMITE: &str = "limite-de-charge";
 
 /// Le plus de réglages qu'une demande peut porter, et la longueur de chacun.
@@ -193,6 +195,12 @@ fn reprendre_le_demarrage(client: &Client, donnees: &Value) -> Result<Value, Str
         tache::inscrire(nom_valeur(), &exe, reserve, &arguments).map_err(|e| e.to_string())?;
     }
     ancienne::retirer().map(|()| Value::Null)
+}
+
+/// Désactive la tâche « Limite de charge » de la 0.30, qui relancerait l'ancien exe avec les droits. Rien n'est reçu.
+fn desactiver_la_limite_0_30(_: &Client, donnees: &Value) -> Result<Value, String> {
+    lire_la_demande::<()>(donnees)?;
+    ancienne::desactiver_la_limite().map(|()| Value::Null)
 }
 
 fn redemarrer_sur_le_bios(_: &Client, _: &Value) -> Result<Value, String> {
@@ -541,5 +549,6 @@ mod tests {
         assert!(regler_la_carte(&client(), &json!({ "cible": 12 })).is_err());
         assert!(regler_la_tache(&client(), &json!({ "creer": "oui" })).is_err());
         assert!(reprendre_le_demarrage(&client(), &json!({ "demarrer": true, "exe": "x" })).is_err());
+        assert!(desactiver_la_limite_0_30(&client(), &json!({ "tache": "autre" })).is_err());
     }
 }

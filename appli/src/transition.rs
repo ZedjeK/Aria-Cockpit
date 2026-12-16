@@ -11,7 +11,7 @@ use aria_reglages::windows_tache_0_30 as ancienne;
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Wry};
 
-use crate::droits::{DEMARRAGE, DemandeDeDemarrage, demander};
+use crate::droits::{DEMARRAGE, DemandeDeDemarrage, LIMITE_0_30, demander};
 
 /// Le début du témoin : le même texte que dans tools\transition-030.ps1.
 const TEMOIN: &str = "Aria Cockpit : fichier de transition depuis la 0.30";
@@ -91,34 +91,78 @@ Non : Aria Cockpit ne démarre plus avec Windows.\n\n\
 Windows peut demander ton accord. Dans les deux cas, si l'icône de l'ancienne version est encore près de l'horloge, \
 quitte-la.";
 
-/// La 0.30 démarrait avec Windows par sa propre tâche, qui lance toujours l'ancien exe : à l'ouverture de la fenêtre,
-/// demande quoi en faire. Un greffon, parce que la réponse passe par le processus élevé.
+/// Dans le dossier de données : la tâche « Limite de charge » de la 0.30 est gardée, sur ta réponse.
+const LIMITE_GARDEE: &str = "limite-0.30-gardee";
+
+const QUESTION_LIMITE: &str = "La version 0.30 repose encore la limite de charge de la batterie à chaque ouverture de \
+session, avec son ancien programme et les droits administrateur.\n\n\
+Veux-tu désactiver cette tâche ?\n\n\
+Oui : l'ancien programme ne se lance plus, et sa limite n'est plus reposée. Windows te demande ton accord.\n\
+Non : la tâche reste, et la question ne reviendra pas.";
+
+fn limite_gardee(donnees: &Path) -> bool {
+    donnees.join(LIMITE_GARDEE).is_file()
+}
+
+/// Sans effet si le dossier ne s'écrit pas : la question reviendra.
+fn garder_la_limite(donnees: &Path) {
+    let _ = ecrire_neuf(
+        &donnees.join(LIMITE_GARDEE),
+        "Tâche « Limite de charge » de la 0.30 gardée.\n",
+    );
+}
+
+/// La 0.30 a laissé des tâches qui lancent toujours son ancien exe : à l'ouverture de la fenêtre, demande quoi en
+/// faire. Un greffon, parce que la réponse passe par le processus élevé.
 pub fn greffon() -> TauriPlugin<Wry> {
     Builder::new("reprise-0-30")
         .setup(|app, _| {
             // Un lancement à la main seulement : jamais à l'ouverture de session ni pour quitter.
             if std::env::args().len() == 1 {
                 let app = app.clone();
-                std::thread::spawn(move || reprendre_le_demarrage(&app));
+                std::thread::spawn(move || reprendre_les_taches(&app));
             }
             Ok(())
         })
         .build()
 }
 
-/// Rien n'est changé sans réponse, et seul l'exe installé pose la question.
-fn reprendre_le_demarrage(app: &AppHandle) {
+/// Rien n'est changé sans réponse, et seul l'exe installé pose les questions, l'une après l'autre.
+fn reprendre_les_taches(app: &AppHandle) {
     let Ok(exe) = aria_reglages::windows_gpu::exe_installe() else {
         return;
     };
-    if !exe.parent().is_some_and(|d| d.ends_with(DOSSIER)) || !ancienne::existe() {
+    if !exe.parent().is_some_and(|d| d.ends_with(DOSSIER)) {
         return;
     }
+    if ancienne::existe() {
+        reprendre_le_demarrage(app, &exe);
+    }
+    if let Some(donnees) = crate::deverrouillage::dossier_de_donnees()
+        && !limite_gardee(&donnees)
+        && ancienne::limite_active()
+    {
+        reprendre_la_limite(app, &donnees);
+    }
+}
+
+fn reprendre_la_limite(app: &AppHandle, donnees: &Path) {
+    if !boite(QUESTION_LIMITE, true) {
+        garder_la_limite(donnees);
+    } else if let Err(raison) = demander::<()>(app, LIMITE_0_30, &()) {
+        boite(
+            &format!("La tâche de la 0.30 n'a pas pu être désactivée : {raison}"),
+            false,
+        );
+    }
+}
+
+fn reprendre_le_demarrage(app: &AppHandle, exe: &Path) {
     let demarrer = boite(QUESTION, true);
     // La tâche élevée par le processus élevé ; l'entrée de l'appli, dans le compte, par l'interface.
     let bilan = demander::<()>(app, DEMARRAGE, &DemandeDeDemarrage { demarrer }).and_then(|()| {
         if demarrer {
-            aria_coeur::demarrage::windows::inscrire(&exe).map_err(|e| e.to_string())
+            aria_coeur::demarrage::windows::inscrire(exe).map_err(|e| e.to_string())
         } else {
             Ok(())
         }
@@ -180,6 +224,14 @@ mod tests {
         assert_eq!(infos.lines().next(), Some("Aria-Cockpit 0.31.0"));
         // La deuxième fois, il n'y a plus rien à faire.
         assert!(!finir_dans(t.path(), "0.31.0").unwrap());
+    }
+
+    #[test]
+    fn le_refus_de_desactiver_la_limite_se_retient() {
+        let t = tempfile::tempdir().unwrap();
+        assert!(!limite_gardee(t.path()));
+        garder_la_limite(t.path());
+        assert!(limite_gardee(t.path()));
     }
 
     #[test]
