@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::systeme::Issue;
 
@@ -216,7 +216,7 @@ pub fn dernier_message(sortie: &str) -> String {
 
 // ─── Le code de sortie ───────────────────────────────────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Statut {
     Installee,
@@ -706,7 +706,7 @@ pub fn notes(id: &str, source: Option<&str>) -> Notes {
 }
 
 /// Ce qu'une mise à jour a donné.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Resultat {
     pub id: String,

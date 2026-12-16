@@ -10,7 +10,7 @@ use time::OffsetDateTime;
 use time::macros::datetime;
 
 use crate::gpu::Gpu;
-use crate::systeme::{Donnee, Issue, Ruche, Systeme};
+use crate::systeme::{Confie, Donnee, Issue, Ruche, Systeme};
 
 type Cle = (u8, String, String);
 
@@ -42,6 +42,9 @@ pub(crate) struct Etat {
     pub(crate) gpu_tache: bool,
     pub(crate) gpu_tache_impossible: bool,
     pub(crate) gpu_refuse_la_puissance: bool,
+    /// Comme l'interface sans droits : `Some(true)` confie et réussit, `Some(false)` l'accord est refusé.
+    pub(crate) accord: Option<bool>,
+    pub(crate) confies: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -292,6 +295,19 @@ impl Systeme for Faux {
     fn regler_hibernation(&self, active: bool) -> Issue {
         self.etat().hibernation = active.then_some(8 << 30);
         Ok(())
+    }
+
+    fn confier(&self, _: &str, valeurs: &[(String, String)]) -> Option<Issue<Confie>> {
+        let accord = self.etat().accord?;
+        if !accord {
+            return Some(Err("refusé dans la fenêtre de Windows".to_owned()));
+        }
+        self.etat().confies.extend_from_slice(valeurs);
+        Some(Ok(Confie {
+            point_cree: true,
+            point_message: "Point créé.".to_owned(),
+            issues: valeurs.iter().map(|_| Ok(())).collect(),
+        }))
     }
 
     fn commande_service(&self, arguments: &[&str]) -> Issue {

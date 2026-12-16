@@ -65,10 +65,10 @@ tension ou la puissance de la carte, et mesurer le ray tracing ou le DLSS dans s
 - **Windows 11, en 64 bits.** Sur un PC ARM, l'exe peut tourner par l'émulation de Windows, sans garantie.
 - **WebView2**, le moteur d'affichage de Windows, déjà présent sur Windows 11 (s'il manque, voir « Si ça ne marche
   pas »). Rien d'autre à installer.
-- **Les droits administrateur.** Aria Cockpit écrit dans le registre de la machine, les services, le pilote NVIDIA et
-  les tâches planifiées : Windows te demande ton accord à chaque lancement à la main. Utilise un compte administrateur
-  de Windows : si un autre compte valide la demande, les réglages propres à l'utilisateur (souris, Mode Jeu…)
-  s'appliquent à ce compte-là.
+- **Un compte administrateur de Windows.** La fenêtre s'ouvre sans les droits. Windows te demande ton accord à la
+  première action qui en a besoin (registre de la machine, services, carte graphique, ventilateurs, mises à jour,
+  nettoyage de Windows…), puis plus jusqu'à la fermeture de l'appli. Tes réglages de compte (souris, Mode Jeu…) sont
+  écrits dans ton compte, même si un autre administrateur donne l'accord.
 - **Une carte NVIDIA** pour le Réglage GPU, le banc d'essai, la ventilation et la lecture en direct de la carte. Les
   autres pages servent sur tout PC.
 
@@ -79,8 +79,8 @@ tension ou la puissance de la carte, et mesurer le ray tracing ou le DLSS dans s
    `fichiers.txt`, la liste de ce que l'installation copie.
 2. Décompresse d'abord le zip en entier : clic droit, « Extraire tout ». Lancé depuis l'aperçu du zip dans
    l'Explorateur, l'exe ne s'installe pas : il te demande de décompresser d'abord.
-3. Lance `Aria-Cockpit.exe` depuis le dossier obtenu et accepte la demande de Windows (droits administrateur).
-   L'appli s'installe avant de s'ouvrir :
+3. Lance `Aria-Cockpit.exe` depuis le dossier obtenu. L'appli propose de s'installer avant de s'ouvrir, et Windows
+   demande ton accord pour l'installation :
    - **Installer** range l'exe et les fichiers de `fichiers.txt` dans `C:\Program Files\Aria-Cockpit`, garde la version
      déjà installée, s'il y en a une, dans le sous-dossier `versions`, puis relance l'appli depuis là. La case « Créer
      un raccourci sur le Bureau », décochée d'office, ajoute un raccourci sur ton Bureau seulement ; un raccourci du
@@ -91,9 +91,9 @@ tension ou la puissance de la carte, et mesurer le ray tracing ou le DLSS dans s
 
 Il n'y a pas d'usage sans installation : un exe lancé hors de son dossier propose toujours de s'installer.
 
-Pourquoi `Program Files` : Aria Cockpit tourne toujours avec les droits administrateur, et seuls les administrateurs
-modifient ce dossier. Un programme lancé sans droits ne peut donc pas y remplacer l'exe. Avant de copier, l'appli
-vérifie les droits du dossier, et elle refuse de travailler avec les droits administrateur s'il est plus ouvert.
+Pourquoi `Program Files` : ce qui exige les droits administrateur est fait par le même exe, et seuls les
+administrateurs modifient ce dossier. Un programme lancé sans droits ne peut donc pas y remplacer l'exe. Avant de
+copier, l'appli vérifie les droits du dossier, et elle refuse de travailler avec les droits s'il est plus ouvert.
 
 Si Windows ou ton antivirus bloque l'exe, voir « Si ça ne marche pas ».
 
@@ -106,6 +106,9 @@ Si Windows ou ton antivirus bloque l'exe, voir « Si ça ne marche pas ».
 - **« Windows a protégé votre ordinateur »** (SmartScreen) : l'exe n'est pas signé, et Windows se méfie d'un exe qu'il
   voit peu. Clique sur « Informations complémentaires », puis sur « Exécuter quand même ». Le code source complet est
   dans ce dépôt.
+- **Le contrôle intelligent des applications bloque l'exe** : sur un PC où il est actif, Windows refuse un exe non
+  signé, sans exception possible pour une seule appli. Tant qu'elle n'est pas signée, l'appli ne peut pas s'y lancer.
+  Voir [Limites à connaître](#limites-à-connaître).
 - **L'antivirus met l'exe en quarantaine** : un exe récent et non signé est parfois pris pour suspect. Vérifie d'abord
   qu'il vient de la page des versions de ce dépôt : l'empreinte du zip (`Get-FileHash`) doit être celle du fichier
   `.sha256` publié avec la version, et `gh attestation verify Aria-Cockpit-<version>.zip --repo ZedjeK/Aria-Cockpit`
@@ -350,7 +353,8 @@ atteinte avec moins de tension, donc moins de watts, de chaleur et de bruit.
 - **Appliquer** pose le réglage après la confirmation (avant → après) et une sauvegarde de l'état d'avant.
 - **Garder au démarrage de Windows** : la tâche planifiée « Aria Cockpit\Profil GPU » réapplique le réglage à chaque
   ouverture de session (Aria Cockpit en mode silencieux, droits administrateur, sans fenêtre). Elle demande l'appli
-  installée dans `Program Files`. Sans cette case, le réglage s'efface au prochain redémarrage.
+  installée dans `Program Files`, et que ce soit ton compte qui donne l'accord. Sans cette case, le réglage s'efface au
+  prochain redémarrage.
 - **Revenir d'origine** remet la carte à ses **valeurs d'usine** (limite de puissance par défaut lue sur la carte, sans
   plafond ni décalage) et supprime la tâche. Une limite posée avant par un autre outil (NVIDIA App, Afterburner) ne
   compte pas comme origine ; elle reste dans la sauvegarde « Avant réglage GPU », que la page Restauration peut
@@ -582,8 +586,7 @@ de la 0.30 ; sur un écran 16:9, ils restent comparables.
   limite d'images du pilote, 60 ou 30 FPS) est signalée « plafonnée » : la carte n'y est pas mesurée à fond. Le temps
   passé hors du premier plan est noté aussi : le pilote bride alors la fenêtre.
 - **Rapport** : le banc écrit son rapport (carte, pilote, contexte, résultats, erreurs) en JSON sur sa sortie standard,
-  que l'appli lit. Il n'écrit aucun fichier : il peut tourner avec les droits administrateur, et ne doit rien écrire à
-  un chemin reçu de l'extérieur.
+  que l'appli lit. Il n'écrit aucun fichier, et ne doit rien écrire à un chemin reçu de l'extérieur.
 - **Contrôles de stabilité** (`--calcul`, `--vram`, `--tenseurs`, `--transitions`), dans une petite fenêtre au lieu du
   rendu 3D. Le calcul vérifié fait faire à un million de fils la même longue chaîne de multiplications-additions, et
   compare chaque résultat à celui de la première exécution. Le test mémoire écrit 70 % de la mémoire vidéo libre, sans
@@ -735,19 +738,21 @@ une ligne.
 ### Démarrer avec Windows
 
 Dans la page Paramètres ou dans le menu de l'icône, **« Démarrer avec Windows »** (désactivé par défaut) lance Aria
-Cockpit à chaque ouverture de session, rangé dans son icône, sans fenêtre. Aria Cockpit tourne avec les droits
-administrateur : Windows ne lance pas ainsi un exe qui les demande par une entrée du registre. Une tâche planifiée, aux
-privilèges les plus élevés et sans fenêtre de confirmation, lance donc l'exe de `C:\Program Files\Aria-Cockpit` à
-l'ouverture de session, sur batterie comme sur secteur. Désactiver l'option supprime la tâche.
+Cockpit à chaque ouverture de session, rangé dans son icône, sans fenêtre : une entrée du registre lance la fenêtre
+sans droits, et une tâche planifiée, aux privilèges les plus élevés, lance à côté d'elle le processus qui fait ce qui
+les exige. Aucune demande de Windows n'apparaît alors à l'ouverture de session. Cocher ou décocher l'option demande
+ton accord. Désactiver l'option supprime la tâche.
 
 - **Courbe de ventilation** : avec « Relancer la courbe à chaque ouverture d'Aria Cockpit », elle repart avec la
-  session.
+  session. Si tu lances l'appli à la main, Windows demande alors ton accord dès l'ouverture.
 - **Réglage GPU** : rien ne change, il est réappliqué par sa propre tâche (« Garder au démarrage », page Réglage GPU).
 
 ## Version console
 
 La version console est dans le même exe, sans fenêtre : elle suit le même parcours que la page Optimisation, avec les
-mêmes réglages, les mêmes sauvegardes et le même point de restauration. Elle ouvre sa propre console :
+mêmes réglages, les mêmes sauvegardes et le même point de restauration. Pour régler ou restaurer, elle demande les
+droits administrateur à Windows et doit être installée dans `Program Files` ; la simulation et l'aide s'en passent. Elle
+ouvre sa propre console :
 
 ```text
 Aria-Cockpit.exe --console                       Diagnostic, état des réglages, choix par numéros, application
@@ -803,7 +808,8 @@ Paramètres, coupe cette recherche.
 
 Quand une version plus récente existe, un bandeau « Mise à jour disponible » s'affiche en haut de la fenêtre ; « Voir »
 ouvre le détail et les notes de version. Rien ne se télécharge ni ne s'installe sans ton clic sur « Installer la mise à
-jour ». L'appli télécharge alors le zip de la version depuis la release de ce dépôt, en HTTPS, vérifie sa taille et son
+jour » ; Windows demande ton accord. L'appli télécharge alors le zip de la version depuis la release de ce dépôt, en
+HTTPS, vérifie sa taille et son
 empreinte SHA-256, garde la version actuelle dans `C:\Program Files\Aria-Cockpit\versions\`, met la nouvelle à sa place
 et se relance. Si l'assistant du Réglage GPU est en cours, la mise à jour est refusée : réessaie quand il a fini.
 
@@ -817,7 +823,10 @@ bouton de mise à jour, comme ses précédentes versions, puis relance la nouvel
 utilisateur, la 0.31 propose ensuite de s'installer dans `C:\Program Files\Aria-Cockpit`. Si la 0.30 démarrait avec
 Windows, quitte-la et rouvre-la depuis son exe avant de mettre à jour ; la 0.31 demande ensuite, à son premier
 lancement, si elle démarre avec Windows à la place de l'ancienne.
-Tes données
+La 0.30
+réservait ses données aux administrateurs : la 0.31 rend ce dossier à ton compte (Windows peut te demander ton accord,
+une fois) et désactive les tâches de démarrage de la 0.30. La limite de charge ASUS ou Lenovo qu'elle reposait à chaque
+ouverture de session ne l'est donc plus. Tes données
 sont reprises sur place dans `%USERPROFILE%\.Aria-Cockpit` : les réglages (fond animé, recherche de mise à jour) et le
 journal sont repris, après une copie du dossier dans `Sauvegardes\` ; tes profils GPU, tes courbes de ventilation, tes
 sauvegardes, tes rapports et le résultat d'Équilibre restent à leur place. L'assistant de premier lancement dit ce qui a
@@ -827,9 +836,10 @@ portables ASUS et Lenovo, la version « légère » et le zip « autonome », `A
 
 ## Sécurité
 
-- **Droits** : l'appli tourne toujours avec les droits administrateur (son manifeste les demande), et s'installe pour
-  cela dans `C:\Program Files\Aria-Cockpit`. Un programme élevé fait ce qu'il veut de la machine : c'est la limite du
-  modèle de droits de Windows.
+- **Droits** : la fenêtre tourne sans les droits administrateur. Ce qui les exige est fait par un second processus du
+  même exe, installé dans `C:\Program Files\Aria-Cockpit`, lancé avec ton accord et arrêté avec l'appli. Il n'a qu'une
+  liste fermée d'opérations, ne reçoit ni chemin, ni commande, ni clé de registre, et revérifie ce qu'il reçoit : le
+  détail est dans [docs/FICHE.md](docs/FICHE.md).
 - **Données traitées comme non fiables** : `%USERPROFILE%\.Aria-Cockpit` est lisible et modifiable par un programme
   lancé sous ton compte. L'appli n'y charge aucun code, n'y lance aucune commande, et valide chaque valeur qu'elle y lit
   avant de s'en servir.
@@ -855,6 +865,11 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 - **L'exe n'est pas signé.** Windows SmartScreen peut afficher un avertissement au premier lancement. La signature par
   la SignPath Foundation est prévue ([docs/POLITIQUE-SIGNATURE.md](docs/POLITIQUE-SIGNATURE.md)) ; tant qu'elle n'est
   pas active, l'exe reste non signé.
+- **Le Contrôle intelligent des applications peut bloquer l'exe.** Quand cette protection de Windows 11 est active
+  (Sécurité Windows, « Contrôle des applications et du navigateur »), elle refuse un exe non signé qu'elle ne connaît
+  pas, sans bouton pour passer outre : Aria Cockpit ne peut alors pas se lancer. Microsoft ne prévoit aucune exception
+  application par application
+  ([sa FAQ](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)).
 - **L'empreinte du zip ne dit pas qui a publié le fichier.** Elle vient de GitHub, comme le fichier : elle prouve qu'il
   est arrivé intact, pas que la release est bien celle de l'auteur. Cette garantie-là repose sur le compte GitHub de
   l'auteur, sur les releases immuables (une version publiée ne change plus de fichiers et son tag ne bouge plus ; les
@@ -867,9 +882,15 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 - **Un programme lancé sous le même compte peut lire et modifier le dossier de données.** Aria Cockpit ne garde aucun
   secret, donc rien de confidentiel n'y est exposé, mais ses réglages et ses profils y sont lisibles. C'est pour cela
   qu'elle traite ce dossier comme non fiable et que son exe est dans `Program Files`.
-- **Un programme élevé fait ce qu'il veut de la machine.** Le premier lancement, depuis le zip décompressé, est élevé
-  depuis un dossier que ton profil peut modifier : décompresse le zip dans un dossier à toi, et ne lance que l'exe que
-  tu viens de télécharger. L'accord de Windows reste le dernier garde-fou.
+- **Un programme élevé fait ce qu'il veut de la machine.** La copie qui installe tourne avec les droits, depuis un
+  dossier que ton profil peut modifier : décompresse le zip dans un dossier à toi, et ne lance que l'exe que tu viens de
+  télécharger. L'accord de Windows reste le dernier garde-fou.
+- **Après ton accord, les actions de la liste se font sans nouvelle demande** jusqu'à la fermeture de l'appli. Un
+  programme qui parviendrait à se glisser dans la fenêtre pourrait les demander à sa place : changer les réglages du
+  catalogue, piloter les ventilateurs, lancer les mises à jour ou le nettoyage, redémarrer sur le BIOS. Rien au-delà.
+- **Sans les droits, la lecture du PC en sait moins** : la version du TPM s'affiche « ? », l'état des points de
+  restauration n'est pas dit, et sur les portables Dell et HP la limite de charge de la batterie peut ne pas être
+  proposée.
 - **L'installation ne contrôle pas le fichier qu'elle copie.** Elle recopie l'exe que tu viens de lancer, tel quel :
   aucune empreinte n'est vérifiée (c'est la mise à jour intégrée qui contrôle le SHA-256). Les fichiers installés n'ont
   plus la marque « téléchargé depuis Internet », puisque tu as lancé l'exe et accepté l'installation.

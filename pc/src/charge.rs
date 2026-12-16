@@ -2,14 +2,16 @@
 //! Aria n'installe ni ne pilote aucun pilote de fabricant (décision de la migration). Ici le modèle ; la lecture du
 //! BIOS est dans `inventaire`, l'écriture dans la crate `reglages`.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+use crate::profil::Profil;
 
 /// Une batterie qui reste pleine s'use, surtout au chaud.
 pub const POURQUOI: &str = "Une batterie lithium-ion qui reste chargée à 100 %, surtout au chaud, perd sa capacité bien \
 plus vite. C'est le cas d'un portable de jeu branché en permanence.";
 
 /// Les fabricants dont Aria sait régler la limite.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fabricant {
     Dell,
     Hp,
@@ -36,6 +38,15 @@ pub fn fabricant(constructeur: &str) -> Option<Fabricant> {
     } else {
         None
     }
+}
+
+/// Le fabricant dont la limite reste à lire : un portable Dell ou HP dont le BIOS n'a rien dit. Sans les droits, ce
+/// silence ne veut pas dire qu'il n'expose rien : à l'appelant de le savoir.
+#[must_use]
+pub fn a_lire(profil: &Profil) -> Option<Fabricant> {
+    (profil.portable() && profil.limite_de_charge.is_none())
+        .then(|| fabricant(&profil.machine.fabricant))
+        .flatten()
 }
 
 /// Où régler la limite quand Aria ne le fait pas.
@@ -82,7 +93,7 @@ pub const DELL_REPRISE: &str = "CustomChargeStart";
 pub const DELL_ARRET: &str = "CustomChargeStop";
 
 /// Le mode de charge d'un BIOS Dell. Les seuils ne comptent qu'en mode personnalisé.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModeDell {
     pub mode: String,
     pub reprise: u32,
@@ -210,7 +221,7 @@ pub fn hp_recevable(valeur: &str) -> bool {
 }
 
 /// Ce que le BIOS dit de la charge.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LimiteDeCharge {
     pub fabricant: Fabricant,
@@ -292,6 +303,20 @@ mod tests {
         assert!(conseil("ASUSTeK COMPUTER INC.", "G14").contains("MyASUS"));
         assert!(conseil("LENOVO", "ThinkPad X1").contains("seuils"));
         assert!(conseil("Inconnu", "").contains("BIOS"));
+    }
+
+    #[test]
+    fn seul_un_portable_dell_ou_hp_sans_reponse_reste_a_lire() {
+        let mut profil = Profil::default();
+        profil.machine.fabricant = "Dell Inc.".to_owned();
+        assert_eq!(a_lire(&profil), None, "une tour n'a pas de batterie à ménager");
+        profil.machine.genre = crate::profil::GenreMachine::Portable;
+        assert_eq!(a_lire(&profil), Some(Fabricant::Dell));
+        profil.limite_de_charge = Some(LimiteDeCharge::chez_dell(ModeDell::recommande(), false));
+        assert_eq!(a_lire(&profil), None);
+        profil.limite_de_charge = None;
+        profil.machine.fabricant = "LENOVO".to_owned();
+        assert_eq!(a_lire(&profil), None);
     }
 
     #[test]

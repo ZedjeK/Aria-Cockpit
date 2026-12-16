@@ -354,7 +354,7 @@ fn service(
     motif: &'static str,
     sans_objet: Option<String>,
 ) -> Service {
-    let mut fiche = fiche(&format!("service.{service}"), nom);
+    let mut fiche = fiche(&format!("service.{service}"), nom).avec_les_droits();
     fiche.coche = coche;
     Service {
         fiche,
@@ -383,6 +383,8 @@ pub(crate) fn reglages(profil: &Profil, systeme: &dyn Systeme) -> Vec<Box<dyn Re
         fiche.redemarrage = id == "privacy.startwebsearch";
         fiche.coche = id != "privacy.deliveryoptimization";
         fiche.cache_si_sans_objet = recall;
+        // La ruche de la machine, et les stratégies, même celles du compte, ne s'écrivent qu'avec les droits.
+        fiche.droits = ruche == Ruche::Machine || cle.contains(r"\Policies\");
         tous.push(Box::new(Dword {
             fiche,
             ruche,
@@ -396,9 +398,11 @@ pub(crate) fn reglages(profil: &Profil, systeme: &dyn Systeme) -> Vec<Box<dyn Re
                 .then(|| "Recall absent (PC Copilot+ uniquement)".to_owned()),
         }));
     }
-    let groupe = |id: &str, nom: &str, parties, motif, coupe, actif| {
+    let groupe = |id: &str, nom: &str, parties: &'static [Partie], motif, coupe, actif| {
+        let mut fiche = fiche(id, nom);
+        fiche.droits = parties.iter().any(|(cle, ..)| cle.contains(r"\Policies\"));
         Box::new(Groupe {
-            fiche: fiche(id, nom),
+            fiche,
             parties,
             motif,
             coupe,

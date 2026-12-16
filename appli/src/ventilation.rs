@@ -1,7 +1,7 @@
-//! La ventilation côté appli : la courbe tourne dans un processus à part (`--ventilation`), lancé avec les droits de
-//! l'appli. Il tient les ventilateurs une seconde après l'autre et les rend au pilote NVIDIA dès que son entrée se
-//! ferme : quand la personne rend la main, quand l'appli se ferme, et même quand elle plante. La page ne décide de
-//! rien : elle demande, et lit ce que la courbe fait.
+//! La ventilation : la courbe tourne dans un processus à part (`--ventilation`), lancé par le processus élevé. Il tient
+//! les ventilateurs une seconde après l'autre et les rend au pilote NVIDIA dès que son entrée se ferme : quand la
+//! personne rend la main, quand l'appli se ferme, et même quand elle plante. L'interface garde le choix et le journal,
+//! demande, et suit sans trace (décision 0019 du socle). La page ne décide de rien.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -10,8 +10,10 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use aria_coeur::canal::Client;
 use aria_coeur::donnees::Dossier;
 use aria_coeur::fenetre::Etat;
+use aria_coeur::fenetre::droits::interroger_eleve;
 use aria_coeur::journal;
 use aria_reglages::ventilation::boucle::Ventilateurs;
 use aria_reglages::ventilation::boucle::{DEMANDE_MAX, Demande, Message, PAS, Releve, servir};
@@ -20,14 +22,24 @@ use aria_reglages::ventilation::fichiers_de_courbes::{self, Choix, nom_valide};
 use aria_reglages::windows_gpu::exe_installe;
 use aria_reglages::windows_ventilateurs::{Capacites, VraisVentilateurs};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Manager, RunEvent, State, Wry};
+
+use crate::droits::demander;
 
 /// L'argument par lequel l'appli relance son exe pour tenir la courbe.
 pub const ARGUMENT: &str = "--ventilation";
 /// Le temps que le processus de la courbe a pour dire qu'il est prêt, ou pour rendre les ventilateurs.
 const ATTENTE: Duration = Duration::from_secs(8);
 const LIGNE_MAX: u64 = 4096;
+
+pub(crate) const DEMARRER: &str = "ventilation-demarrer";
+pub(crate) const SUIVRE: &str = "ventilation-suivre";
+pub(crate) const ARRETER: &str = "ventilation-arreter";
+pub(crate) const RENDRE: &str = "ventilation-rendre";
+/// Le temps laissé au processus élevé de l'ouverture de session pour se montrer.
+const ATTENTE_OUVERTURE: Duration = Duration::from_secs(30);
 
 /// Un point d'une courbe, tel que la page le lit et l'écrit.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -107,14 +119,10 @@ pub struct VueVentilation {
     pub note: Option<String>,
 }
 
-struct Tenue {
-    enfant: Child,
-    entree: ChildStdin,
-}
-
 #[derive(Default)]
 struct Partage {
-    tenue: Option<Tenue>,
+    /// Le processus élevé tient une courbe.
+    tenue: bool,
     en_place: Option<EnPlace>,
     releve: Option<Releve>,
     echec: Option<String>,
@@ -149,7 +157,7 @@ pub fn courbe_en_place() -> Option<String> {
 
 /// La courbe tourne-t-elle ?
 pub fn en_cours() -> bool {
-    avec(|p| p.tenue.is_some())
+    avec(|p| p.tenue)
 }
 
 /// L'icône de notification dit ce que fait la courbe : pleine tant qu'elle tient les ventilateurs, orange quand elle
@@ -265,21 +273,49 @@ pub fn enfant() -> ExitCode {
     }
 }
 
-// ─── L'appli face au processus ───────────────────────────────────────────────────────────────────────────────────
+// ─── Côté processus élevé ────────────────────────────────────────────────────────────────────────────────────────
 
-/// Rend les ventilateurs au pilote depuis l'appli elle-même : le processus de la courbe n'a pas pu le faire.
-fn rendre_soi_meme() -> Result<(), String> {
+struct Tenue {
+    enfant: Child,
+    entree: ChildStdin,
+}
+
+/// Ce que le processus de la courbe fait, tel que l'interface le relit.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct EtatTenu {
+    tourne: bool,
+    releve: Option<Releve>,
+    /// Pourquoi la courbe s'est arrêtée sans qu'on le lui demande.
+    fin: Option<String>,
+}
+
+static TENUE: Mutex<Option<Tenue>> = Mutex::new(None);
+/// La génération de la courbe suivie, et son état.
+static TENU: Mutex<(u64, Option<EtatTenu>)> = Mutex::new((0, None));
+
+fn tenue() -> MutexGuard<'static, Option<Tenue>> {
+    TENUE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn tenu() -> MutexGuard<'static, (u64, Option<EtatTenu>)> {
+    TENU.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Rend les ventilateurs au pilote : le processus de la courbe n'a pas pu le faire.
+fn rendre_ici() -> Result<(), String> {
     VraisVentilateurs::ouvrir()?.rendre()
 }
 
-fn lire_la_sortie(
-    enfant_sortie: std::process::ChildStdout,
-    generation: u64,
-    premier: mpsc::Sender<Message>,
-    donnees: PathBuf,
-    dossier: Dossier,
-) {
-    let mut lecteur = BufReader::new(enfant_sortie);
+fn noter_l_etat(generation: u64, changer: impl FnOnce(&mut EtatTenu)) -> bool {
+    let mut suivi = tenu();
+    if suivi.0 != generation {
+        return false;
+    }
+    suivi.1.as_mut().map(changer).is_some()
+}
+
+fn lire_la_sortie(sortie: std::process::ChildStdout, generation: u64, premier: mpsc::Sender<Message>) {
+    let mut lecteur = BufReader::new(sortie);
     let mut annonce = Some(premier);
     let mut fini = false;
     loop {
@@ -301,63 +337,34 @@ fn lire_la_sortie(
             continue;
         }
         match message {
-            Message::Releve(releve) => avec(|p| {
-                if p.generation == generation {
-                    p.releve = Some(releve);
-                }
-            }),
+            Message::Releve(releve) => {
+                noter_l_etat(generation, |e| e.releve = Some(releve));
+            }
             Message::Fin { erreur } => {
                 fini = true;
-                fin_inattendue(generation, erreur, &donnees, &dossier);
+                noter_l_etat(generation, |e| {
+                    e.tourne = false;
+                    e.fin = erreur.or_else(|| Some("La courbe s'est arrêtée.".to_owned()));
+                });
                 break;
             }
             Message::Pret { .. } => {}
         }
     }
-    if !fini {
-        // Le processus a disparu sans rien dire : les ventilateurs peuvent être restés en manuel.
-        let rendu = rendre_soi_meme();
-        let texte = match rendu {
+    // Le processus a disparu sans rien dire : les ventilateurs peuvent être restés en manuel.
+    if !fini && tenu().0 == generation {
+        let texte = match rendre_ici() {
             Ok(()) => "Le processus de la courbe s'est arrêté ; les ventilateurs ont été rendus au pilote."
                 .to_owned(),
             Err(e) => format!(
                 "Le processus de la courbe s'est arrêté et les ventilateurs ne sont pas revenus au pilote. {e}"
             ),
         };
-        fin_inattendue(generation, Some(texte), &donnees, &dossier);
+        noter_l_etat(generation, |e| {
+            e.tourne = false;
+            e.fin = Some(texte);
+        });
     }
-}
-
-/// La courbe s'est arrêtée sans qu'on le lui demande : elle reste à relancer au prochain lancement.
-fn fin_inattendue(generation: u64, erreur: Option<String>, donnees: &Path, dossier: &Dossier) {
-    let courante = avec(|p| {
-        if p.generation != generation {
-            return false;
-        }
-        p.generation += 1;
-        p.en_place = None;
-        p.releve = None;
-        p.echec = erreur
-            .clone()
-            .or_else(|| Some("La courbe s'est arrêtée.".to_owned()));
-        // Le processus est fini ou va l'être : rien à tuer, mais à attendre pour ne pas laisser de zombie.
-        if let Some(mut tenue) = p.tenue.take() {
-            let _ = tenue.enfant.wait();
-        }
-        true
-    });
-    if !courante {
-        return;
-    }
-    let _ = Choix::noter_l_arret(donnees, false);
-    consigner(
-        dossier,
-        &format!(
-            "courbe arrêtée : {}",
-            erreur.as_deref().unwrap_or("sans raison donnée"),
-        ),
-    );
-    montrer_dans_l_icone();
 }
 
 /// Attend la fin du processus, puis le tue s'il ne vient pas.
@@ -372,77 +379,27 @@ fn attendre(enfant: &mut Child) {
     let _ = enfant.kill();
     let _ = enfant.wait();
     // Tué avant d'avoir rendu la main : on la rend nous-mêmes.
-    let _ = rendre_soi_meme();
+    let _ = rendre_ici();
 }
 
-/// Arrête la courbe et rend les ventilateurs au pilote. Rien à faire si elle ne tourne pas.
-fn arreter(donnees: &Path, par_la_personne: bool, dossier: &Dossier) {
-    let tenue = avec(|p| {
-        p.generation += 1;
-        p.en_place = None;
-        p.releve = None;
-        p.tenue.take()
-    });
-    let Some(Tenue { mut enfant, entree }) = tenue else {
-        return;
-    };
-    // Fermer l'entrée est la demande d'arrêt : le processus rend la main au pilote avant de partir.
-    drop(entree);
-    attendre(&mut enfant);
-    let _ = Choix::noter_l_arret(donnees, par_la_personne);
-    consigner(
-        dossier,
-        if par_la_personne {
-            "courbe arrêtée : ventilateurs rendus au pilote"
-        } else {
-            "appli fermée : ventilateurs rendus au pilote"
-        },
-    );
-    montrer_dans_l_icone();
+/// Arrête la courbe tenue, ventilateurs rendus. Joué aussi quand l'interface disparaît.
+pub(crate) fn arreter_la_tenue() {
+    {
+        let mut suivi = tenu();
+        suivi.0 += 1;
+        suivi.1 = None;
+    }
+    let en_route = tenue().take();
+    if let Some(Tenue { mut enfant, entree }) = en_route {
+        // Fermer l'entrée est la demande d'arrêt : le processus rend la main au pilote avant de partir.
+        drop(entree);
+        attendre(&mut enfant);
+    }
 }
 
 /// Lance le processus, lui donne la courbe et attend qu'il dise qu'il la tient.
-fn demarrer(
-    nom: &str,
-    points: &[Point],
-    garder: bool,
-    donnees: &Path,
-    dossier: &Dossier,
-) -> Result<(), String> {
-    if !nom_valide(nom) {
-        return Err("Donne un nom de 1 à 60 caractères.".to_owned());
-    }
-    verifier(points)?;
-    let exe = programme()?;
-    capacites()?;
-    let _seule = une_operation();
-    arreter(donnees, true, dossier);
-    // Noté avant de démarrer : si l'appli s'arrête brutalement, le prochain lancement rendra la main au pilote.
-    let choix = Choix {
-        name: nom.trim().to_owned(),
-        points: points.to_vec(),
-        active: true,
-        resume: garder,
-    };
-    choix.enregistrer(donnees)?;
-    let issue = lancer(&exe, nom.trim(), points, garder, donnees, dossier);
-    if let Err(e) = &issue {
-        // Refusée d'emblée par la carte : inutile de la retenter à chaque lancement.
-        let _ = Choix::noter_l_arret(donnees, true);
-        // Sans le nom de la courbe : le journal n'écrit rien de ce que la personne a saisi (contrat).
-        consigner(dossier, &format!("courbe refusée : {e}"));
-    }
-    issue
-}
-
-fn lancer(
-    exe: &Path,
-    nom: &str,
-    points: &[Point],
-    garder: bool,
-    donnees: &Path,
-    dossier: &Dossier,
-) -> Result<(), String> {
+fn tenir(exe: &Path, points: &[Point]) -> Result<(), String> {
+    arreter_la_tenue();
     let mut enfant = Command::new(exe)
         .arg(ARGUMENT)
         .stdin(Stdio::piped())
@@ -465,14 +422,17 @@ fn lancer(
         let _ = enfant.kill();
         return Err("Le processus de la courbe ne répond pas.".to_owned());
     }
-    let generation = avec(|p| {
-        p.generation += 1;
-        p.echec = None;
-        p.generation
-    });
+    let generation = {
+        let mut suivi = tenu();
+        suivi.0 += 1;
+        suivi.1 = Some(EtatTenu {
+            tourne: true,
+            ..EtatTenu::default()
+        });
+        suivi.0
+    };
     let (envoyer, recevoir) = mpsc::channel();
-    let (d, j) = (donnees.to_path_buf(), dossier.clone());
-    std::thread::spawn(move || lire_la_sortie(sortie, generation, envoyer, d, j));
+    std::thread::spawn(move || lire_la_sortie(sortie, generation, envoyer));
     match recevoir.recv_timeout(ATTENTE) {
         Ok(Message::Pret { .. }) => {}
         Ok(Message::Fin { erreur }) => {
@@ -485,29 +445,169 @@ fn lancer(
             return Err("Les ventilateurs ne répondent pas.".to_owned());
         }
     }
-    let mut tenue = Some(Tenue { enfant, entree });
-    let en_place = avec(|p| {
-        // La courbe a pu s'arrêter entre-temps : son message de fin a déjà tout remis à zéro.
+    *tenue() = Some(Tenue { enfant, entree });
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DemandeDeCourbe {
+    points: Vec<PointVu>,
+}
+
+/// La courbe demandée par l'interface : revérifiée ici, et tenue par l'exe installé.
+pub(crate) fn demarrer_eleve(_: &Client, donnees: &Value) -> Result<Value, String> {
+    let demande = DemandeDeCourbe::deserialize(donnees).map_err(|_| "Demande illisible.".to_owned())?;
+    let points = points_de(demande.points);
+    verifier(&points)?;
+    tenir(&programme()?, &points).map(|()| Value::Null)
+}
+
+pub(crate) fn suivre_eleve(_: &Client, _: &Value) -> Result<Value, String> {
+    let etat = tenu().1.clone().unwrap_or_default();
+    serde_json::to_value(etat).map_err(|e| e.to_string())
+}
+
+pub(crate) fn arreter_eleve(_: &Client, _: &Value) -> Result<Value, String> {
+    arreter_la_tenue();
+    Ok(Value::Null)
+}
+
+pub(crate) fn rendre_eleve(_: &Client, _: &Value) -> Result<Value, String> {
+    rendre_ici().map(|()| Value::Null)
+}
+
+// ─── Côté interface ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/// La courbe s'est arrêtée sans qu'on le lui demande : elle reste à relancer au prochain lancement.
+fn fin_inattendue(generation: u64, erreur: Option<String>, donnees: &Path, dossier: &Dossier) {
+    let courante = avec(|p| {
         if p.generation != generation {
             return false;
         }
-        p.tenue = tenue.take();
-        p.en_place = Some(EnPlace {
-            nom: nom.to_owned(),
-            points: points.iter().copied().map(PointVu::from).collect(),
-            garder,
-        });
+        p.generation += 1;
+        p.tenue = false;
+        p.en_place = None;
+        p.releve = None;
+        p.echec = erreur
+            .clone()
+            .or_else(|| Some("La courbe s'est arrêtée.".to_owned()));
         true
     });
-    if !en_place {
-        if let Some(mut finie) = tenue {
-            let _ = finie.enfant.wait();
+    if !courante {
+        return;
+    }
+    let _ = Choix::noter_l_arret(donnees, false);
+    consigner(
+        dossier,
+        &format!(
+            "courbe arrêtée : {}",
+            erreur.as_deref().unwrap_or("sans raison donnée"),
+        ),
+    );
+    montrer_dans_l_icone();
+}
+
+/// Relit chaque seconde ce que la courbe fait, tant qu'elle est la courbe en place.
+fn suivre_la_courbe(app: &AppHandle, generation: u64, donnees: &Path, dossier: &Dossier) {
+    loop {
+        std::thread::sleep(PAS);
+        if avec(|p| p.generation != generation) {
+            return;
         }
-        return Err(
-            avec(|p| p.echec.clone()).unwrap_or_else(|| "La courbe s'est arrêtée aussitôt.".to_owned())
+        let etat = interroger_eleve(app, SUIVRE, Value::Null)
+            .and_then(|v| serde_json::from_value::<EtatTenu>(v).map_err(|e| e.to_string()));
+        match etat {
+            Ok(etat) if etat.tourne => avec(|p| {
+                if p.generation == generation {
+                    p.releve = etat.releve;
+                }
+            }),
+            Ok(etat) => return fin_inattendue(generation, etat.fin, donnees, dossier),
+            // Le processus élevé a disparu : la courbe s'est arrêtée avec lui, ventilateurs rendus.
+            Err(e) => return fin_inattendue(generation, Some(e), donnees, dossier),
+        }
+    }
+}
+
+/// Arrête la courbe et rend les ventilateurs au pilote. Rien à faire si elle ne tourne pas.
+fn arreter(app: &AppHandle, donnees: &Path, par_la_personne: bool, dossier: &Dossier) {
+    let tournait = avec(|p| {
+        p.generation += 1;
+        p.en_place = None;
+        p.releve = None;
+        std::mem::take(&mut p.tenue)
+    });
+    if !tournait {
+        return;
+    }
+    // Refusé ou coupé : le processus élevé les rend de lui-même en s'arrêtant.
+    if let Err(e) = demander::<()>(app, ARRETER, &()) {
+        consigner(
+            dossier,
+            &format!("courbe non arrêtée par le processus élevé : {e}"),
         );
     }
+    let _ = Choix::noter_l_arret(donnees, par_la_personne);
+    consigner(
+        dossier,
+        if par_la_personne {
+            "courbe arrêtée : ventilateurs rendus au pilote"
+        } else {
+            "appli fermée : ventilateurs rendus au pilote"
+        },
+    );
     montrer_dans_l_icone();
+}
+
+/// Confie la courbe au processus élevé, puis la suit.
+fn demarrer(
+    app: &AppHandle,
+    nom: &str,
+    points: &[Point],
+    garder: bool,
+    donnees: &Path,
+    dossier: &Dossier,
+) -> Result<(), String> {
+    if !nom_valide(nom) {
+        return Err("Donne un nom de 1 à 60 caractères.".to_owned());
+    }
+    verifier(points)?;
+    programme()?;
+    capacites()?;
+    let _seule = une_operation();
+    arreter(app, donnees, true, dossier);
+    // Noté avant de démarrer : si l'appli s'arrête brutalement, le prochain lancement rendra la main au pilote.
+    let choix = Choix {
+        name: nom.trim().to_owned(),
+        points: points.to_vec(),
+        active: true,
+        resume: garder,
+    };
+    choix.enregistrer(donnees)?;
+    let demande = DemandeDeCourbe {
+        points: points.iter().copied().map(PointVu::from).collect(),
+    };
+    if let Err(e) = demander::<()>(app, DEMARRER, &demande) {
+        // Refusée d'emblée : inutile de la retenter à chaque lancement.
+        let _ = Choix::noter_l_arret(donnees, true);
+        // Sans le nom de la courbe : le journal n'écrit rien de ce que la personne a saisi (contrat).
+        consigner(dossier, &format!("courbe refusée : {e}"));
+        return Err(e);
+    }
+    let generation = avec(|p| {
+        p.generation += 1;
+        p.echec = None;
+        p.tenue = true;
+        p.en_place = Some(EnPlace {
+            nom: nom.trim().to_owned(),
+            points: demande.points.clone(),
+            garder,
+        });
+        p.generation
+    });
+    let (app, donnees, suivi) = (app.clone(), donnees.to_path_buf(), dossier.clone());
+    std::thread::spawn(move || suivre_la_courbe(&app, generation, &donnees, &suivi));
     montrer_dans_l_icone();
     consigner(
         dossier,
@@ -521,13 +621,36 @@ fn lancer(
 
 // ─── Au lancement et à la fermeture de l'appli ───────────────────────────────────────────────────────────────────
 
+/// À l'ouverture de session, la tâche lance le processus élevé à côté de l'interface : attendu un moment, pour ne pas
+/// faire surgir une demande de Windows que personne n'attend.
+fn processus_de_l_ouverture(app: &AppHandle) -> bool {
+    let limite = Instant::now() + ATTENTE_OUVERTURE;
+    while Instant::now() < limite {
+        if interroger_eleve(app, SUIVRE, Value::Null).is_ok() {
+            return true;
+        }
+        std::thread::sleep(PAS);
+    }
+    false
+}
+
 /// Après un arrêt brutal, les ventilateurs sont rendus au pilote ; puis la courbe gardée repart.
-fn reprendre(donnees: &Path, dossier: &Dossier) {
-    let Some(choix) = Choix::charger(donnees) else {
+fn reprendre(app: &AppHandle, donnees: &Path, dossier: &Dossier) {
+    let Some(choix) = Choix::charger(donnees).filter(|c| c.active || c.resume) else {
         return;
     };
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if aria_coeur::demarrage::est_silencieux(&arguments) && !processus_de_l_ouverture(app) {
+        avec(|p| {
+            p.echec = Some(format!(
+                "Courbe « {} » non relancée : applique-la de nouveau.",
+                choix.name
+            ))
+        });
+        return;
+    }
     if choix.active {
-        let note = match rendre_soi_meme() {
+        let note = match demander::<()>(app, RENDRE, &()) {
             Ok(()) => "Aria Cockpit s'était arrêté pendant qu'il pilotait les ventilateurs : ils ont été rendus au pilote NVIDIA.".to_owned(),
             Err(e) => format!(
                 "Aria Cockpit s'était arrêté pendant qu'il pilotait les ventilateurs, et le pilote n'a pas repris la main. {e}"
@@ -538,7 +661,7 @@ fn reprendre(donnees: &Path, dossier: &Dossier) {
         avec(|p| p.note = Some(note));
     }
     if choix.resume {
-        match demarrer(&choix.name, &choix.points, true, donnees, dossier) {
+        match demarrer(app, &choix.name, &choix.points, true, donnees, dossier) {
             Ok(()) => avec(|p| {
                 let relance = format!("Courbe de ventilation « {} » relancée.", choix.name);
                 p.note = Some(
@@ -565,13 +688,14 @@ pub fn greffon() -> TauriPlugin<Wry> {
                 let dossier = app.state::<Etat>().dossier.clone();
                 let donnees = dossier.racine().to_path_buf();
                 // La carte et le processus se font attendre : pas sur le fil de la fenêtre.
-                std::thread::spawn(move || reprendre(&donnees, &dossier));
+                let app = app.clone();
+                std::thread::spawn(move || reprendre(&app, &donnees, &dossier));
             }
             RunEvent::Exit => {
                 let dossier = app.state::<Etat>().dossier.clone();
                 let donnees = dossier.racine().to_path_buf();
                 let _seule = une_operation();
-                arreter(&donnees, false, &dossier);
+                arreter(app, &donnees, false, &dossier);
             }
             _ => {}
         })
@@ -645,12 +769,14 @@ pub fn etat_de_la_ventilation(etat: State<'_, Etat>) -> VueVentilation {
 /// Tient cette courbe, après l'accord donné dans la page. Remplace celle qui tourne.
 #[tauri::command(async)]
 pub fn appliquer_la_courbe(
+    app: AppHandle,
     etat: State<'_, Etat>,
     nom: String,
     points: Vec<PointVu>,
     garder: bool,
 ) -> Result<(), String> {
     demarrer(
+        &app,
         &nom,
         &points_de(points),
         garder,
@@ -661,13 +787,13 @@ pub fn appliquer_la_courbe(
 
 /// Rend les ventilateurs au pilote NVIDIA ; la courbe ne repartira pas d'elle-même.
 #[tauri::command(async)]
-pub fn rendre_la_main_au_pilote(etat: State<'_, Etat>) -> Result<(), String> {
+pub fn rendre_la_main_au_pilote(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
     let _seule = une_operation();
     let tournait = en_cours();
-    arreter(etat.dossier.racine(), true, &etat.dossier);
+    arreter(&app, etat.dossier.racine(), true, &etat.dossier);
     // Même sans courbe en route, des ventilateurs laissés en manuel par un arrêt brutal ou un autre outil se rendent.
     if !tournait {
-        rendre_soi_meme()?;
+        demander::<()>(&app, RENDRE, &())?;
         consigner(&etat.dossier, "ventilateurs rendus au pilote");
     }
     avec(|p| p.echec = None);

@@ -70,6 +70,8 @@ export interface Reglage {
   sansObjet: string | null;
   erreur: string | null;
   aChanger: boolean;
+  /** Rien n’a pu être lu sans les droits : la page propose de le faire. */
+  aLire: boolean;
 }
 
 export interface Resultat {
@@ -105,6 +107,8 @@ export interface Restaurable {
   actuelle: string | null;
   impossible: string | null;
 }
+
+export const lireLaLimiteDeCharge = (): Promise<void> => invoke<void>('lire_la_limite_de_charge');
 
 export const planDesReglages = (): Promise<Reglage[]> => invoke<Reglage[]>('plan_des_reglages');
 export const appliquerLesReglages = (ids: string[]): Promise<Bilan> => invoke<Bilan>('appliquer_les_reglages', { ids });

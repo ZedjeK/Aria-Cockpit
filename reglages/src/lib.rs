@@ -3,6 +3,8 @@
 //! demande. Tout l'accès à Windows passe par [`systeme::Systeme`] : la logique se teste sur un faux.
 
 pub mod catalogue;
+#[cfg(windows)]
+pub mod donnees_0_30;
 pub mod fichiers;
 pub mod incidents_notes;
 pub mod moteur;

@@ -158,6 +158,7 @@ pub(crate) fn reglages(programmes: &[Programme]) -> Vec<Box<dyn Reglage>> {
                 Categorie::Demarrage,
             );
             fiche.coche = false;
+            fiche.droits = p.source.pour_tous();
             let ou = if p.source.pour_tous() {
                 "tous les comptes"
             } else {

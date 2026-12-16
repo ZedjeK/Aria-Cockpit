@@ -3,6 +3,7 @@
 
 use aria_pc::charge::{Fabricant, LimiteDeCharge};
 use aria_pc::pilote::{Couleurs, EtatVrr, Plage, Politique, ValeurPilote};
+use serde::{Deserialize, Serialize};
 
 use crate::gpu::Gpu;
 
@@ -23,6 +24,14 @@ pub enum Donnee {
 }
 
 pub type Issue<T = ()> = Result<T, String>;
+
+/// Ce que le processus élevé a fait des réglages qu'on lui a confiés, dans l'ordre reçu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Confie {
+    pub point_cree: bool,
+    pub point_message: String,
+    pub issues: Vec<Issue>,
+}
 
 pub trait Systeme: Send + Sync {
     fn lire(&self, ruche: Ruche, cle: &str, nom: &str) -> Option<Donnee>;
@@ -88,4 +97,12 @@ pub trait Systeme: Send + Sync {
 
     /// Crée un point de restauration ; rend ce qui s'est passé, dans les deux cas.
     fn point_de_restauration(&self, description: &str) -> (bool, String);
+
+    /// Confie au processus élevé les réglages qui demandent les droits (identifiant, valeur), avec le point de
+    /// restauration. `None` : ce Windows-ci les écrit lui-même (processus élevé, console en administrateur, essais).
+    ///
+    /// Une erreur (accord de Windows refusé…) veut dire que rien n'a été fait.
+    fn confier(&self, _point: &str, _valeurs: &[(String, String)]) -> Option<Issue<Confie>> {
+        None
+    }
 }

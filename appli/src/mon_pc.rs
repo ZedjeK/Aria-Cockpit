@@ -17,6 +17,8 @@ use aria_reglages::fichiers;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::droits::{BIOS, demander, lancer_pour_la_limite, limite_elevee};
+
 /// Un inventaire et ce qu'on en montre.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +55,16 @@ pub(crate) fn analyse(app: &AppHandle, etat: &Etat, relancer: bool) -> Result<Ar
             return Err(raison);
         }
     };
+    // Chez Dell et HP, la limite de charge ne se lit qu'avec les droits : on la demande au processus élevé s'il tourne
+    // déjà, sans jamais le lancer depuis une lecture.
+    if let Some(fabricant) = aria_pc::charge::a_lire(&profil)
+        && !crate::console::eleve()
+    {
+        match limite_elevee(app) {
+            Ok(limite) => profil.limite_de_charge = limite,
+            Err(_) => profil.limite_a_lire = Some(fabricant),
+        }
+    }
     let quand = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -84,32 +96,29 @@ pub fn analyser_pc(app: AppHandle, etat: State<'_, Etat>, relancer: bool) -> Res
     analyse(&app, &etat, relancer)
 }
 
+/// Lit la limite de charge du BIOS avec les droits (accord de Windows), puis refait l'analyse qui la montre.
+#[tauri::command(async)]
+pub fn lire_la_limite_de_charge(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
+    lancer_pour_la_limite(&app)?;
+    analyse(&app, &etat, true).map(|_| ())
+}
+
 /// Redémarre le PC dans 10 secondes, droit sur le BIOS. Rien n'y est écrit ici : l'appli y mène seulement.
 /// La confirmation se demande dans l'interface.
 #[tauri::command(async)]
-pub fn redemarrer_dans_le_bios(etat: State<'_, Etat>) -> Result<(), String> {
-    let programme = aria_pc::inventaire::system32()
-        .map(|d| d.join("shutdown.exe"))
-        .ok_or("Le dossier de Windows est introuvable.")?;
-    let issue = std::process::Command::new(programme)
-        .args(["/r", "/fw", "/t", "10"])
-        .output();
-    let raison = match issue {
-        Ok(sortie) if sortie.status.success() => {
+pub fn redemarrer_dans_le_bios(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
+    match demander::<()>(&app, BIOS, &()) {
+        Ok(()) => {
             journal::consigner(&etat.dossier, "bios", "redémarrage vers le BIOS demandé");
-            return Ok(());
+            Ok(())
         }
-        Ok(sortie) => format!("Windows a refusé (code {}).", sortie.status.code().unwrap_or(-1)),
-        Err(e) => format!("Windows n'a pas pu être appelé : {e}."),
-    };
-    journal::consigner(
-        &etat.dossier,
-        "bios",
-        &format!("redémarrage vers le BIOS : {raison}"),
-    );
-    Err(format!(
-        "Redémarrage vers le BIOS impossible : {raison} Redémarre le PC et utilise la touche indiquée."
-    ))
+        Err(e) => {
+            journal::consigner(&etat.dossier, "bios", &format!("redémarrage vers le BIOS : {e}"));
+            Err(format!(
+                "Redémarrage vers le BIOS impossible : {e} Redémarre le PC et utilise la touche indiquée."
+            ))
+        }
+    }
 }
 
 /// La carte lue en direct, ouverte une fois ; `None` sans pilote NVIDIA.

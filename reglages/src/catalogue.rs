@@ -20,9 +20,41 @@ pub fn catalogue(profil: &Profil, systeme: &dyn Systeme, donnees: &Path) -> Vec<
     }
     tous.extend(confidentialite::reglages(profil, systeme));
     tous.extend(demarrage::reglages(&profil.demarrage));
-    tous.extend(charge::reglages(
-        profil.limite_de_charge.as_ref().map(|l| l.fabricant),
-    ));
+    let lue = profil.limite_de_charge.as_ref().map(|l| l.fabricant);
+    tous.extend(charge::reglages(lue.or(profil.limite_a_lire), lue.is_none()));
     tous.extend(applis::reglages());
     tous
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::faux::Faux;
+
+    /// Ce qui ne s'écrit qu'avec les droits administrateur : la ruche de la machine, les stratégies (même celles du
+    /// compte), les services et la veille prolongée. Un réglage non marqué échouerait depuis l'interface.
+    #[test]
+    fn tout_reglage_qui_ecrit_ce_qui_demande_les_droits_est_marque() {
+        let profil = Profil::default();
+        let mut vus = 0;
+        for reglage in catalogue(&profil, &Faux::default(), Path::new("")) {
+            let faux = Faux::default();
+            faux.etat().hibernation = Some(1);
+            faux.etat().plan = "381b4222-f694-41f0-9685-ff5bb260df2e".to_owned();
+            let Ok(cible) = reglage.cible(&faux) else { continue };
+            if reglage.appliquer(&faux, &cible.valeur.brut).is_err() {
+                continue;
+            }
+            let etat = faux.etat();
+            let machine = etat.registre.keys().any(|(ruche, cle, _)| {
+                // Le rang 1 du Windows imité est la ruche de la machine.
+                *ruche == 1 || cle.contains(r"\policies\")
+            });
+            if machine || !etat.services.is_empty() || etat.hibernation != Some(1) {
+                vus += 1;
+                assert!(reglage.fiche().droits, "{}", reglage.fiche().id);
+            }
+        }
+        assert!(vus > 10, "le catalogue d'essai ne couvre rien : {vus}");
+    }
 }

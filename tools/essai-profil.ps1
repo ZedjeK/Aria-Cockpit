@@ -122,7 +122,9 @@ finally {
 $journal = Join-Path $donnees 'journal.json'
 $lignes = @()
 if (Test-Path -LiteralPath $journal -PathType Leaf) {
-    $lignes = @([IO.File]::ReadAllText($journal, [Text.Encoding]::UTF8) | ConvertFrom-Json)
+    # En 5.1, ConvertFrom-Json rend le tableau en un seul objet : on l'affecte, puis on le déroule.
+    $lu = [IO.File]::ReadAllText($journal, [Text.Encoding]::UTF8) | ConvertFrom-Json
+    $lignes = @($lu)
     Write-Host "Journal du profil d'essai ($($lignes.Count) lignes) :"
     foreach ($ligne in $lignes) { Write-Host ("  {0}  {1}  {2}" -f $ligne.date, $ligne.type, $ligne.bilan) }
 }
@@ -143,8 +145,23 @@ if ($Garder) {
 else {
     # Le profil est sous .work\essai-profil\ : on ne supprime que ce qu'on vient de créer.
     if ($profil.StartsWith($travail, [StringComparison]::OrdinalIgnoreCase)) {
-        Remove-Item -LiteralPath $profil -Recurse -Force
-        Write-Host "Profil d'essai supprimé."
+        # WebView2 tient encore ses fichiers quelques secondes après la fermeture : on réessaie. Un profil resté
+        # là ne doit pas cacher le résultat de l'essai, d'où un avertissement et pas une erreur.
+        $essaisRestants = 30
+        while (Test-Path -LiteralPath $profil) {
+            try {
+                Remove-Item -LiteralPath $profil -Recurse -Force
+            }
+            catch {
+                $essaisRestants--
+                if ($essaisRestants -le 0) {
+                    Write-Warning "Profil d'essai non supprimé ($($_.Exception.Message)). Supprime-le à la main : $profil"
+                    break
+                }
+                Start-Sleep -Seconds 1
+            }
+        }
+        if (-not (Test-Path -LiteralPath $profil)) { Write-Host "Profil d'essai supprimé." }
     }
 }
 if ($null -ne $echec) { throw $echec }

@@ -9,7 +9,7 @@ pub mod securise;
 pub(crate) use self::securise::racine_sure as racine_sure_pour_les_essais;
 
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -49,6 +49,59 @@ pub struct Chemins {
     pub miniatures: PathBuf,
     /// Les dossiers vitaux, jamais une racine de nettoyage.
     pub vitaux: Vec<PathBuf>,
+}
+
+impl Genre {
+    /// Le compte de la personne en a une part, qui se nettoie sans les droits.
+    #[must_use]
+    pub fn du_compte(self) -> bool {
+        matches!(
+            self,
+            Self::FichiersTemporaires | Self::CachesAnciens | Self::Caches | Self::Plantages
+        )
+    }
+
+    /// Windows en a une part, qui demande les droits.
+    #[must_use]
+    pub fn du_systeme(self) -> bool {
+        !matches!(self, Self::CachesAnciens | Self::Caches)
+    }
+}
+
+impl Chemins {
+    /// La part du compte, et celle de Windows (sous `windows`). La première se nettoie sans droits, la seconde avec :
+    /// ce qui a les droits n'efface que sous le dossier de Windows, jamais dans un profil qu'un programme quelconque
+    /// peut remplir de jonctions, ni dans un dossier temporaire déplacé ailleurs.
+    #[must_use]
+    pub fn separes(&self, windows: &Path) -> (Self, Self) {
+        // Windows ne distingue pas les majuscules, et ne les écrit pas toujours pareil.
+        let bas = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+        let racine = bas(windows);
+        let part = |chemins: &[PathBuf], de_windows: bool| -> Vec<PathBuf> {
+            chemins
+                .iter()
+                .filter(|c| bas(c).starts_with(&racine) == de_windows)
+                .cloned()
+                .collect()
+        };
+        let compte = Self {
+            temporaires: part(&self.temporaires, false),
+            caches_de_shaders: part(&self.caches_de_shaders, false),
+            dossiers_de_plantage: part(&self.dossiers_de_plantage, false),
+            fichiers_de_plantage: part(&self.fichiers_de_plantage, false),
+            lecteur_systeme: self.lecteur_systeme.clone(),
+            vitaux: self.vitaux.clone(),
+            ..Self::default()
+        };
+        let systeme = Self {
+            temporaires: part(&self.temporaires, true),
+            caches_de_shaders: Vec::new(),
+            dossiers_de_plantage: part(&self.dossiers_de_plantage, true),
+            fichiers_de_plantage: part(&self.fichiers_de_plantage, true),
+            ..self.clone()
+        };
+        (compte, systeme)
+    }
 }
 
 /// L'élément que le Nettoyage de disque de Windows vide, à notre place.
@@ -105,7 +158,7 @@ impl Element {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Statut {
     Fait,
@@ -815,5 +868,31 @@ mod tests {
         ] {
             assert!(texte.contains(attendu), "manque : {attendu}\n{texte}");
         }
+    }
+
+    #[test]
+    fn la_part_de_windows_ne_sort_jamais_du_dossier_de_windows() {
+        let profil = Path::new(r"C:\Users\x");
+        let chemins = Chemins {
+            temporaires: vec![
+                profil.join(r"AppData\Local\Temp"),
+                PathBuf::from(r"C:\WINDOWS\Temp"),
+                PathBuf::from(r"D:\Temp deplace"),
+            ],
+            caches_de_shaders: vec![profil.join(r"AppData\Local\D3DSCache")],
+            dossiers_de_plantage: vec![PathBuf::from(r"C:\Windows\Minidump"), profil.join("CrashDumps")],
+            fichiers_de_plantage: vec![PathBuf::from(r"C:\Windows\MEMORY.DMP")],
+            ..Chemins::default()
+        };
+        let (compte, systeme) = chemins.separes(Path::new(r"C:\Windows"));
+        assert_eq!(systeme.temporaires, [PathBuf::from(r"C:\WINDOWS\Temp")]);
+        assert_eq!(compte.temporaires.len(), 2);
+        assert!(systeme.caches_de_shaders.is_empty());
+        assert!(compte.fichiers_de_plantage.is_empty());
+        assert_eq!(
+            systeme.dossiers_de_plantage,
+            [PathBuf::from(r"C:\Windows\Minidump")]
+        );
+        assert_eq!(compte.dossiers_de_plantage, [profil.join("CrashDumps")]);
     }
 }
