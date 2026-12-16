@@ -27,8 +27,8 @@ Notes complètes : [docs/releases/v0.31.0.md](docs/releases/v0.31.0.md).
 
 - Aria Cockpit est réécrit en Rust, Tauri et Svelte sur le socle commun des applis Aria : un seul exe, plus de runtime
   .NET, plus de zip « léger ». Les données de la 0.30 sont reprises sur place.
-- Le dossier de données, réservé aux administrateurs par la 0.30, est rendu à ton compte à la mise à jour, et les tâches
-  de démarrage de la 0.30 sont désactivées.
+- Si la 0.30 avait réservé le dossier de données aux administrateurs, il est rendu à ton compte à la mise à jour, et les
+  tâches de démarrage de la 0.30 sont alors désactivées.
 - La fenêtre s'ouvre sans les droits administrateur : Windows demande ton accord à la première action qui en a besoin,
   et les réglages de ton compte vont dans ton compte même si un autre administrateur valide.
 - Sur un portable Dell ou HP, la limite de charge de la batterie se lit avec les droits : « Lire la limite de charge »,
