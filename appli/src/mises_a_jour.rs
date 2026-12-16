@@ -319,13 +319,7 @@ pub fn installer_les_mises_a_jour_windows(
     };
     journal::consigner(&etat.dossier, "restauration", &point);
     for r in &resultats {
-        let ligne = format!(
-            "{} : {:?}{}",
-            r.titre,
-            r.statut,
-            r.erreur.as_ref().map_or(String::new(), |e| format!(" ({e})"))
-        );
-        journal::consigner(&etat.dossier, "mises à jour", &ligne);
+        journal::consigner(&etat.dossier, "mises à jour", &ligne_windows(r));
     }
     let redemarrage = resultats.iter().any(|r| r.redemarrage);
     tache.finir(Ok(format!("{} mise(s) à jour traitée(s)", resultats.len())));
@@ -416,13 +410,7 @@ pub fn installer_les_mises_a_jour_applis(
     };
     journal::consigner(&etat.dossier, "restauration", &point);
     for r in &resultats {
-        let ligne = format!(
-            "{} : {:?}{}",
-            r.nom,
-            r.statut,
-            r.erreur.as_ref().map_or(String::new(), |e| format!(" ({e})"))
-        );
-        journal::consigner(&etat.dossier, "mises à jour", &ligne);
+        journal::consigner(&etat.dossier, "mises à jour", &ligne_appli(r));
     }
     let redemarrage = resultats.iter().any(|r| r.redemarrage);
     tache.finir(Ok(format!("{} application(s) traitée(s)", resultats.len())));
@@ -432,6 +420,37 @@ pub fn installer_les_mises_a_jour_applis(
         point_cree,
         redemarrage,
     })
+}
+
+// ─── Lignes du journal ───────────────────────────────────────────────────────────────────────────────────────────
+
+// Les mots sont ceux de la page (`STATUT` et `STATUT_APPLI` de `MisesAJour.svelte`) : le journal et elle disent pareil.
+
+fn ligne_windows(r: &Resultat) -> String {
+    use windows_update_installation::Statut;
+    let statut = match r.statut {
+        Statut::Installee => "installée",
+        Statut::DejaAJour => "plus proposée par Windows (déjà installée ou remplacée)",
+        Statut::Echec => "échec",
+        Statut::Annulee => "annulée",
+    };
+    ligne(&r.titre, statut, r.erreur.as_deref())
+}
+
+fn ligne_appli(r: &winget::Resultat) -> String {
+    use winget::Statut;
+    let statut = match r.statut {
+        Statut::Installee => "mise à jour",
+        Statut::DejaAJour => "déjà à jour",
+        Statut::Echec => "échec",
+        Statut::Annulee => "annulée",
+    };
+    ligne(&r.nom, statut, r.erreur.as_deref())
+}
+
+fn ligne(nom: &str, statut: &str, erreur: Option<&str>) -> String {
+    let detail = erreur.map_or(String::new(), |e| format!(" ({e})"));
+    format!("{nom} : {statut}{detail}")
 }
 
 // ─── Côté processus élevé ────────────────────────────────────────────────────────────────────────────────────────
@@ -543,6 +562,45 @@ mod tests {
     use aria_pc::profil::{CarteMere, Profil};
 
     use super::*;
+
+    #[test]
+    fn le_journal_dit_l_issue_d_une_mise_a_jour_windows_en_francais() {
+        use windows_update_installation::Statut;
+        let ligne = |statut, erreur: Option<&str>| {
+            ligne_windows(&Resultat {
+                cle: "k".to_owned(),
+                titre: "KB1".to_owned(),
+                statut,
+                erreur: erreur.map(str::to_owned),
+                redemarrage: false,
+            })
+        };
+        assert_eq!(ligne(Statut::Installee, None), "KB1 : installée");
+        assert_eq!(
+            ligne(Statut::DejaAJour, None),
+            "KB1 : plus proposée par Windows (déjà installée ou remplacée)"
+        );
+        assert_eq!(ligne(Statut::Echec, Some("refus")), "KB1 : échec (refus)");
+        assert_eq!(ligne(Statut::Annulee, None), "KB1 : annulée");
+    }
+
+    #[test]
+    fn le_journal_dit_l_issue_d_une_appli_en_francais() {
+        use winget::Statut;
+        let ligne = |statut, erreur: Option<&str>| {
+            ligne_appli(&winget::Resultat {
+                id: "Outil.Test".to_owned(),
+                nom: "Outil".to_owned(),
+                statut,
+                erreur: erreur.map(str::to_owned),
+                redemarrage: false,
+            })
+        };
+        assert_eq!(ligne(Statut::Installee, None), "Outil : mise à jour");
+        assert_eq!(ligne(Statut::DejaAJour, None), "Outil : déjà à jour");
+        assert_eq!(ligne(Statut::Echec, Some("refus")), "Outil : échec (refus)");
+        assert_eq!(ligne(Statut::Annulee, None), "Outil : annulée");
+    }
 
     #[test]
     fn la_recherche_du_bios_est_une_adresse_https_codee() {
