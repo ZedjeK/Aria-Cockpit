@@ -796,9 +796,9 @@ sans retour possible).
 
 Deux choses ne partent pas toutes seules, si tu les as créées : la tâche planifiée « Aria Cockpit\Profil GPU » du
 réglage GPU gardé au démarrage (fais d'abord « Revenir d'origine » dans l'onglet Curseurs, qui la supprime), et, si tu
-venais de la 0.30, la tâche « Aria Cockpit\Limite de charge » : tant qu'elle est active, elle lance une copie de la 0.30,
-gardée dans `C:\Program Files\Aria Cockpit`, qui repose l'ancienne limite (supprime la tâche dans le Planificateur de
-tâches, puis ce dossier).
+venais de la 0.30, la tâche « Aria Cockpit\Limite de charge » : tant qu'elle est active, elle lance une copie de la
+0.30, gardée dans `C:\Program Files\Aria Cockpit`, qui repose l'ancienne limite (supprime la tâche dans le
+Planificateur de tâches, puis ce dossier).
 
 ## Mises à jour
 
