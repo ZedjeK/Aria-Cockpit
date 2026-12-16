@@ -21,6 +21,7 @@ Notes complètes : [docs/releases/v0.31.0.md](docs/releases/v0.31.0.md).
 - Nettoyage : les huit éléments de la 0.30, repris avec un rapport.
 - Mise à jour depuis la 0.30 : elle installe la 0.31.0 toute seule, par deux zips joints pour cette version seulement.
 - Démarrage avec Windows de la 0.30 : au premier lancement, l'appli propose de le reprendre ou de le retirer.
+- Limite de charge de la 0.30 : si sa tâche est encore active, l'appli propose de la désactiver.
 - Version console : `Aria-Cockpit.exe --console` (`--simulation`, `--restaurer`, `--aide`).
 
 ### Modifié

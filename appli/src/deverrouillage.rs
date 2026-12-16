@@ -75,9 +75,14 @@ fn relancer_sans_les_droits(exe: &Path) -> bool {
         .is_some_and(|explorateur| std::process::Command::new(explorateur).arg(exe).spawn().is_ok())
 }
 
+/// Le dossier de données du compte.
+pub(crate) fn dossier_de_donnees() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(DOSSIER))
+}
+
 /// À jouer avant la fenêtre. `Some` : ce lancement s'arrête là, avec ce code.
 pub fn avant_la_fenetre() -> Option<ExitCode> {
-    let dossier = PathBuf::from(std::env::var_os("USERPROFILE")?).join(DOSSIER);
+    let dossier = dossier_de_donnees()?;
     if !verrouille(&dossier) {
         return None;
     }

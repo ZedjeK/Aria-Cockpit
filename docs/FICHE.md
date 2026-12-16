@@ -44,6 +44,7 @@ arrêté avec elle, n'a que ces opérations et revérifie chaque valeur :
 | `carte-tache` | crée ou retire la tâche du réglage GPU | oui ou non |
 | `bios` | redémarre sur le BIOS | rien |
 | `demarrage-0-30` | remplace la tâche de démarrage de la 0.30, seulement si elle existe | oui ou non |
+| `limite-0-30` | désactive la tâche « Limite de charge » de la 0.30 | rien |
 | `maj-windows`, `maj-applis` | installe les mises à jour cochées, retrouvées par une nouvelle recherche | leurs identifiants |
 | `nettoyage-windows` | nettoie, sous le dossier de Windows seulement | les éléments cochés |
 | `travail-suivre`, `travail-annuler` | dit où en est un travail, ou l'arrête | rien |
@@ -69,6 +70,9 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Reprise de la 0.30, une fois : la tâche « Aria Cockpit\Zone de notification » est retirée après un Oui ou un Non de
   l'utilisateur, par le processus élevé (et remplacée sur un Oui) ; après sa mise à jour par la 0.30, l'appli écrit
   `fichiers.txt` et `BUILDINFO.txt` dans son dossier et retire le témoin `Aria-Bench.exe`.
+- Reprise de la 0.30 : si la tâche « Aria Cockpit\Limite de charge » est encore active, l'appli demande à
+  l'utilisateur s'il veut la désactiver. Sur un Oui, le processus élevé la désactive ; sur un Non, la réponse est
+  retenue dans `limite-0.30-gardee`, dans le dossier de données.
 - Limite de charge de la batterie, sur les portables Dell et HP : un réglage du BIOS, par l'interface WMI du
   fabricant (lot 5). Les méthodes ASUS et Lenovo de la 0.30 ne sont pas reprises.
 - Profil global du pilote NVIDIA et plage dynamique des écrans, après sauvegarde (lot 6).
