@@ -31,6 +31,7 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
   explique comment l'activer chez le fabricant.
 - La fenêtre n'utilise plus le correcteur orthographique ni SmartScreen du moteur d'affichage, qui peuvent contacter
   Microsoft.
+- Nouvelle icône, aux couleurs de la famille Aria : le A dans sa cartouche, avec trois curseurs.
 
 ### Retiré
 
