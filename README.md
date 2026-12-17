@@ -1,5 +1,6 @@
 <p align="center">
-  <img src="docs/logo.png" width="160" alt="Logo d'Aria Cockpit : un A néon glitché avec un compteur orange">
+  <img src="docs/logo.png" width="160"
+       alt="Logo d'Aria Cockpit : le A de la famille Aria dans sa cartouche, avec trois curseurs">
 </p>
 
 <h1 align="center">Aria Cockpit</h1>

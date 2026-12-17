@@ -5,7 +5,7 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
-## 0.31.0
+## 0.31.0, le 17 décembre 2026
 
 Notes complètes : [docs/releases/v0.31.0.md](docs/releases/v0.31.0.md).
 
@@ -40,9 +40,12 @@ Notes complètes : [docs/releases/v0.31.0.md](docs/releases/v0.31.0.md).
   explique comment l'activer chez le fabricant.
 - La fenêtre n'utilise plus le correcteur orthographique ni SmartScreen du moteur d'affichage, qui peuvent contacter
   Microsoft.
+- Nouvelle icône, aux couleurs de la famille Aria : le A dans sa cartouche, avec trois curseurs.
 
 ### Sécurité
 
+- Ce que l'appli fait avec les droits administrateur est durci : le nettoyage et le journal du réglage GPU ne se fient
+  plus à ce qu'un autre programme peut modifier dans ton profil.
 - Aria Cockpit s'installe désormais dans `C:\Program Files\Aria-Cockpit`, et non plus dans le dossier de
   l'utilisateur. Si tu as la 0.30.0, mets à jour et accepte le déplacement.
 
