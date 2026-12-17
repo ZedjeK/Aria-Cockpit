@@ -39,6 +39,11 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
 - La fenêtre n'utilise plus le correcteur orthographique ni SmartScreen du moteur d'affichage, qui peuvent contacter
   Microsoft.
 
+### Sécurité
+
+- Ce que l'appli fait avec les droits administrateur est durci : le nettoyage et le journal du réglage GPU ne se fient
+  plus à ce qu'un autre programme peut modifier dans ton profil.
+
 ### Retiré
 
 - La page « Analyse de performance » et la page « Rapports » : les rapports restent dans
