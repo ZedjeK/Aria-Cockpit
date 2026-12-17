@@ -18,6 +18,9 @@ fn sans_suivre(options: &mut OpenOptions) -> &mut OpenOptions {
     options
 }
 
+/// La longueur d'une ligne de journal, en caractères : ce qu'on y écrit peut venir d'un fichier modifiable.
+const LIGNE_MAX: usize = 500;
+
 fn est_un_lien(chemin: &Path) -> bool {
     fs::symlink_metadata(chemin).is_ok_and(|m| m.file_type().is_symlink())
 }
@@ -52,20 +55,53 @@ pub fn reecrire(dossier: &Path, nom: &str, contenu: &[u8]) -> Result<PathBuf, St
     Ok(chemin)
 }
 
-/// Ajoute une ligne à un journal de `dossier`.
+/// Vrai si le fichier ouvert porte aussi un nom ailleurs (lien physique), ou si Windows ne peut pas le dire.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn a_plusieurs_noms(fichier: &File) -> bool {
+    use std::os::windows::io::AsRawHandle;
+
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+
+    let mut infos = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY : la poignée reste ouverte le temps de l'appel ; un seul pointeur de sortie, vers une valeur locale.
+    let lu = unsafe { GetFileInformationByHandle(HANDLE(fichier.as_raw_handle()), &raw mut infos) };
+    lu.is_err() || infos.nNumberOfLinks > 1
+}
+
+#[cfg(not(windows))]
+fn a_plusieurs_noms(_fichier: &File) -> bool {
+    false
+}
+
+/// Ajoute une ligne à un journal de `dossier` ; les caractères de contrôle deviennent des espaces et une ligne trop
+/// longue est coupée.
 ///
 /// # Errors
-/// Le dossier ou le fichier est un lien, ou l'écriture échoue.
+/// Le dossier ou le fichier est un lien, le fichier porte un autre nom ailleurs, ou l'écriture échoue.
 pub fn ajouter(dossier: &Path, nom: &str, ligne: &str) -> Result<(), String> {
     fs::create_dir_all(dossier).map_err(|e| format!("Création de {} impossible : {e}", dossier.display()))?;
     let chemin = dossier.join(nom);
     if est_un_lien(dossier) || est_un_lien(&chemin) {
         return Err(format!("{} est un lien : rien n'a été écrit.", chemin.display()));
     }
-    sans_suivre(OpenOptions::new().append(true).create(true))
+    let echec = |e: std::io::Error| format!("Écriture de {} impossible : {e}", chemin.display());
+    let mut fichier: File = sans_suivre(OpenOptions::new().append(true).create(true))
         .open(&chemin)
-        .and_then(|mut f: File| writeln!(f, "{ligne}"))
-        .map_err(|e| format!("Écriture de {} impossible : {e}", chemin.display()))
+        .map_err(echec)?;
+    if a_plusieurs_noms(&fichier) {
+        return Err(format!(
+            "{} porte un autre nom ailleurs : rien n'a été écrit.",
+            chemin.display()
+        ));
+    }
+    let ligne: String = ligne
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(LIGNE_MAX)
+        .collect();
+    writeln!(fichier, "{ligne}").map_err(echec)
 }
 
 /// Efface un fichier de `dossier` ; un lien est retiré, jamais sa cible.
@@ -116,6 +152,28 @@ mod tests {
         assert_eq!(lire_borne(&dossier, "a.json", 10).unwrap(), "un");
         assert!(lire_borne(&dossier, "a.json", 1).is_err());
         assert!(lire_borne(&dossier, "absent", 10).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn un_journal_qui_porte_un_autre_nom_ailleurs_n_est_pas_complete() {
+        let racine = tempfile::tempdir().unwrap();
+        let ailleurs = racine.path().join("ailleurs.txt");
+        std::fs::write(&ailleurs, "intact").unwrap();
+        std::fs::hard_link(&ailleurs, racine.path().join("journal.log")).unwrap();
+        assert!(ajouter(racine.path(), "journal.log", "ligne").is_err());
+        assert_eq!(std::fs::read_to_string(&ailleurs).unwrap(), "intact");
+    }
+
+    #[test]
+    fn une_ligne_de_journal_reste_une_ligne_et_reste_courte() {
+        let racine = tempfile::tempdir().unwrap();
+        let texte = format!("carte\r\nsuite\t{}", "a".repeat(2000));
+        ajouter(racine.path(), "journal.log", &texte).unwrap();
+        let lu = std::fs::read_to_string(racine.path().join("journal.log")).unwrap();
+        assert_eq!(lu.lines().count(), 1);
+        assert!(lu.starts_with("carte  suite a"), "{lu}");
+        assert!(lu.trim_end().chars().count() <= LIGNE_MAX);
     }
 
     #[cfg(windows)]

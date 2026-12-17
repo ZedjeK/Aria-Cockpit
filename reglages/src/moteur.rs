@@ -55,6 +55,10 @@ pub struct Fiche {
     pub coche: bool,
     /// Absent de la page quand il ne s'applique pas (application non installée…).
     pub cache_si_sans_objet: bool,
+    /// L'écrire demande les droits administrateur : l'interface le confie au processus élevé.
+    pub droits: bool,
+    /// Sa valeur ne se lit qu'avec les droits, et ne l'avait pas été quand le catalogue a été bâti.
+    pub a_lire: bool,
 }
 
 impl Fiche {
@@ -67,7 +71,16 @@ impl Fiche {
             redemarrage: false,
             coche: true,
             cache_si_sans_objet: false,
+            droits: false,
+            a_lire: false,
         }
+    }
+
+    /// Marque le réglage comme demandant les droits administrateur.
+    #[must_use]
+    pub fn avec_les_droits(mut self) -> Self {
+        self.droits = true;
+        self
     }
 }
 
@@ -136,6 +149,7 @@ impl Ligne<'_> {
             sans_objet: self.sans_objet.clone(),
             erreur: self.erreur.clone(),
             a_changer: self.a_changer(),
+            a_lire: fiche.a_lire && self.actuelle.is_none(),
         }
     }
 }
@@ -155,6 +169,8 @@ pub struct Resume {
     pub sans_objet: Option<String>,
     pub erreur: Option<String>,
     pub a_changer: bool,
+    /// Rien n'a pu être lu sans les droits : la page propose de le faire.
+    pub a_lire: bool,
 }
 
 /// Lit un réglage et sa cible.

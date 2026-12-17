@@ -3,7 +3,7 @@
 use serde::{Serialize, Serializer};
 use time::Date;
 
-use crate::charge::LimiteDeCharge;
+use crate::charge::{Fabricant, LimiteDeCharge};
 use crate::demarrage::Programme;
 use crate::lecture;
 use crate::pilote::PiloteNvidia;
@@ -375,6 +375,8 @@ pub struct Profil {
     pub protections: Protections,
     pub batterie: Option<Batterie>,
     pub limite_de_charge: Option<LimiteDeCharge>,
+    /// Le fabricant d'un portable dont la limite de charge ne se lit qu'avec les droits, et ne l'a pas été.
+    pub limite_a_lire: Option<Fabricant>,
     /// Ce que le pilote NVIDIA a répondu ; absent sans carte NVIDIA.
     pub pilote_nvidia: Option<PiloteNvidia>,
     /// La limite de puissance de la carte NVIDIA (posée, d'usine) en milliwatts, quand elle est réglable.

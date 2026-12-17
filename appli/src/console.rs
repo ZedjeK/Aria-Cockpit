@@ -1,7 +1,7 @@
-//! La version console d'Aria Cockpit : `Aria-Cockpit.exe --console`, dans le même exe que la fenêtre (il tourne déjà en
-//! administrateur, il est déjà installé dans Program Files : rien de plus à livrer). Elle fait le même parcours que la
-//! page Optimisation, avec les mêmes réglages, la même sauvegarde et le même point de restauration, sans fenêtre :
-//! diagnostic, état des réglages, choix par numéros, confirmation, application, rapport.
+//! La version console d'Aria Cockpit : `Aria-Cockpit.exe --console`, dans le même exe que la fenêtre (rien de plus à
+//! livrer). Pour modifier le PC, elle se relance avec les droits administrateur, après l'accord de Windows. Elle fait
+//! le même parcours que la page Optimisation, avec les mêmes réglages, la même sauvegarde et le même point de
+//! restauration, sans fenêtre : diagnostic, état des réglages, choix par numéros, confirmation, application, rapport.
 
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
@@ -14,8 +14,12 @@ use aria_reglages::fichiers;
 use aria_reglages::moteur::{self, Categorie, Resume};
 use aria_reglages::sauvegarde;
 use aria_reglages::session::{self, Bilan, Contexte, Statut};
+use aria_reglages::windows_gpu::exe_installe;
 use aria_reglages::windows_reel::Windows;
 use windows::Win32::System::Console::AllocConsole;
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::{HSTRING, w};
 
 /// L'argument par lequel l'exe ouvre la version console.
 pub const ARGUMENT: &str = "--console";
@@ -103,7 +107,7 @@ fn etiquette_de_la_gravite(gravite: Gravite) -> &'static str {
     }
 }
 
-/// Le dossier de données de la personne, demandé à Windows et non à l'environnement : l'exe est élevé.
+/// Le dossier de données de la personne, demandé à Windows et non à l'environnement : l'exe peut être élevé.
 fn dossier_de_donnees() -> Result<std::path::PathBuf, String> {
     profil_utilisateur()
         .map(|p| p.join(".Aria-Cockpit"))
@@ -323,6 +327,9 @@ fn parcours(mode: &Mode, console: &mut Console<'_>) -> Result<(), String> {
     let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
     println!("Analyse du matériel…");
     let mut profil = aria_pc::inventaire::collecter()?;
+    if !eleve() {
+        profil.limite_a_lire = aria_pc::charge::a_lire(&profil);
+    }
     let guide = Guide::pour(&profil.carte_mere.fabricant, &mut profil.avertissements);
     let reglages = catalogue(&profil, &Windows, &donnees);
     let mut notes: Vec<String> = Vec::new();
@@ -523,8 +530,63 @@ fn restaurer(
     Ok(())
 }
 
+/// Ce lancement a-t-il les droits administrateur ?
+pub(crate) fn eleve() -> bool {
+    aria_coeur::canal::windows::decrire(std::process::id())
+        .is_ok_and(|p| p.integrite >= aria_coeur::canal::windows::INTEGRITE_ELEVEE)
+}
+
+/// La ligne de commande de la relance avec les droits : bâtie d'après le mode lu, jamais recopiée des arguments.
+fn ligne_de_relance(mode: &Mode) -> Result<String, String> {
+    match mode {
+        Mode::Restaurer(Some(nom)) => {
+            if nom.chars().any(|c| c == '"' || c == '\\' || c.is_control()) {
+                return Err(format!("Aucune sauvegarde ne s'appelle « {nom} »."));
+            }
+            Ok(format!("{ARGUMENT} --restaurer \"{nom}\""))
+        }
+        Mode::Restaurer(None) => Ok(format!("{ARGUMENT} --restaurer")),
+        Mode::Interactif | Mode::Simulation => Ok(ARGUMENT.to_owned()),
+    }
+}
+
+/// Relance l'exe installé avec les droits, après l'accord de Windows. Jamais un exe posé ailleurs : un programme sans
+/// droits pourrait le remplacer et obtenir les droits à sa place.
+fn relancer_avec_les_droits(mode: &Mode) -> Result<(), String> {
+    let exe = exe_installe().map_err(|_| {
+        "Installe Aria Cockpit pour régler le PC depuis la console, ou lance-la d'un terminal administrateur."
+    })?;
+    let parametres = HSTRING::from(ligne_de_relance(mode)?);
+    let dossier = system32().ok_or("Le dossier de Windows est introuvable.")?;
+    let fichier = HSTRING::from(exe.as_os_str());
+    let dossier = HSTRING::from(dossier.as_os_str());
+    // SAFETY : les chaînes vivent le temps de l'appel.
+    #[allow(unsafe_code)]
+    let code = unsafe { ShellExecuteW(None, w!("runas"), &fichier, &parametres, &dossier, SW_SHOWNORMAL) };
+    if code.0 as isize > 32 {
+        Ok(())
+    } else {
+        Err("Sans l'accord de Windows, rien ne peut être réglé : rien n'a été modifié.".to_owned())
+    }
+}
+
 /// Lance la version console. L'exe est une fenêtre sans console : il s'en ouvre une.
 pub fn lancer(arguments: &[String]) -> ExitCode {
+    let mode = lire_les_arguments(arguments);
+    // La simulation et l'aide ne modifient rien : elles restent sans droits.
+    let mut refus = None;
+    if let Some(mode @ (Mode::Interactif | Mode::Restaurer(_))) = &mode
+        && !eleve()
+    {
+        match relancer_avec_les_droits(mode) {
+            Ok(()) => return ExitCode::SUCCESS,
+            Err(e) => refus = Some(e),
+        }
+    }
+    if eleve() {
+        // Les rapports et les sauvegardes sont dans le profil : aucune jonction posée sans droits n'y est suivie.
+        let _ = aria_coeur::reserve::windows::refuser_les_redirections();
+    }
     // Déjà une console (exe de développement, lancé d'un terminal) : l'appel échoue, sans conséquence.
     // SAFETY : appel sans argument.
     #[allow(unsafe_code)]
@@ -533,7 +595,12 @@ pub fn lancer(arguments: &[String]) -> ExitCode {
     let mut console = Console {
         entree: entree.lock(),
     };
-    let Some(mode) = lire_les_arguments(arguments) else {
+    if let Some(refus) = refus {
+        println!("{refus}");
+        console.attendre();
+        return ExitCode::FAILURE;
+    }
+    let Some(mode) = mode else {
         println!("{AIDE}");
         console.attendre();
         return ExitCode::SUCCESS;
@@ -611,5 +678,20 @@ mod tests {
     #[test]
     fn l_aide_dit_comment_lancer_la_console() {
         assert!(AIDE.contains("--console --simulation") && AIDE.contains("--restaurer"));
+    }
+
+    #[test]
+    fn la_relance_ne_recopie_aucun_argument_qui_sortirait_de_ses_guillemets() {
+        assert_eq!(ligne_de_relance(&Mode::Interactif), Ok("--console".to_owned()));
+        assert_eq!(
+            ligne_de_relance(&Mode::Restaurer(Some("backup_2026".to_owned()))),
+            Ok("--console --restaurer \"backup_2026\"".to_owned())
+        );
+        for nom in ["a\" --simulation", "a\\", "a\nb"] {
+            assert!(
+                ligne_de_relance(&Mode::Restaurer(Some(nom.to_owned()))).is_err(),
+                "{nom:?}"
+            );
+        }
     }
 }

@@ -12,12 +12,23 @@ use std::io::Read;
 use std::path::Path;
 
 use aria_coeur::reprise::Bilan;
-use aria_coeur::{Dossier, Reglages};
+use aria_coeur::{Dossier, Reglages, journal};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Le nom des réglages jusqu'à la 0.26.
 const ANCIENS_REGLAGES: &str = "parametres.json";
+
+/// Les genres d'opérations que la version C# écrivait au journal ; ni l'installation ni le lancement d'une version
+/// sur le socle n'en écrivent.
+const GENRES_030: [&str; 6] = [
+    "optimisation",
+    "restauration",
+    "mises-a-jour",
+    "nettoyage",
+    "reglage-gpu",
+    "simulation",
+];
 
 /// Les réglages de la version C# font quelques centaines d'octets : au-delà, le fichier n'est pas lu.
 const TAILLE_MAX: u64 = 64 * 1024;
@@ -54,7 +65,12 @@ pub struct ReglagesCockpit {
 
 /// Reprend depuis `copie` les réglages de la version C#, et dit ce qui n'a pas d'équivalent.
 pub fn reprendre(copie: &Path, dossier: &Dossier, bilan: &mut Bilan) {
-    if copie.join("journal.json").is_file() {
+    // Sur un PC neuf, le journal existe déjà : l'installation vient d'y écrire. Seule une opération de la version C#
+    // dit qu'il y avait quelque chose à reprendre.
+    if journal::lire(&Dossier::a(copie))
+        .iter()
+        .any(|o| GENRES_030.contains(&o.genre.as_str()))
+    {
         bilan.repris.push("le journal des opérations".to_owned());
     }
     let nom = ["reglages.json", ANCIENS_REGLAGES]
@@ -135,7 +151,7 @@ fn conservation(anciens: &Value) -> Conservation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aria_coeur::{Vitesse, journal, reprise};
+    use aria_coeur::{Vitesse, reprise};
 
     /// Un dossier de données tel que la version C# le laisse.
     fn ancien(fichiers: &[(&str, &str)]) -> (tempfile::TempDir, Dossier) {
@@ -234,6 +250,27 @@ mod tests {
             r#"{"Close": "AlwaysQuit", "proposerInstallation": false}"#,
         )]);
         assert_eq!(passer(&dossier).non_repris.len(), 2);
+    }
+
+    #[test]
+    fn un_pc_neuf_n_annonce_aucune_reprise() {
+        let (_temp, dossier) = ancien(&[]);
+        // Ce que l'installation puis le premier lancement ont déjà écrit quand la reprise passe.
+        journal::consigner(&dossier, "installation", "version installée dans Program Files");
+        journal::consigner(&dossier, "lancement", "Aria Cockpit");
+        let bilan = passer(&dossier);
+        assert!(bilan.repris.is_empty(), "{:?}", bilan.repris);
+        assert!(bilan.non_repris.is_empty(), "{:?}", bilan.non_repris);
+    }
+
+    #[test]
+    fn le_journal_de_la_030_est_repris_meme_apres_la_ligne_d_installation() {
+        let (_temp, dossier) = ancien(&[(
+            "journal.json",
+            r#"[{"date": "2026-11-13T14:56:02.1234567+01:00", "type": "nettoyage", "bilan": "2 Go", "rapport": "b.txt"}]"#,
+        )]);
+        journal::consigner(&dossier, "installation", "version installée dans Program Files");
+        assert_eq!(passer(&dossier).repris, ["le journal des opérations"]);
     }
 
     #[test]

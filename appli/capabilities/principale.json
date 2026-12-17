@@ -4,6 +4,7 @@
   "windows": ["principale"],
   "permissions": [
     "allow-analyser-pc",
+    "allow-lire-la-limite-de-charge",
     "allow-chercher-les-mises-a-jour-applis",
     "allow-chercher-les-mises-a-jour-windows",
     "allow-installer-les-mises-a-jour-applis",

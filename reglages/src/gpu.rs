@@ -40,6 +40,84 @@ pub trait Gpu {
     fn creer_la_tache(&self) -> Issue;
     fn supprimer_la_tache(&self) -> Issue;
     fn demarrage_de_windows(&self) -> OffsetDateTime;
+    /// Confie tout l'envoi d'un réglage au processus élevé. `None` : cette carte-ci l'écrit elle-même.
+    fn envoyer_confie(&self, _cible: &EtatGpu) -> Option<Issue> {
+        None
+    }
+}
+
+/// Ce que la carte portait avant la première écriture : puissance et décalages (un plafond ne se relit pas).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Depart {
+    pub puissance_mw: u32,
+    pub decalage_coeur: i32,
+    pub decalage_memoire: i32,
+}
+
+impl Depart {
+    #[must_use]
+    pub fn lire(gpu: &dyn Gpu) -> Option<Self> {
+        Some(Self {
+            puissance_mw: gpu.puissance()?,
+            decalage_coeur: gpu.decalage(HORLOGE_COEUR).unwrap_or(0),
+            decalage_memoire: gpu.decalage(HORLOGE_MEMOIRE).unwrap_or(0),
+        })
+    }
+}
+
+/// Côté processus élevé : envoie un réglage demandé par un processus sans droits. Il passe s'il est dans les bornes
+/// d'Aria, ou s'il remet la puissance et les décalages que la carte portait avant la première écriture (posés par un
+/// autre outil, par exemple), dans les plages du pilote.
+///
+/// # Errors
+/// Valeur hors de ces bornes, ou refusée par le pilote.
+pub fn envoyer_demande(gpu: &dyn Gpu, depart: Option<Depart>, cible: &EtatGpu) -> Issue {
+    let limites = gpu.limites().ok_or("Les plages de la carte ne se lisent pas.")?;
+    let retour_au_depart = depart.is_some_and(|d| {
+        d.puissance_mw == cible.puissance_mw
+            && d.decalage_coeur == cible.decalage_coeur
+            && d.decalage_memoire == cible.decalage_memoire
+    });
+    if !retour_au_depart {
+        limites.prudentes().permet(cible)?;
+    }
+    envoyer(gpu, cible)
+}
+
+/// Envoie le réglage à la carte : plafond retiré, décalages, puis plafond (calculé sur la courbe déjà décalée) et
+/// puissance. Une valeur inchangée n'est pas réécrite, un réglage que la carte refuse n'est pas envoyé.
+fn envoyer(gpu: &dyn Gpu, cible: &EtatGpu) -> Issue {
+    if let Some(issue) = gpu.envoyer_confie(cible) {
+        return issue;
+    }
+    let limites = gpu.limites().ok_or("Les plages de la carte ne se lisent pas.")?;
+    limites.permet(cible)?;
+    if limites.plafond_possible {
+        gpu.retirer_plafond()?;
+    }
+    for (horloge, voulu, reglable) in [
+        (
+            HORLOGE_COEUR,
+            cible.decalage_coeur,
+            limites.decalage_coeur_possible(),
+        ),
+        (
+            HORLOGE_MEMOIRE,
+            cible.decalage_memoire,
+            limites.decalage_memoire_possible(),
+        ),
+    ] {
+        if reglable && gpu.decalage(horloge) != Some(voulu) {
+            gpu.poser_decalage(horloge, voulu)?;
+        }
+    }
+    if cible.plafond_mhz != 0 {
+        gpu.poser_plafond(limites.frequence_min, cible.plafond_mhz)?;
+    }
+    if limites.puissance_reglable && gpu.puissance() != Some(cible.puissance_mw) {
+        gpu.poser_puissance(cible.puissance_mw)?;
+    }
+    Ok(())
 }
 
 /// Le réglage d'une carte, avec le dossier de données où il se note.
@@ -131,39 +209,6 @@ impl Reglages<'_> {
         Some(self.gpu.limites()?.usine(notee.puissance_mw))
     }
 
-    /// Envoie le réglage à la carte : plafond retiré, décalages, puis plafond (calculé sur la courbe déjà décalée) et
-    /// puissance. Une valeur inchangée n'est pas réécrite, un réglage que la carte refuse n'est pas envoyé.
-    fn envoyer(&self, cible: &EtatGpu) -> Issue {
-        let limites = self.limites()?;
-        limites.permet(cible)?;
-        if limites.plafond_possible {
-            self.gpu.retirer_plafond()?;
-        }
-        for (horloge, voulu, reglable) in [
-            (
-                HORLOGE_COEUR,
-                cible.decalage_coeur,
-                limites.decalage_coeur_possible(),
-            ),
-            (
-                HORLOGE_MEMOIRE,
-                cible.decalage_memoire,
-                limites.decalage_memoire_possible(),
-            ),
-        ] {
-            if reglable && self.gpu.decalage(horloge) != Some(voulu) {
-                self.gpu.poser_decalage(horloge, voulu)?;
-            }
-        }
-        if cible.plafond_mhz != 0 {
-            self.gpu.poser_plafond(limites.frequence_min, cible.plafond_mhz)?;
-        }
-        if limites.puissance_reglable && self.gpu.puissance() != Some(cible.puissance_mw) {
-            self.gpu.poser_puissance(cible.puissance_mw)?;
-        }
-        Ok(())
-    }
-
     /// Pose un réglage : sauvegarde des valeurs d'avant à la première fois, retour à elles au moindre refus, tâche de
     /// démarrage créée ou supprimée selon le choix.
     ///
@@ -197,7 +242,7 @@ impl Reglages<'_> {
             )
             .map_err(|e| format!("Sauvegarde impossible ({e}) : rien n'a été appliqué."))?;
         }
-        if let Err(refus) = self.envoyer(cible) {
+        if let Err(refus) = envoyer(self.gpu, cible) {
             self.noter(
                 moment.quand,
                 &format!(
@@ -207,7 +252,7 @@ impl Reglages<'_> {
                 ),
             );
             // Sans gravité si cela échoue aussi : le redémarrage remettra l'origine.
-            let _ = self.envoyer(&avant);
+            let _ = envoyer(self.gpu, &avant);
             return Err(refus);
         }
         self.noter(
@@ -288,7 +333,7 @@ impl Reglages<'_> {
             ));
         }
         self.limites()?.prudentes().permet(&etat)?;
-        self.envoyer(&etat)?;
+        envoyer(self.gpu, &etat)?;
         Ok(format!("Réappliqué : {}", etat.decrire()))
     }
 
@@ -573,5 +618,29 @@ mod tests {
         );
         reglages.supprimer_profil("CALME").unwrap();
         assert!(reglages.profils().is_empty());
+    }
+
+    #[test]
+    fn une_demande_hors_des_bornes_d_aria_ne_passe_que_pour_revenir_au_depart() {
+        let faux = Faux::default();
+        let carte = FauxGpu::sur(&faux);
+        let hors = EtatGpu {
+            puissance_mw: 320_000,
+            decalage_coeur: 1000,
+            ..EtatGpu::default()
+        };
+        let autre_depart = Depart {
+            puissance_mw: 320_000,
+            decalage_coeur: 0,
+            decalage_memoire: 0,
+        };
+        assert!(envoyer_demande(&carte, None, &hors).is_err());
+        assert!(envoyer_demande(&carte, Some(autre_depart), &hors).is_err());
+        assert!(faux.etat().gpu_ordres.is_empty());
+        let meme_depart = Depart {
+            decalage_coeur: 1000,
+            ..autre_depart
+        };
+        assert_eq!(envoyer_demande(&carte, Some(meme_depart), &hors), Ok(()));
     }
 }

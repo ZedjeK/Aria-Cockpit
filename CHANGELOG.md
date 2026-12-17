@@ -19,12 +19,19 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
 - Nettoyage : les huit éléments de la 0.30, repris avec un rapport.
 - Mise à jour depuis la 0.30 : elle installe la 0.31.0 toute seule, par deux zips joints pour cette version seulement.
 - Démarrage avec Windows de la 0.30 : au premier lancement, l'appli propose de le reprendre ou de le retirer.
+- Limite de charge de la 0.30 : si sa tâche est encore active, l'appli propose de la désactiver.
 - Version console : `Aria-Cockpit.exe --console` (`--simulation`, `--restaurer`, `--aide`).
 
 ### Modifié
 
 - Aria Cockpit est réécrit en Rust, Tauri et Svelte sur le socle commun des applis Aria : un seul exe, plus de runtime
   .NET, plus de zip « léger ». Les données de la 0.30 sont reprises sur place.
+- Le dossier de données, réservé aux administrateurs par la 0.30, est rendu à ton compte à la mise à jour, et les tâches
+  de démarrage de la 0.30 sont désactivées.
+- La fenêtre s'ouvre sans les droits administrateur : Windows demande ton accord à la première action qui en a besoin,
+  et les réglages de ton compte vont dans ton compte même si un autre administrateur valide.
+- Sur un portable Dell ou HP, la limite de charge de la batterie se lit avec les droits : « Lire la limite de charge »,
+  dans Optimisation → Batterie, ou d'elle-même si l'accord a déjà été donné.
 - Le banc d'essai remplit les écrans larges : ses FPS ne se comparent plus à ceux de la 0.30 sur un écran plus large que
   le 16:9.
 - La limite de charge de la batterie n'est écrite que sur les portables Dell et HP ; pour ASUS et Lenovo, une note
@@ -32,6 +39,11 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
 - La fenêtre n'utilise plus le correcteur orthographique ni SmartScreen du moteur d'affichage, qui peuvent contacter
   Microsoft.
 - Nouvelle icône, aux couleurs de la famille Aria : le A dans sa cartouche, avec trois curseurs.
+
+### Sécurité
+
+- Ce que l'appli fait avec les droits administrateur est durci : le nettoyage et le journal du réglage GPU ne se fient
+  plus à ce qu'un autre programme peut modifier dans ton profil.
 
 ### Retiré
 

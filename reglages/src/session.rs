@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 
 use crate::moteur::{Categorie, Cible, Ligne, Reglage, Valeur, ligne};
 use crate::sauvegarde::{self, Entree, Sauvegarde};
-use crate::systeme::Systeme;
+use crate::systeme::{Confie, Issue, Systeme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,23 +95,41 @@ pub fn appliquer(
         }
     }
     progres(1, total, "Point de restauration Windows");
-    (bilan.point_cree, bilan.point_message) =
-        systeme.point_de_restauration(&format!("Aria Cockpit - {motif}"));
+    let point = format!("Aria Cockpit - {motif}");
+    let a_confier: Vec<(String, String)> = prets
+        .iter()
+        .filter(|(l, ..)| l.reglage.fiche().droits)
+        .map(|(l, _, cible)| (l.reglage.fiche().id.clone(), cible.valeur.brut.clone()))
+        .collect();
+    // Les réglages qui demandent les droits d'abord : un accord refusé laisse tout en l'état.
+    let confie = if a_confier.is_empty() {
+        None
+    } else {
+        systeme.confier(&point, &a_confier)
+    };
+    let mut confiees = match confie {
+        Some(Err(e)) => {
+            bilan.erreur = Some(format!("{e} : aucun réglage n'a été modifié."));
+            return bilan;
+        }
+        Some(Ok(c)) => {
+            (bilan.point_cree, bilan.point_message) = (c.point_cree, c.point_message);
+            Some(c.issues.into_iter())
+        }
+        None => {
+            (bilan.point_cree, bilan.point_message) = systeme.point_de_restauration(&point);
+            None
+        }
+    };
     for (rang, (l, actuelle, cible)) in prets.into_iter().enumerate() {
         let fiche = l.reglage.fiche();
         progres(rang + 2, total, &fiche.nom);
-        // Appliquer, puis relire : Windows peut accepter sans rien changer.
-        let issue = l
-            .reglage
-            .appliquer(systeme, &cible.valeur.brut)
-            .and_then(|()| l.reglage.lire(systeme))
-            .and_then(|apres| {
-                if l.reglage.atteint(&apres.brut, &cible.valeur.brut) {
-                    Ok(())
-                } else {
-                    Err(format!("Valeur relue après modification : {}", apres.affiche))
-                }
-            });
+        let issue = match confiees.as_mut().filter(|_| fiche.droits) {
+            Some(issues) => issues
+                .next()
+                .unwrap_or_else(|| Err("Le processus élevé n'a rien répondu pour ce réglage.".to_owned())),
+            None => poser(l.reglage, systeme, &cible.valeur.brut),
+        };
         bilan.resultats.push(Resultat {
             nom: fiche.nom.clone(),
             statut: if issue.is_ok() {
@@ -127,6 +145,46 @@ pub fn appliquer(
     }
     progres(total, total, "Terminé");
     bilan
+}
+
+/// Applique, puis relit : Windows peut accepter sans rien changer.
+fn poser(reglage: &dyn Reglage, systeme: &dyn Systeme, brut: &str) -> Issue {
+    reglage.appliquer(systeme, brut)?;
+    let apres = reglage.lire(systeme)?;
+    if reglage.atteint(&apres.brut, brut) {
+        Ok(())
+    } else {
+        Err(format!("Valeur relue après modification : {}", apres.affiche))
+    }
+}
+
+/// Côté processus élevé : pose les réglages confiés. La demande vient d'un processus sans droits, qu'on ne croit pas :
+/// seuls passent un réglage du catalogue qui demande les droits, et une valeur que ce réglage reconnaît.
+#[must_use]
+pub fn poser_confies(
+    reglages: &[Box<dyn Reglage>],
+    systeme: &dyn Systeme,
+    point: &str,
+    valeurs: &[(String, String)],
+) -> Confie {
+    let (point_cree, point_message) = systeme.point_de_restauration(point);
+    let issues = valeurs
+        .iter()
+        .map(|(id, brut)| {
+            let reglage = reglage_de(reglages, id)
+                .filter(|r| r.fiche().droits)
+                .ok_or("Réglage inconnu du processus élevé.")?;
+            if reglage.decrire(brut).is_none() {
+                return Err("Valeur non recevable.".to_owned());
+            }
+            poser(reglage, systeme, brut)
+        })
+        .collect();
+    Confie {
+        point_cree,
+        point_message,
+        issues,
+    }
 }
 
 /// Une entrée d'une sauvegarde, face aux réglages que cette version connaît.
@@ -354,5 +412,78 @@ mod tests {
         );
         assert!(bilan.resultats.is_empty());
         assert_eq!(faux.valeur(Ruche::Utilisateur, "Cle", "A"), None);
+    }
+
+    fn avec_un_reglage_a_droits() -> Vec<Box<dyn Reglage>> {
+        let mut machine = Dword::essai("b", Ruche::Machine, "Cle", "B", None, 2);
+        machine.fiche.droits = true;
+        vec![
+            Box::new(Dword::essai("a", Ruche::Utilisateur, "Cle", "A", Some(0), 1)),
+            Box::new(machine),
+        ]
+    }
+
+    #[test]
+    fn les_reglages_a_droits_sont_confies_et_les_autres_ecrits_sur_place() {
+        let (dossier, faux, reglages) = (
+            tempfile::tempdir().unwrap(),
+            Faux::default(),
+            avec_un_reglage_a_droits(),
+        );
+        faux.etat().accord = Some(true);
+        let plan = planifier(&reglages, &faux);
+        let bilan = appliquer(&contexte(dossier.path()), &faux, &plan, "Avant", &mut rien);
+        assert!(
+            bilan.resultats.iter().all(|r| r.statut == Statut::Modifie),
+            "{bilan:?}"
+        );
+        assert!(bilan.point_cree);
+        assert_eq!(faux.etat().confies, [("b".to_owned(), "2".to_owned())]);
+        assert_eq!(faux.valeur(Ruche::Utilisateur, "Cle", "A"), Some(Donnee::Mot(1)));
+        assert_eq!(
+            faux.valeur(Ruche::Machine, "Cle", "B"),
+            None,
+            "écrit sans passer par le processus élevé"
+        );
+    }
+
+    #[test]
+    fn un_accord_refuse_ne_change_rien() {
+        let (dossier, faux, reglages) = (
+            tempfile::tempdir().unwrap(),
+            Faux::default(),
+            avec_un_reglage_a_droits(),
+        );
+        faux.etat().accord = Some(false);
+        let plan = planifier(&reglages, &faux);
+        let bilan = appliquer(&contexte(dossier.path()), &faux, &plan, "Avant", &mut rien);
+        assert!(
+            bilan
+                .erreur
+                .is_some_and(|e| e.contains("aucun réglage n'a été modifié"))
+        );
+        assert!(bilan.resultats.is_empty());
+        assert_eq!(faux.valeur(Ruche::Utilisateur, "Cle", "A"), None);
+    }
+
+    #[test]
+    fn le_processus_eleve_ne_croit_pas_la_demande() {
+        let (faux, reglages) = (Faux::default(), avec_un_reglage_a_droits());
+        let demande = |id: &str, brut: &str| (id.to_owned(), brut.to_owned());
+        let confie = poser_confies(
+            &reglages,
+            &faux,
+            "Aria Cockpit - essai",
+            &[
+                demande("inconnu", "1"),
+                demande("a", "1"),
+                demande("b", "x"),
+                demande("b", "2"),
+            ],
+        );
+        let refus: Vec<bool> = confie.issues.iter().map(Result::is_err).collect();
+        assert_eq!(refus, [true, true, true, false], "{confie:?}");
+        assert_eq!(faux.valeur(Ruche::Utilisateur, "Cle", "A"), None);
+        assert_eq!(faux.valeur(Ruche::Machine, "Cle", "B"), Some(Donnee::Mot(2)));
     }
 }

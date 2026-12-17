@@ -4,14 +4,15 @@
 // Les commandes du socle viennent du socle lui-même (DEP_ARIA_COEUR_COMMANDES, publiée par son build.rs) : l'appli
 // ne liste que les siennes.
 
-/// Droits administrateur « en permanence » (docs/FICHE.md, décision 0017) : à passer à `true`, avec
-/// `.elevee_en_permanence()` et `fenetre::proteger_lancement()` dans main.rs. L'exe publié porte alors `administrateur.manifest` ; compilé en
-/// développement, il tourne sans droits, comme toute appli.
+/// Droits administrateur « en permanence » (docs/FICHE.md, décisions 0017 et 0018) : avec, dans main.rs,
+/// `fenetre::proteger_lancement();` en première ligne de `main`, `.elevee_en_permanence()` et
+/// `.operations_permanentes(…)` sur l'appli. L'exe ne demande pas les droits : son interface tourne sans eux.
 const ELEVEE_EN_PERMANENCE: bool = true;
 
 /// Les commandes de l'appli (main.rs, `generate_handler!`).
 const COMMANDES_APPLI: &[&str] = &[
     "analyser_pc",
+    "lire_la_limite_de_charge",
     "chercher_les_mises_a_jour_applis",
     "chercher_les_mises_a_jour_windows",
     "installer_les_mises_a_jour_applis",
@@ -67,9 +68,9 @@ fn main() {
     }
     commandes.extend_from_slice(COMMANDES_APPLI);
     let commandes = tauri_build::AppManifest::new().commands(commandes.leak());
-    let mut attributs = tauri_build::Attributes::new().app_manifest(commandes);
-    // L'exe tourne en administrateur : ses bibliothèques ne se cherchent que dans System32, jamais à côté de lui
-    // (une fausse dxgi.dll posée dans le dossier d'un zip serait sinon chargée avec ses droits).
+    let attributs = tauri_build::Attributes::new().app_manifest(commandes);
+    // Le même exe sert de processus élevé : ses bibliothèques ne se cherchent que dans System32, jamais à côté de
+    // lui (une fausse dxgi.dll posée dans le dossier d'un zip serait sinon chargée avec ses droits).
     if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {
         println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
         // Celle-ci en entraîne une autre, que l'option ne couvre pas : elle attend que le socle ait protégé le
@@ -78,14 +79,6 @@ fn main() {
             println!("cargo:rustc-link-arg-bins=/DELAYLOAD:secur32.dll");
             println!("cargo:rustc-link-arg-bins=delayimp.lib");
         }
-    }
-    println!("cargo:rerun-if-changed=administrateur.manifest");
-    if ELEVEE_EN_PERMANENCE && std::env::var("PROFILE").is_ok_and(|p| p == "release") {
-        let manifeste = include_str!("administrateur.manifest");
-        // Un accent, même dans un commentaire, s'y encode mal : Windows refuserait de lancer l'exe.
-        assert!(manifeste.is_ascii(), "administrateur.manifest : aucun accent");
-        let fenetre = tauri_build::WindowsAttributes::new().app_manifest(manifeste);
-        attributs = attributs.windows_attributes(fenetre);
     }
     if let Err(erreur) = tauri_build::try_build(attributs) {
         panic!("préparation de Tauri impossible : {erreur:#}");

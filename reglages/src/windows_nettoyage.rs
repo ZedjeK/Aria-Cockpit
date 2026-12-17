@@ -94,17 +94,27 @@ fn derniere_ligne(lignes: &[String]) -> String {
         .unwrap_or_default()
 }
 
+/// Le PowerShell de Windows, sous `System32`.
+const POWERSHELL: &str = r"WindowsPowerShell\v1.0\powershell.exe";
+
+/// Le script que PowerShell exécute : `derniere`, après avoir limité la recherche des modules à ceux de Windows. Il
+/// tourne avec les droits, et Windows PowerShell cherche sinon d'abord dans les documents de la personne.
+fn commande_de_distribution(derniere: &str) -> String {
+    let debut = "$ErrorActionPreference = 'Stop'; $PSModuleAutoLoadingPreference = 'None'; \
+                 $env:PSModulePath = $PSHOME + '\\Modules'; \
+                 $module = $PSHOME + '\\Modules\\DeliveryOptimization'; \
+                 if ([IO.Directory]::Exists($module)) { Import-Module $module -DisableNameChecking }";
+    format!("{debut}; {derniere}")
+}
+
 impl Outils for VraisOutils {
     fn vider_la_distribution(&self) -> Result<(), String> {
         let mut lignes = Vec::new();
+        let script =
+            commande_de_distribution(r"DeliveryOptimization\Delete-DeliveryOptimizationCache -Force");
         let code = lancer_en_continu(
-            r"WindowsPowerShell\v1.0\powershell.exe",
-            &[
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                "Delete-DeliveryOptimizationCache -Force",
-            ],
+            POWERSHELL,
+            &["-NoProfile", "-NonInteractive", "-Command", &script],
             Duration::from_secs(600),
             &mut |l| lignes.push(l.to_owned()),
         )?;
@@ -217,6 +227,44 @@ mod tests {
             VraisOutils.espace_libre(&chemins.lecteur_systeme)
         );
         assert!(elements.len() >= 7);
+    }
+
+    #[test]
+    fn la_distribution_ne_charge_que_les_modules_de_windows() {
+        let modules = aria_pc::inventaire::system32()
+            .expect("Windows donne son dossier")
+            .join(r"WindowsPowerShell\v1.0\Modules");
+        let distribution = modules.join("DeliveryOptimization");
+        // Sans le module (Windows Server réduit), seul l'ordre de recherche se vérifie.
+        let present = distribution.is_dir();
+        let script = commande_de_distribution(if present {
+            r"$env:PSModulePath; (Get-Command DeliveryOptimization\Delete-DeliveryOptimizationCache).Module.ModuleBase"
+        } else {
+            "$env:PSModulePath"
+        });
+        let mut lignes = Vec::new();
+        let code = lancer_en_continu(
+            POWERSHELL,
+            &["-NoProfile", "-NonInteractive", "-Command", &script],
+            Duration::from_secs(120),
+            &mut |l| lignes.push(l.trim().to_owned()),
+        )
+        .expect("PowerShell se lance");
+        lignes.retain(|l| !l.is_empty());
+        assert_eq!(code, 0, "{lignes:?}");
+        let attendues: Vec<PathBuf> = if present {
+            vec![modules, distribution]
+        } else {
+            vec![modules]
+        };
+        assert_eq!(lignes.len(), attendues.len(), "{lignes:?}");
+        for (ligne, attendue) in lignes.iter().zip(attendues) {
+            assert!(
+                ligne.eq_ignore_ascii_case(&attendue.to_string_lossy()),
+                "{ligne} au lieu de {}",
+                attendue.display()
+            );
+        }
     }
 
     #[test]
