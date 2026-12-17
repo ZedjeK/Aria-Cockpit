@@ -5,7 +5,9 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
-Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
+## 0.31.0, le 17 décembre 2026
+
+Notes complètes : [docs/releases/v0.31.0.md](docs/releases/v0.31.0.md).
 
 ### Ajouté
 
@@ -26,8 +28,8 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
 
 - Aria Cockpit est réécrit en Rust, Tauri et Svelte sur le socle commun des applis Aria : un seul exe, plus de runtime
   .NET, plus de zip « léger ». Les données de la 0.30 sont reprises sur place.
-- Le dossier de données, réservé aux administrateurs par la 0.30, est rendu à ton compte à la mise à jour, et les tâches
-  de démarrage de la 0.30 sont désactivées.
+- Si la 0.30 avait réservé le dossier de données aux administrateurs, il est rendu à ton compte à la mise à jour, et les
+  tâches de démarrage de la 0.30 sont alors désactivées.
 - La fenêtre s'ouvre sans les droits administrateur : Windows demande ton accord à la première action qui en a besoin,
   et les réglages de ton compte vont dans ton compte même si un autre administrateur valide.
 - Sur un portable Dell ou HP, la limite de charge de la batterie se lit avec les droits : « Lire la limite de charge »,
@@ -44,6 +46,8 @@ Notes complètes à la sortie : `docs/releases/v0.31.0.md`.
 
 - Ce que l'appli fait avec les droits administrateur est durci : le nettoyage et le journal du réglage GPU ne se fient
   plus à ce qu'un autre programme peut modifier dans ton profil.
+- Aria Cockpit s'installe désormais dans `C:\Program Files\Aria-Cockpit`, et non plus dans le dossier de
+  l'utilisateur. Si tu as la 0.30.0, mets à jour et accepte le déplacement.
 
 ### Retiré
 

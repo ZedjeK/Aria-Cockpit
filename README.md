@@ -27,6 +27,11 @@
   · <a href="#limites-à-connaître">Limites à connaître</a>
 </p>
 
+<p align="center">
+  <img src="docs/capture.png" width="900"
+    alt="Aria Cockpit, page Mon PC : la fiche du matériel détecté et la carte graphique suivie en direct">
+</p>
+
 ## Ce qu'il fait
 
 Aria Cockpit analyse ton PC, surveille ta carte graphique en direct et te propose les bons réglages Windows, NVIDIA et
@@ -819,11 +824,11 @@ bouton de mise à jour, comme ses précédentes versions, puis relance la nouvel
 utilisateur, la 0.31 propose ensuite de s'installer dans `C:\Program Files\Aria-Cockpit`. Si la 0.30 démarrait avec
 Windows, quitte-la et rouvre-la depuis son exe avant de mettre à jour ; la 0.31 demande ensuite, à son premier
 lancement, si elle démarre avec Windows à la place de l'ancienne.
-La 0.30
-réservait ses données aux administrateurs : la 0.31 rend ce dossier à ton compte (Windows peut te demander ton accord,
-une fois) et désactive les tâches de démarrage de la 0.30. La limite de charge ASUS ou Lenovo qu'elle reposait à chaque
-ouverture de session ne l'est donc plus. Si ton dossier n'était pas réservé et que cette tâche est encore active, la
-0.31 installée te demande, à un lancement à la main, si elle la désactive ; réponds « Non » pour la garder. Tes données
+Si la 0.30 avait réservé ses données aux administrateurs, la 0.31 rend ce dossier à ton compte (Windows peut te
+demander ton accord, une fois) et désactive les tâches de démarrage de la 0.30, dont celle qui reposait la limite de
+charge ASUS ou Lenovo à chaque ouverture de session. Si ton dossier n'était pas réservé et que cette tâche est encore
+active, la 0.31 installée te demande, à un lancement à la main, si elle la désactive ; réponds « Non » pour la garder.
+Tes données
 sont reprises sur place dans `%USERPROFILE%\.Aria-Cockpit` : les réglages (fond animé, recherche de mise à jour) et le
 journal sont repris, après une copie du dossier dans `Sauvegardes\` ; tes profils GPU, tes courbes de ventilation, tes
 sauvegardes, tes rapports et le résultat d'Équilibre restent à leur place. L'assistant de premier lancement dit ce qui a
