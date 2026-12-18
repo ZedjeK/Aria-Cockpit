@@ -545,7 +545,11 @@ fn trouver_winget() -> Issue<PathBuf> {
         .map_err(|_| introuvable())?;
     paquets
         .into_iter()
-        .filter_map(|p: Package| p.InstalledPath().ok().map(|c| PathBuf::from(c.to_string())))
+        .filter_map(|p: Package| {
+            p.InstalledPath()
+                .ok()
+                .map(|c| PathBuf::from(c.display().to_string()))
+        })
         .map(|d| d.join("winget.exe"))
         // Seul un winget rangé dans le dossier des applications de Windows est lancé avec les droits de l'appli.
         .find(|exe| exe.starts_with(&dossier_des_applis) && exe.is_file())
