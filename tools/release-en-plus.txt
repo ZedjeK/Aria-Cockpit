@@ -1,0 +1,4 @@
+# Les fichiers que la release joint en plus du zip (tools\release-en-plus.ps1) : les deux zips qui permettent à la 0.30
+# (C#) d'installer seule cette version (tools\transition-030.ps1). Leurs .sha256 sont faits avec eux.
+Aria-Cockpit-{VERSION}-autonome.zip
+Aria-Cockpit-{VERSION}-leger.zip

@@ -5,10 +5,24 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Modifié
+
+- Mise à jour depuis la 0.30 : la 0.30 installe désormais la 0.31.1 toute seule, par deux zips joints à cette version.
+- Le socle commun des applis Aria passe à la 2.16.3 et la bibliothèque Windows de l'appli à la version 0.101.
+
 ### Corrigé
 
 - Désinstaller retire aussi la tâche planifiée du réglage GPU gardé au démarrage, sans qu'il faille d'abord
   « Revenir d'origine ».
+- « Annuler » à la proposition d'installation ne laisse plus de dossier de données ni de profil de la fenêtre.
+- Un zip lancé pendant qu'Aria Cockpit tourne dit de quitter l'appli ouverte d'abord, au lieu de réveiller son
+  ancienne fenêtre sans rien installer.
+
+### Sécurité
+
+- Les tâches de la 0.30 (« Zone de notification », « Limite de charge ») ne sont retirées ou désactivées que si elles
+  lancent bien la copie de la 0.30 rangée dans `C:\Program Files\Aria Cockpit` ; une tâche du même nom qui lance autre
+  chose reste telle quelle.
 
 ## 0.31.0, le 17 décembre 2026
 
