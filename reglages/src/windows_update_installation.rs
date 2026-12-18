@@ -65,7 +65,7 @@ fn resultat(cle: &str, titre: &str, statut: Statut, erreur: Option<String>, rede
 fn installer_une(session: &IUpdateSession, mise: &IUpdate, cle: &str) -> Resultat {
     // SAFETY : COM est initialisé sur ce fil ; les objets viennent de la session de la recherche en cours.
     unsafe {
-        let titre = mise.Title().map(|t| t.to_string()).unwrap_or_default();
+        let titre = mise.Title().map(|t| t.display().to_string()).unwrap_or_default();
         let echec = |e: String| resultat(cle, &titre, Statut::Echec, Some(e), false);
         if mise.EulaAccepted().is_ok_and(|a| !a.as_bool())
             && let Err(e) = mise.AcceptEula()
@@ -143,7 +143,7 @@ pub fn installer(
             if let Ok(mise) = trouvees.get_Item(i)
                 && let Ok(id) = mise.Identity().and_then(|i| i.UpdateID())
             {
-                par_cle.insert(id.to_string(), mise);
+                par_cle.insert(id.display().to_string(), mise);
             }
         }
         let mut resultats = Vec::new();
@@ -152,7 +152,7 @@ pub fn installer(
                 resultats.push(resultat(cle, cle, Statut::DejaAJour, None, false));
                 continue;
             };
-            let titre = mise.Title().map(|t| t.to_string()).unwrap_or_default();
+            let titre = mise.Title().map(|t| t.display().to_string()).unwrap_or_default();
             if annule() {
                 resultats.push(resultat(cle, &titre, Statut::Annulee, None, false));
                 continue;

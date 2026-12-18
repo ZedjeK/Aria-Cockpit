@@ -56,7 +56,7 @@ fn correctif(entree: &IUpdateHistoryEntry) -> Option<Date> {
             entree.Operation().ok()?.0,
             entree.ResultCode().ok()?.0,
             entree.Date().ok()?,
-            entree.Title().ok()?.to_string(),
+            entree.Title().ok()?.display().to_string(),
         )
     };
     // Ancienne version de l'agent : sans catégories, le filtre sur le titre suffit.
@@ -71,7 +71,7 @@ fn correctif(entree: &IUpdateHistoryEntry) -> Option<Date> {
                 Some(
                     (0..nombre)
                         .filter_map(|i| categories.get_Item(i).ok()?.CategoryID().ok())
-                        .map(|c| c.to_string())
+                        .map(|c| c.display().to_string())
                         .collect(),
                 )
             }

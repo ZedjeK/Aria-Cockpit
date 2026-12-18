@@ -282,7 +282,7 @@ impl Drop for Com {
 }
 
 fn texte_com(valeur: windows::core::Result<BSTR>) -> String {
-    valeur.map(|b| b.to_string()).unwrap_or_default()
+    valeur.map(|b| b.display().to_string()).unwrap_or_default()
 }
 
 /// Les chaînes d'une collection de l'agent (liens, failles) ; vide si cette version de l'agent n'a pas la propriété.
@@ -297,7 +297,7 @@ fn chaines(
         let nombre = collection.Count().unwrap_or(0);
         (0..nombre)
             .filter_map(|i| collection.get_Item(i).ok())
-            .map(|b| b.to_string())
+            .map(|b| b.display().to_string())
             .filter(|s| !s.is_empty())
             .collect()
     }
@@ -333,7 +333,7 @@ fn en_mise_a_jour(m: &IUpdate) -> windows::core::Result<MiseAJour> {
         let cle = m
             .Identity()
             .and_then(|i| i.UpdateID())
-            .map(|b| b.to_string())
+            .map(|b| b.display().to_string())
             .unwrap_or_default();
         let octets = m
             .MaxDownloadSize()
@@ -489,7 +489,7 @@ fn date_et_heure(date: f64) -> Option<PrimitiveDateTime> {
 fn lire_l_operation(entree: &windows::Win32::System::UpdateAgent::IUpdateHistoryEntry) -> Option<Operation> {
     // SAFETY : lectures sur une entrée valide.
     unsafe {
-        let titre = entree.Title().ok()?.to_string();
+        let titre = entree.Title().ok()?.display().to_string();
         if titre.is_empty() {
             return None;
         }

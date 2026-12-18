@@ -606,7 +606,10 @@ impl Systeme for Windows {
             .map_err(dit)?
             .join()
             .map_err(dit)?;
-        let erreur = issue.ErrorText().map(|t| t.to_string()).unwrap_or_default();
+        let erreur = issue
+            .ErrorText()
+            .map(|t| t.display().to_string())
+            .unwrap_or_default();
         if erreur.is_empty() {
             Ok(())
         } else {
