@@ -186,6 +186,8 @@ fn reprendre_le_demarrage(client: &Client, donnees: &Value) -> Result<Value, Str
     if !ancienne::existe() {
         return Err("La tâche de la 0.30 n'est plus là : rien à reprendre.".to_owned());
     }
+    // Avant de poser la nouvelle : une tâche du même nom qui lance autre chose n'est pas la nôtre à remplacer.
+    ancienne::controler()?;
     // La nouvelle d'abord : si elle est refusée, l'ancienne reste.
     if demande.demarrer {
         du_meme_compte(client)?;

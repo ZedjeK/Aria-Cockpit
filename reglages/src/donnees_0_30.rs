@@ -31,6 +31,7 @@ use winreg::enums::HKEY_LOCAL_MACHINE;
 use crate::systeme::Issue;
 use crate::windows_gpu::commande_de_la_tache;
 use crate::windows_reel::executer;
+use crate::windows_tache_0_30::est_de_la_0_30;
 
 /// Les tâches de la 0.30 qui lancent son ancien exe avec les droits, et lisent son dossier de données.
 const TACHES: [&str; 2] = [
@@ -231,7 +232,8 @@ pub fn desactiver_les_taches(exe: &Path) -> Issue {
     let existe = |tache: &str| executer("schtasks.exe", &["/Query", "/TN", tache]).is_ok();
     let desactiver = |tache: &str| executer("schtasks.exe", &["/Change", "/TN", tache, "/DISABLE"]);
     for tache in TACHES {
-        if existe(tache) {
+        // Seule une tâche qui lance la copie de la 0.30 est désactivée : une autre, du même nom, n'est pas à nous.
+        if existe(tache) && est_de_la_0_30(tache) {
             desactiver(tache)?;
         }
     }
