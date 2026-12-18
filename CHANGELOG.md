@@ -5,6 +5,17 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Modifié
+
+- Mise à jour depuis la 0.30 : la 0.30 installe désormais la 0.31.2 toute seule, par deux zips joints à cette version.
+- Le socle commun des applis Aria passe à la 2.16.4.
+
+### Sécurité
+
+- Quatre durcissements du socle commun : le dossier de travail de la copie élevée n'accepte plus de redirection posée
+  sans droits, l'Explorateur de Windows est lancé par son chemin entier, un nom de périphérique de Windows n'est jamais
+  un chemin accepté, et la bibliothèque de calcul des empreintes passe à une version corrigée.
+
 ## 0.31.1
 
 ### Modifié
