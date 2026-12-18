@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-Fait les deux zips qui permettent à Aria Cockpit 0.30 (C#) d'installer seule la 0.31.0 ou la 0.31.1.
+Fait les deux zips qui permettent à Aria Cockpit 0.30 (C#) d'installer seule la 0.31.0, la 0.31.1 ou la 0.31.2.
 
 .DESCRIPTION
 La mise à jour intégrée de la 0.30 ne prend qu'un zip nommé « Aria-Cockpit-<version>-autonome.zip » ou « -leger.zip »,
@@ -8,7 +8,7 @@ avec à sa racine Aria-Cockpit.exe et Aria-Bench.exe (exigés), LICENSE et THIRD
 second exe : Aria-Bench.exe est ici un petit fichier témoin, que la 0.31 retire à son premier démarrage
 (appli\src\transition.rs, qui attend exactement le même texte).
 
-Une seule fois : ce script ne fait rien hors de la 0.31.0, de la 0.31.1 et de leurs versions d'essai (que la 0.30 ignore, elles servent
+Une seule fois : ce script ne fait rien hors de la 0.31.0, de la 0.31.1, de la 0.31.2 et de leurs versions d'essai (que la 0.30 ignore, elles servent
 à vérifier les fichiers). Les versions suivantes s'installent par la mise à jour de l'appli.
 
     .\tools\transition-030.ps1                                 après tools\empaqueter.ps1
@@ -32,8 +32,8 @@ if (-not $Sortie) { $Sortie = Join-Path $racine '.work\sortie' }
 if (-not $Release) { $Release = Join-Path $racine '.work\release' }
 if (-not $Version) { $Version = "$(& (Join-Path $PSScriptRoot 'version.ps1') | Select-Object -Last 1)".Trim() }
 
-if ($Version -notmatch '\A0\.31\.[01](-essai\.[1-9]\d*)?\z') {
-    Write-Host "Version $Version : pas de zip de transition (réservé à la 0.31.0 et à la 0.31.1)."
+if ($Version -notmatch '\A0\.31\.[012](-essai\.[1-9]\d*)?\z') {
+    Write-Host "Version $Version : pas de zip de transition (réservé aux 0.31.0, 0.31.1 et 0.31.2)."
     return
 }
 
