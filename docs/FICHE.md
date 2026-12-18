@@ -41,7 +41,7 @@ arrêté avec elle, n'a que ces opérations et revérifie chaque valeur :
 | `reglages` | applique les réglages qui demandent les droits, après un point de restauration | identifiants du catalogue et valeurs qu'il reconnaît |
 | `point-de-restauration` | crée un point de restauration | un nom court qui commence par « Aria Cockpit - » |
 | `carte-reglage` | pose puissance et fréquences de la carte | des valeurs dans les bornes d'Aria, ou celles trouvées au départ |
-| `carte-tache` | crée ou retire la tâche du réglage GPU | oui ou non |
+| `carte-tache` | crée ou retire la tâche du réglage GPU (la retire aussi à la désinstallation, sans carte NVIDIA) | oui ou non |
 | `bios` | redémarre sur le BIOS | rien |
 | `demarrage-0-30` | remplace la tâche de démarrage de la 0.30, seulement si elle existe | oui ou non |
 | `limite-0-30` | désactive la tâche « Limite de charge » de la 0.30 | rien |
@@ -66,7 +66,9 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Le raccourci du Bureau de l'utilisateur, sur demande.
 - Reprise de la 0.30, une fois : les droits du dossier de données sont rendus à l'utilisateur, et les tâches « Zone de
   notification », « Limite de charge » et, si elle lance un autre exe, « Profil GPU » sont désactivées.
-- Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7).
+- Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7). La
+  désinstallation retire les deux : celle du réglage GPU par l'étape « Tâche « Profil GPU » », qui ne demande rien à
+  Windows quand elle n'existe pas.
 - Reprise de la 0.30, une fois : la tâche « Aria Cockpit\Zone de notification » est retirée après un Oui ou un Non de
   l'utilisateur, par le processus élevé (et remplacée sur un Oui) ; après sa mise à jour par la 0.30, l'appli écrit
   `fichiers.txt` et `BUILDINFO.txt` dans son dossier et retire le témoin `Aria-Bench.exe`.

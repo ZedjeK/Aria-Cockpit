@@ -788,18 +788,17 @@ entier efface tes réglages et tes données : l'appli repart à neuf. Pour retir
 ## Désinstaller
 
 Dans les Paramètres, le panneau « Installation » a un bouton « Désinstaller ». Il retire ce que l'appli a écrit hors de
-son dossier de données : le démarrage avec Windows (sa tâche planifiée), le raccourci du Bureau s'il pointe vers elle,
-et le dossier `C:\Program Files\Aria-Cockpit` en entier, une fois l'appli fermée.
+son dossier de données : le démarrage avec Windows (sa tâche planifiée), la tâche planifiée du réglage GPU gardé au
+démarrage (Windows demande ton accord si elle existe), le raccourci du Bureau s'il pointe vers elle, et le dossier
+`C:\Program Files\Aria-Cockpit` en entier, une fois l'appli fermée.
 
 Tes données restent dans `%USERPROFILE%\.Aria-Cockpit`, et l'appli te dit où elles sont. La case « Supprimer aussi mes
 données », décochée d'office, les efface une fois l'appli fermée (réglages, journal, sauvegardes et rapports compris,
 sans retour possible).
 
-Deux choses ne partent pas toutes seules, si tu les as créées : la tâche planifiée « Aria Cockpit\Profil GPU » du
-réglage GPU gardé au démarrage (fais d'abord « Revenir d'origine » dans l'onglet Curseurs, qui la supprime), et, si tu
-venais de la 0.30, la tâche « Aria Cockpit\Limite de charge » : tant qu'elle est active, elle lance une copie de la
-0.30, gardée dans `C:\Program Files\Aria Cockpit`, qui repose l'ancienne limite (supprime la tâche dans le
-Planificateur de tâches, puis ce dossier).
+Une chose ne part pas toute seule, si tu venais de la 0.30 : la tâche « Aria Cockpit\Limite de charge ». Tant qu'elle
+est active, elle lance une copie de la 0.30, gardée dans `C:\Program Files\Aria Cockpit`, qui repose l'ancienne limite
+(supprime la tâche dans le Planificateur de tâches, puis ce dossier).
 
 ## Mises à jour
 
