@@ -5,6 +5,8 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+## 0.31.1
+
 ### Modifié
 
 - Mise à jour depuis la 0.30 : la 0.30 installe désormais la 0.31.1 toute seule, par deux zips joints à cette version.

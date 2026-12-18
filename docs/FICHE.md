@@ -26,7 +26,7 @@ jour quand l'appli change.
 | Connexions sortantes | voir la liste ci-dessous |
 | Composants tiers embarqués | Tauri, Svelte, polices Space Grotesk et IBM Plex Mono, crates Rust de `Cargo.lock` (détail : `LICENCES-TIERS.txt`) ; table des cartes NVIDIA (lot 4) |
 | Réussite de la v0.1 | sans objet : l'appli a dépassé la 0.1 |
-| Prochaine version : objectif | 0.31.0 : retrouver sur le socle les fonctions gardées de la 0.30, avec sur la même carte le même réglage Équilibre à un palier près et les mêmes FPS au banc à 5 % près |
+| Prochaine version : objectif | 0.32.0 : comparer, sur la même carte et le même écran, l'Équilibre de la 0.31 à celui de la 0.30 (même réglage à un palier près, mêmes FPS au banc à 5 % près) ; séparer ce que « Suggestions et astuces » écrit avec et sans les droits ; TypeScript 7 quand svelte-check le prend en charge |
 | Non-objectifs | pas de réglage par jeu ni de FPS mesurés en jeu ; BIOS jamais mis à jour, aucun de ses réglages écrit hormis la limite de charge Dell et HP ; pas de ray tracing ni de DLSS ; pas de déverrouillage de la tension ou de la puissance du GPU |
 | Plateformes | Windows 11 x64 ; carte NVIDIA pour le réglage GPU et le banc |
 | Budget | plafonds fixés d'après la recette de la 0.31.0, mesurée dans Windows Sandbox (compare seulement à une mesure du bac, jamais à celle d'un poste) : exe de 10 Mo au plus (7,7 Mo mesurés) ; mémoire au repos de 200 Mo au plus, processus WebView2 compris (130 Mo mesurés, 8 processus) ; ouverture en 6 s au plus (1,7 à 4,3 s mesurées) ; processeur de 0,5 % au plus fenêtre cachée (0,13 % mesuré) |
