@@ -186,6 +186,8 @@ fn main() -> ExitCode {
     .menu_icone(MENU_ICONE)
     .empecher_mise_a_jour(|_| assistant::en_cours().then(|| "l'assistant travaille sur la carte".to_owned()))
     .elevee_en_permanence()
+    // À la désinstallation : la tâche planifiée que l'appli a posée pour le réglage GPU (le socle retire le reste).
+    .a_la_desinstallation("Tâche « Profil GPU »", droits::retirer_la_tache_gpu)
     // Ce qui exige les droits, fait par un processus élevé qui vit avec l'interface.
     .operations_permanentes(droits::OPERATIONS, Some(droits::a_l_arret));
     // La version C# rangeait ses données dans le même dossier : elles se reprennent sur place, une fois.

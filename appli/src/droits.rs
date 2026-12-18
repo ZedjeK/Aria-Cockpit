@@ -17,7 +17,7 @@ use aria_reglages::catalogue::catalogue;
 use aria_reglages::gpu::{Depart, Gpu, envoyer_demande};
 use aria_reglages::session::poser_confies;
 use aria_reglages::systeme::{Confie, Donnee, Issue, Ruche, Systeme};
-use aria_reglages::windows_gpu::{CarteReelle, exe_installe};
+use aria_reglages::windows_gpu::{CarteReelle, exe_installe, retirer_les_taches, tache_presente};
 use aria_reglages::windows_reel::{Windows, servir_le_compte};
 use aria_reglages::windows_tache_0_30 as ancienne;
 use serde::de::DeserializeOwned;
@@ -169,12 +169,12 @@ fn du_meme_compte(client: &Client) -> Result<(), String> {
 
 fn regler_la_tache(client: &Client, donnees: &Value) -> Result<Value, String> {
     let demande: DemandeDeTache = lire_la_demande(donnees)?;
-    let carte = carte()?;
     if demande.creer {
         du_meme_compte(client)?;
-        carte.creer_la_tache()?;
+        carte()?.creer_la_tache()?;
     } else {
-        carte.supprimer_la_tache()?;
+        // Sans carte : la tâche se retire aussi après un changement de carte, ou à la désinstallation.
+        retirer_les_taches()?;
     }
     Ok(Value::Null)
 }
@@ -237,6 +237,24 @@ pub(crate) fn demander<T: DeserializeOwned>(
     let donnees = serde_json::to_value(demande).map_err(|e| e.to_string())?;
     let reponse = demander_eleve(app, nom, donnees)?;
     serde_json::from_value(reponse).map_err(|e| format!("Réponse illisible du processus élevé : {e}"))
+}
+
+/// Étape de la désinstallation : retire la tâche « Profil GPU » que l'appli a posée (page Réglage GPU, « Garder au
+/// démarrage »). Rien n'est demandé à Windows quand elle n'existe pas, et l'étape se rejoue sans dommage.
+pub(crate) fn retirer_la_tache_gpu(app: &AppHandle) -> Result<String, String> {
+    etape_de_retrait(tache_presente(), || {
+        demander::<()>(app, TACHE, &DemandeDeTache { creer: false })
+    })
+}
+
+/// Le bilan de l'étape : `presente` dit si la tâche existe, `retirer` la retire (avec l'accord de Windows).
+fn etape_de_retrait(presente: bool, retirer: impl FnOnce() -> Issue) -> Result<String, String> {
+    if !presente {
+        return Ok("aucune tâche « Profil GPU » à retirer".to_owned());
+    }
+    retirer()
+        .map(|()| "tâche « Profil GPU » retirée".to_owned())
+        .map_err(|e| format!("la tâche « Profil GPU » est restée : {e}"))
 }
 
 /// La limite de charge lue par le processus élevé, s'il tourne déjà : une lecture ne le lance jamais.
@@ -510,6 +528,40 @@ mod tests {
         Client {
             sid: "S-1-5-21-1-2-3-1001".to_owned(),
         }
+    }
+
+    #[test]
+    fn sans_tache_la_desinstallation_ne_demande_rien_a_windows() {
+        let mut demandee = false;
+        let bilan = etape_de_retrait(false, || {
+            demandee = true;
+            Ok(())
+        });
+        assert!(!demandee, "Windows n'a rien à retirer : aucune demande");
+        assert_eq!(bilan.as_deref(), Ok("aucune tâche « Profil GPU » à retirer"));
+    }
+
+    #[test]
+    fn la_tache_presente_est_retiree_et_le_bilan_le_dit() {
+        let bilan = etape_de_retrait(true, || Ok(()));
+        assert_eq!(bilan.as_deref(), Ok("tâche « Profil GPU » retirée"));
+    }
+
+    #[test]
+    fn un_refus_de_windows_dit_que_la_tache_est_restee() {
+        let bilan = etape_de_retrait(true, || Err("accès refusé".to_owned()));
+        let message = bilan.unwrap_err();
+        assert!(
+            message.contains("est restée") && message.contains("accès refusé"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn la_suppression_de_la_tache_ne_demande_pas_de_carte() {
+        // Une demande « creer : false » ne lit ni carte NVIDIA ni compte : sa forme reste la même, et rien d'autre n'est admis.
+        assert!(lire_la_demande::<DemandeDeTache>(&json!({ "creer": false })).is_ok());
+        assert!(lire_la_demande::<DemandeDeTache>(&json!({ "creer": false, "nom": "autre" })).is_err());
     }
 
     #[test]

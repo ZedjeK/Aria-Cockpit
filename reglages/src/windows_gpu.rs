@@ -75,6 +75,26 @@ fn existe(tache: &str) -> bool {
     executer("schtasks.exe", &["/Query", "/TN", tache]).is_ok()
 }
 
+/// La tâche « Profil GPU » de l'appli est-elle là ? Se lit sans les droits.
+#[must_use]
+pub fn tache_presente() -> bool {
+    existe(TACHE)
+}
+
+/// Retire la tâche « Profil GPU » et l'ancienne de la 0.30. Demande les droits administrateur, mais pas de carte
+/// NVIDIA : la tâche reste après un changement de carte, et se retire quand même.
+///
+/// # Errors
+/// Le planificateur refuse.
+pub fn retirer_les_taches() -> Issue {
+    for tache in [TACHE, ANCIENNE_TACHE] {
+        if existe(tache) {
+            executer("schtasks.exe", &["/Delete", "/TN", tache, "/F"])?;
+        }
+    }
+    Ok(())
+}
+
 impl Gpu for CarteReelle {
     fn identite(&self) -> Identite {
         self.0.identite()
@@ -174,12 +194,7 @@ impl Gpu for CarteReelle {
     }
 
     fn supprimer_la_tache(&self) -> Issue {
-        for tache in [TACHE, ANCIENNE_TACHE] {
-            if existe(tache) {
-                executer("schtasks.exe", &["/Delete", "/TN", tache, "/F"])?;
-            }
-        }
-        Ok(())
+        retirer_les_taches()
     }
 
     fn demarrage_de_windows(&self) -> OffsetDateTime {

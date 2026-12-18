@@ -5,6 +5,11 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Corrigé
+
+- Désinstaller retire aussi la tâche planifiée du réglage GPU gardé au démarrage, sans qu'il faille d'abord
+  « Revenir d'origine ».
+
 ## 0.31.0, le 17 décembre 2026
 
 Notes complètes : [docs/releases/v0.31.0.md](docs/releases/v0.31.0.md).
