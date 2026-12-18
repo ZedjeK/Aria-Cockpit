@@ -29,7 +29,7 @@ jour quand l'appli change.
 | Prochaine version : objectif | 0.31.0 : retrouver sur le socle les fonctions gardées de la 0.30, avec sur la même carte le même réglage Équilibre à un palier près et les mêmes FPS au banc à 5 % près |
 | Non-objectifs | pas de réglage par jeu ni de FPS mesurés en jeu ; BIOS jamais mis à jour, aucun de ses réglages écrit hormis la limite de charge Dell et HP ; pas de ray tracing ni de DLSS ; pas de déverrouillage de la tension ou de la puissance du GPU |
 | Plateformes | Windows 11 x64 ; carte NVIDIA pour le réglage GPU et le banc |
-| Budget | taille de l'exe, mémoire au repos et délai d'ouverture : relevés à la première recette, qui fixe les plafonds |
+| Budget | plafonds fixés d'après la recette de la 0.31.0, mesurée dans Windows Sandbox (compare seulement à une mesure du bac, jamais à celle d'un poste) : exe de 10 Mo au plus (7,7 Mo mesurés) ; mémoire au repos de 200 Mo au plus, processus WebView2 compris (130 Mo mesurés, 8 processus) ; ouverture en 6 s au plus (1,7 à 4,3 s mesurées) ; processeur de 0,5 % au plus fenêtre cachée (0,13 % mesuré) |
 
 ## Ce que fait le processus élevé
 
