@@ -148,7 +148,11 @@ impl Limites {
     /// # Errors
     /// Une valeur sort de la plage, ou la carte ne sait pas la régler.
     pub fn permet(&self, etat: &EtatGpu) -> Result<(), String> {
-        if !(self.puissance_min_mw..=self.puissance_max_mw).contains(&etat.puissance_mw) {
+        // Une puissance qui ne se règle pas n'est jamais posée : celle qu'un état garde (la valeur en vigueur quand il
+        // a été noté, qui suit le mode du fabricant sur un portable) ne compte pas.
+        if self.puissance_reglable
+            && !(self.puissance_min_mw..=self.puissance_max_mw).contains(&etat.puissance_mw)
+        {
             return Err(format!(
                 "Limite de puissance hors plage ({} à {} W).",
                 self.puissance_min_mw / 1000,
@@ -347,6 +351,40 @@ mod tests {
                 .permet(&EtatGpu {
                     plafond_mhz: 2000,
                     ..base
+                })
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn une_puissance_verrouillee_ne_compte_pas_dans_les_plages() {
+        // Portable : la limite en vigueur (40 W en mode équilibré) change avec le mode du fabricant.
+        let portable = Limites {
+            puissance_min_mw: 40_000,
+            puissance_max_mw: 40_000,
+            puissance_usine_mw: 40_000,
+            puissance_reglable: false,
+            ..limites()
+        };
+        let garde = EtatGpu {
+            puissance_mw: 80_000,
+            decalage_coeur: 100,
+            ..portable.usine(0)
+        };
+        assert!(portable.permet(&garde).is_ok());
+        assert!(
+            portable
+                .permet(&EtatGpu {
+                    decalage_coeur: 5000,
+                    ..garde
+                })
+                .is_err()
+        );
+        assert!(
+            limites()
+                .permet(&EtatGpu {
+                    puissance_mw: 80_000,
+                    ..garde
                 })
                 .is_err()
         );

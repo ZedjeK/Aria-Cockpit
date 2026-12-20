@@ -231,9 +231,10 @@ impl Carte {
     #[must_use]
     pub fn limites(&self) -> Option<Limites> {
         let actuelle = self.puissance()?;
-        let plage = self
-            .paire(c"nvmlDeviceGetPowerManagementLimitConstraints")
-            .filter(|(min, max)| max > min);
+        let plage = plage_reglable(
+            self.entier(c"nvmlDeviceGetPowerManagementLimit"),
+            self.paire(c"nvmlDeviceGetPowerManagementLimitConstraints"),
+        );
         let (min, max) = plage.unwrap_or((actuelle, actuelle));
         let usine = plage
             .and_then(|_| self.entier(c"nvmlDeviceGetPowerManagementDefaultLimit"))
@@ -266,9 +267,30 @@ impl Carte {
     }
 }
 
+/// La plage de la limite de puissance, si elle se règle. Sur un portable, le pilote donne des bornes mais aucune
+/// limite logicielle (`nvmlDeviceGetPowerManagementLimit` refuse) : la limite en vigueur vient de la machine (mode du
+/// fabricant, Dynamic Boost), et le pilote refuse qu'on en pose une.
+fn plage_reglable(logicielle: Option<u32>, bornes: Option<(u32, u32)>) -> Option<(u32, u32)> {
+    logicielle?;
+    bornes.filter(|(min, max)| max > min)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn la_puissance_ne_se_regle_qu_avec_une_limite_logicielle_et_des_bornes() {
+        // Bureau : limite logicielle et bornes.
+        assert_eq!(
+            plage_reglable(Some(320_000), Some((150_000, 400_000))),
+            Some((150_000, 400_000))
+        );
+        // Portable (RTX 3060 Laptop relevée le 20/12/2026) : bornes de 1 à 130 W, mais pas de limite logicielle.
+        assert_eq!(plage_reglable(None, Some((1_000, 130_000))), None);
+        assert_eq!(plage_reglable(Some(80_000), Some((80_000, 80_000))), None);
+        assert_eq!(plage_reglable(Some(80_000), None), None);
+    }
 
     #[test]
     fn la_structure_du_decalage_a_la_taille_annoncee() {

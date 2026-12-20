@@ -11,6 +11,12 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
   l'accompagnait devient un réglage à part, « Contenus d'autres éditeurs suggérés par Windows à la une », le seul des
   deux qui les demande. Une sauvegarde faite avant cette version se restaure toujours, en deux lignes.
 
+### Corrigé
+
+- Réglage GPU, sur un portable : l'assistant ne s'arrête plus dès son départ sur « Limite de puissance : non pris en
+  charge par ce pilote ou cette carte ». Quand le pilote ne donne pas de limite logicielle, la limite de puissance est
+  celle du portable (son mode de performance) : Aria ne la touche plus et règle seulement les fréquences.
+
 ## 0.31.2
 
 ### Modifié
