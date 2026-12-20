@@ -346,7 +346,9 @@ la stabilité.
 
 **Selon la carte** : le plafond de fréquence n'existe qu'à partir de Turing (GTX 16, RTX 20) ; sur une GTX 900 ou 10,
 Équilibre cale la limite de puissance sur la consommation mesurée et Économie baisse cette limite. Sur beaucoup de
-portables, la limite de puissance est verrouillée par le fabricant : le curseur est alors désactivé.
+portables, la limite de puissance est verrouillée par le fabricant : le curseur est alors désactivé. À partir de la
+version qui suivra la 0.31.2, l'assistant aussi la laisse telle quelle et ne règle que les fréquences : elle suit le
+mode de performance du portable (Lenovo Vantage, Armoury Crate…), alors fais l'assistant dans le mode où tu joues.
 
 **Undervolt** = décalage GPU positif + plafond à la fréquence haute habituelle en jeu : même fréquence, donc mêmes FPS,
 atteinte avec moins de tension, donc moins de watts, de chaleur et de bruit.
