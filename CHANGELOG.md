@@ -5,6 +5,12 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Modifié
+
+- Confidentialité : « Suggestions et astuces de Windows » ne demande plus les droits administrateur. La stratégie qui
+  l'accompagnait devient un réglage à part, « Contenus d'autres éditeurs suggérés par Windows à la une », le seul des
+  deux qui les demande. Une sauvegarde faite avant cette version se restaure toujours, en deux lignes.
+
 ## 0.31.2
 
 ### Modifié
