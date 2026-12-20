@@ -34,7 +34,14 @@ const AVANCES: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advan
 const CDM: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
 const CONTENU_CLOUD: &str = r"Software\Policies\Microsoft\Windows\CloudContent";
 
-const SIMPLES: [Simple; 16] = [
+/// « Suggestions et astuces de Windows » : des valeurs du compte, qui s'écrivent sans les droits.
+pub(crate) const ID_SUGGESTIONS: &str = "privacy.suggestions";
+/// La stratégie qui accompagnait ces suggestions jusqu'à la 0.31 : réglage à part, le seul des deux qui demande les
+/// droits.
+pub(crate) const ID_SUGGESTIONS_TIERS: &str = "privacy.thirdpartysuggestions";
+pub(crate) const NOM_SUGGESTIONS_TIERS: &str = "Contenus d'autres éditeurs suggérés par Windows à la une";
+
+const SIMPLES: [Simple; 17] = [
     (
         "privacy.telemetry",
         "Données de diagnostic envoyées à Microsoft",
@@ -82,6 +89,17 @@ const SIMPLES: [Simple; 16] = [
         1,
         |v| si(v, 1, "Désactivées", "Activées"),
         "Microsoft n'utilise plus tes données de diagnostic pour te proposer des conseils, offres et publicités.",
+    ),
+    (
+        ID_SUGGESTIONS_TIERS,
+        NOM_SUGGESTIONS_TIERS,
+        Ruche::Utilisateur,
+        CONTENU_CLOUD,
+        "DisableThirdPartySuggestions",
+        Some(0),
+        1,
+        |v| si(v, 1, "Désactivés", "Autorisés"),
+        "Windows à la une (écran de verrouillage, astuces, menu Démarrer) ne suggère plus d'applications ni de contenus d'autres éditeurs.",
     ),
     (
         "privacy.advertisingid",
@@ -240,7 +258,6 @@ const SUGGESTIONS: &[Partie] = &[
     (CDM, "SubscribedContent-338387Enabled", 1, 0),
     (CDM, "RotatingLockScreenOverlayEnabled", 1, 0),
     (CDM, "SystemPaneSuggestionsEnabled", 1, 0),
-    (CONTENU_CLOUD, "DisableThirdPartySuggestions", 0, 1),
 ];
 const CONFIGURATION: &[Partie] = &[
     (CDM, "SubscribedContent-310093Enabled", 1, 0),
@@ -410,7 +427,7 @@ pub(crate) fn reglages(profil: &Profil, systeme: &dyn Systeme) -> Vec<Box<dyn Re
         }) as Box<dyn Reglage>
     };
     tous.push(groupe(
-        "privacy.suggestions",
+        ID_SUGGESTIONS,
         "Suggestions et astuces de Windows (Paramètres, écran de verrouillage)",
         SUGGESTIONS,
         "Plus de contenus « suggérés » ni de publicités dans les Paramètres, les notifications et l'écran de verrouillage.",
@@ -528,6 +545,26 @@ mod tests {
                 .iter()
                 .any(|l| l.reglage.fiche().id == "privacy.recall")
         );
+    }
+
+    #[test]
+    fn les_suggestions_du_compte_se_passent_des_droits_et_seule_leur_strategie_les_demande() {
+        let faux = faux_avec_services();
+        let reglages = reglages(&profil(), &faux);
+        let droits = |id: &str| {
+            reglages
+                .iter()
+                .find(|r| r.fiche().id == id)
+                .map(|r| r.fiche().droits)
+        };
+        assert_eq!(droits(ID_SUGGESTIONS), Some(false));
+        assert_eq!(droits(ID_SUGGESTIONS_TIERS), Some(true));
+        let groupe = reglages.iter().find(|r| r.fiche().id == ID_SUGGESTIONS).unwrap();
+        assert_eq!(
+            groupe.lire(&faux).unwrap().brut.split(';').count(),
+            SUGGESTIONS.len()
+        );
+        assert!(SUGGESTIONS.iter().all(|(cle, ..)| !cle.contains(r"\Policies\")));
     }
 
     #[test]
