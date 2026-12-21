@@ -5,6 +5,8 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+## 0.32.0
+
 ### Modifié
 
 - Confidentialité : « Suggestions et astuces de Windows » ne demande plus les droits administrateur. La stratégie qui
