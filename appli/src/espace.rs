@@ -1,0 +1,458 @@
+//! L'espace disque côté appli : lance l'analyse, garde son arbre en mémoire et répond à la page. Lecture seule, sans les
+//! droits administrateur.
+//!
+//! La page ne désigne un dossier de l'analyse que par son numéro : son chemin se recompose ici. Un dossier à analyser
+//! est un disque du PC, ou un dossier que la personne a choisi dans la fenêtre de Windows.
+
+use std::ffi::OsString;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::time::{Duration, Instant};
+
+use aria_coeur::fenetre::taches::Tache;
+use aria_coeur::fenetre::{Etat, fichiers, taches};
+use aria_coeur::journal;
+use aria_disque::analyse::{Cible, Compteurs, analyser};
+use aria_disque::arbre::{Arbre, GenreDeLigne, Id, Ligne, Mesure, RACINE, Tri, limiter, trier};
+use aria_disque::lecture::{Element, Genre, Lecteur};
+use aria_disque::volumes::{Disque, lister};
+use aria_pc::inventaire::system32;
+use aria_reglages::nettoyage::taille;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
+
+/// Le plus de lignes qu'un dossier montre ; le reste est réuni en une seule.
+const LIGNES_MAX: usize = 500;
+
+/// Le temps entre deux nouvelles de l'avancement.
+const PAS: Duration = Duration::from_millis(200);
+
+/// Une seule analyse à la fois.
+static EN_COURS: Mutex<()> = Mutex::new(());
+
+/// La dernière analyse, que la page consulte.
+static DERNIERE: Mutex<Option<Arc<Analyse>>> = Mutex::new(None);
+
+/// Le numéro de la dernière analyse lancée : une page restée sur une ancienne ne lit pas la nouvelle.
+static NUMERO: AtomicU32 = AtomicU32::new(0);
+
+struct Analyse {
+    arbre: Arbre,
+    bilan: Bilan,
+}
+
+/// Ce que la personne demande d'analyser.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "genre", rename_all = "camelCase")]
+pub enum Demande {
+    /// Tous les disques internes et externes.
+    Pc,
+    Disque {
+        chemin: String,
+    },
+    Dossier {
+        chemin: PathBuf,
+    },
+}
+
+/// Ce que la page montre d'une analyse finie ou arrêtée.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bilan {
+    pub numero: u32,
+    /// Arrêtée avant la fin : les tailles ne disent que ce qui a été lu.
+    pub arretee: bool,
+    pub duree_ms: u64,
+    pub racine: Ligne,
+}
+
+/// Les disques internes et externes du PC.
+#[tauri::command(async)]
+pub fn disques_du_pc() -> Vec<Disque> {
+    lister()
+}
+
+/// La dernière analyse, si l'appli en garde une.
+#[tauri::command]
+pub fn derniere_analyse_de_l_espace() -> Option<Bilan> {
+    derniere().map(|a| a.bilan.clone())
+}
+
+/// Oublie la dernière analyse : la page le demande quand la fenêtre reste cachée, l'arbre d'un gros disque pesant des
+/// dizaines de mégaoctets.
+#[tauri::command]
+pub fn oublier_l_espace() {
+    *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+fn derniere() -> Option<Arc<Analyse>> {
+    DERNIERE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// L'analyse que la page consulte ; une autre l'a peut-être remplacée depuis.
+fn consulter(numero: u32) -> Result<Arc<Analyse>, String> {
+    derniere()
+        .filter(|a| a.bilan.numero == numero)
+        .ok_or_else(|| "Cette analyse n'est plus en mémoire : relance-la.".to_owned())
+}
+
+const INCONNU: &str = "Ce dossier ne fait pas partie de l'analyse.";
+
+/// Ce qui sera analysé, une fois la demande vérifiée.
+struct Travail {
+    racines: Vec<Vec<u16>>,
+    /// Plusieurs disques réunis.
+    groupe: bool,
+    /// Ce que le journal en dit : jamais le chemin d'un dossier de la personne.
+    nom: String,
+    /// La place déjà prise, pour estimer l'avancement ; inconnue pour un simple dossier.
+    a_lire: Option<u64>,
+}
+
+/// Vérifie la demande contre les disques du PC. `accorde` dit si la personne a choisi ce dossier.
+fn preparer(
+    demande: &Demande,
+    disques: &[Disque],
+    accorde: impl Fn(&std::path::Path) -> bool,
+) -> Result<Travail, String> {
+    let utf16 = |texte: &str| texte.encode_utf16().collect::<Vec<u16>>();
+    let pris = |d: &Disque| d.total.saturating_sub(d.libre);
+    match demande {
+        Demande::Pc if disques.is_empty() => Err("Aucun disque à analyser.".to_owned()),
+        Demande::Pc => Ok(Travail {
+            racines: disques.iter().map(|d| utf16(&d.chemin)).collect(),
+            groupe: true,
+            nom: "Ce PC".to_owned(),
+            a_lire: Some(disques.iter().map(pris).sum()),
+        }),
+        Demande::Disque { chemin } => {
+            let disque = disques
+                .iter()
+                .find(|d| d.chemin == *chemin)
+                .ok_or_else(|| "Ce disque n'est plus là.".to_owned())?;
+            Ok(Travail {
+                racines: vec![utf16(&disque.chemin)],
+                groupe: false,
+                nom: format!("Disque {}", disque.chemin),
+                a_lire: Some(pris(disque)),
+            })
+        }
+        Demande::Dossier { chemin } => {
+            if !accorde(chemin) {
+                return Err("Choisis d'abord ce dossier.".to_owned());
+            }
+            if !chemin.is_dir() {
+                return Err("Ce dossier n'est plus là.".to_owned());
+            }
+            Ok(Travail {
+                racines: vec![chemin.as_os_str().encode_wide().collect()],
+                groupe: false,
+                nom: "Un dossier choisi".to_owned(),
+                a_lire: None,
+            })
+        }
+    }
+}
+
+/// Analyse ce qui est demandé, et garde le résultat pour la page. « Annuler » l'arrête : ce qui a été lu reste
+/// consultable.
+#[tauri::command(async)]
+pub fn analyser_l_espace(app: AppHandle, etat: State<'_, Etat>, demande: Demande) -> Result<Bilan, String> {
+    let _seule = match EN_COURS.try_lock() {
+        Ok(garde) => garde,
+        Err(TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(TryLockError::WouldBlock) => return Err("Une analyse tourne déjà.".to_owned()),
+    };
+    let travail = preparer(&demande, &lister(), |c| fichiers::accorde(&app, c))?;
+    // L'ancienne libère sa mémoire avant que la nouvelle ne prenne la sienne.
+    *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    let tache = taches::commencer(&app, "Analyse de l'espace disque");
+    let debut = Instant::now();
+    let (arbre, arretee) = suivre(&travail, &tache)?;
+    let racine = arbre
+        .ligne(RACINE)
+        .ok_or_else(|| "L'analyse n'a rien rendu.".to_owned())?;
+    let bilan = Bilan {
+        numero: NUMERO.fetch_add(1, Ordering::SeqCst) + 1,
+        arretee,
+        duree_ms: u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX),
+        racine,
+    };
+    let resume = format!(
+        "{} : {} dans {} fichiers, en {} s{}",
+        travail.nom,
+        taille(bilan.racine.taille),
+        milliers(bilan.racine.fichiers.into()),
+        bilan.duree_ms.div_ceil(1000),
+        if arretee { " (arrêtée avant la fin)" } else { "" },
+    );
+    *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(Analyse {
+        arbre,
+        bilan: bilan.clone(),
+    }));
+    journal::consigner(&etat.dossier, "espace", &resume);
+    tache.finir(if arretee { Err(resume) } else { Ok(resume) });
+    Ok(bilan)
+}
+
+/// Mène l'analyse sur un fil à part et dit où elle en est.
+fn suivre(travail: &Travail, tache: &Tache) -> Result<(Arbre, bool), String> {
+    let compteurs = Compteurs::default();
+    let arret = AtomicBool::new(false);
+    let nom: Vec<u16> = travail.nom.encode_utf16().collect();
+    let cible = match (travail.groupe, travail.racines.first()) {
+        (false, Some(racine)) => Cible::Dossier(racine),
+        _ => Cible::Disques {
+            nom: &nom,
+            racines: &travail.racines,
+        },
+    };
+    let principal = std::thread::current();
+    let arbre = std::thread::scope(|fils| {
+        let analyse = fils.spawn(|| {
+            let arbre = analyser(cible, &compteurs, &arret);
+            // Une petite analyse n'attend pas la fin du pas.
+            principal.unpark();
+            arbre
+        });
+        while !analyse.is_finished() {
+            if tache.annulee() {
+                arret.store(true, Ordering::SeqCst);
+            }
+            tache.avancer(
+                travail.a_lire.and_then(|total| avancement(&compteurs, total)),
+                &detail(&compteurs),
+            );
+            std::thread::park_timeout(PAS);
+        }
+        analyse.join()
+    })
+    .map_err(|_| "L'analyse s'est arrêtée sur une erreur.".to_owned())?;
+    Ok((arbre, arret.into_inner()))
+}
+
+/// La part déjà lue de la place prise. Jamais tout à fait 1 avant la fin : ce que Windows réserve ou refuse ne se lit
+/// pas, et un fichier à plusieurs noms se compte plusieurs fois.
+fn avancement(compteurs: &Compteurs, total: u64) -> Option<f64> {
+    #[allow(clippy::cast_precision_loss)]
+    let part = |lu: u64| lu as f64 / total as f64;
+    (total > 0).then(|| part(compteurs.place.load(Ordering::Relaxed)).min(0.99))
+}
+
+fn detail(compteurs: &Compteurs) -> String {
+    let lu = |c: &AtomicU64| c.load(Ordering::Relaxed);
+    format!(
+        "{} fichiers, {}",
+        milliers(lu(&compteurs.fichiers)),
+        taille(lu(&compteurs.taille))
+    )
+}
+
+/// Un nombre, ses milliers séparés par une espace insécable.
+fn milliers(nombre: u64) -> String {
+    let chiffres = nombre.to_string();
+    let mut texte = String::with_capacity(chiffres.len() + chiffres.len() / 3);
+    for (rang, chiffre) in chiffres.chars().enumerate() {
+        if rang > 0 && (chiffres.len() - rang).is_multiple_of(3) {
+            texte.push('\u{a0}');
+        }
+        texte.push(chiffre);
+    }
+    texte
+}
+
+/// Les sous-dossiers d'un dossier de l'analyse, et une ligne pour les fichiers posés directement dedans.
+#[tauri::command(async)]
+pub fn contenu_du_dossier(analyse: u32, dossier: Id, mesure: Mesure, tri: Tri) -> Result<Vec<Ligne>, String> {
+    consulter(analyse)?
+        .arbre
+        .contenu(dossier, mesure, tri, LIGNES_MAX)
+        .ok_or_else(|| INCONNU.to_owned())
+}
+
+/// Les fichiers posés directement dans un dossier de l'analyse, relus sur le disque : ils sont tels qu'au clic.
+#[tauri::command(async)]
+pub fn fichiers_du_dossier(
+    analyse: u32,
+    dossier: Id,
+    mesure: Mesure,
+    tri: Tri,
+) -> Result<Vec<Ligne>, String> {
+    let analyse = consulter(analyse)?;
+    let chemin = chemin_de(&analyse, dossier)?;
+    let mut lignes = Vec::new();
+    lire_les_fichiers(&chemin, &mut |e| {
+        lignes.push(Ligne {
+            nom: String::from_utf16_lossy(e.nom),
+            taille: e.taille,
+            place: e.place,
+            fichiers: 1,
+            modifie: e.modifie,
+            ..Ligne::vide(dossier, GenreDeLigne::Fichier)
+        });
+    })?;
+    trier(&mut lignes, mesure, tri);
+    Ok(limiter(lignes, LIGNES_MAX, dossier))
+}
+
+fn chemin_de(analyse: &Analyse, dossier: Id) -> Result<Vec<u16>, String> {
+    analyse.arbre.chemin(dossier).ok_or_else(|| INCONNU.to_owned())
+}
+
+fn lire_les_fichiers(chemin: &[u16], recevoir: &mut dyn FnMut(Element<'_>)) -> Result<(), String> {
+    Lecteur::default()
+        .lire(chemin, &mut |e| {
+            if e.genre == Genre::Fichier {
+                recevoir(e);
+            }
+        })
+        .map_err(|_| {
+            "Ce dossier ne s'ouvre pas : il a été retiré, ou Windows en refuse la lecture.".to_owned()
+        })
+}
+
+/// Montre un dossier de l'analyse, ou un de ses fichiers, sélectionné dans l'Explorateur. Rien ne s'ouvre ni ne se lance.
+#[tauri::command(async)]
+pub fn montrer_dans_l_explorateur(analyse: u32, dossier: Id, fichier: Option<String>) -> Result<(), String> {
+    let analyse = consulter(analyse)?;
+    let mut chemin = chemin_de(&analyse, dossier)?;
+    if let Some(voulu) = fichier {
+        // Le nom vient de la page : seul un fichier vraiment posé dans ce dossier est montré, par son vrai nom.
+        let mut trouve = None;
+        lire_les_fichiers(&chemin, &mut |e| {
+            if trouve.is_none() && String::from_utf16_lossy(e.nom) == voulu {
+                trouve = Some(e.nom.to_vec());
+            }
+        })?;
+        let nom = trouve.ok_or_else(|| "Ce fichier n'est plus là.".to_owned())?;
+        if chemin.last() != Some(&u16::from(b'\\')) {
+            chemin.push(u16::from(b'\\'));
+        }
+        chemin.extend(nom);
+    }
+    let explorateur = system32()
+        .and_then(|d| d.parent().map(|w| w.join("explorer.exe")))
+        .ok_or_else(|| "Le dossier de Windows est introuvable.".to_owned())?;
+    std::process::Command::new(explorateur)
+        .raw_arg(argument(&chemin))
+        .spawn()
+        .map(drop)
+        .map_err(|_| "L'Explorateur ne s'ouvre pas.".to_owned())
+}
+
+/// Ce que l'Explorateur reçoit. `/select` montre l'élément dans son dossier : jamais il ne l'ouvre, même si un programme
+/// a pris sa place depuis l'analyse. Un disque n'a pas de dossier au-dessus : il s'ouvre.
+fn argument(chemin: &[u16]) -> OsString {
+    let chemin = OsString::from_wide(chemin);
+    // Un nom de Windows ne contient jamais de guillemet.
+    let mut argument = OsString::new();
+    if chemin.len() <= r"C:\".len() {
+        argument.push(chemin);
+    } else {
+        argument.push("/select,\"");
+        argument.push(chemin);
+        argument.push("\"");
+    }
+    argument
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aria_disque::volumes::GenreDeDisque;
+
+    fn disque(chemin: &str, total: u64, libre: u64) -> Disque {
+        Disque {
+            chemin: chemin.to_owned(),
+            nom: String::new(),
+            genre: GenreDeDisque::Fixe,
+            total,
+            libre,
+        }
+    }
+
+    fn utf16(texte: &str) -> Vec<u16> {
+        texte.encode_utf16().collect()
+    }
+
+    #[test]
+    fn la_demande_de_la_page_se_lit() {
+        let lue = |texte: &str| serde_json::from_str::<Demande>(texte);
+        assert!(matches!(lue(r#"{"genre":"pc"}"#), Ok(Demande::Pc)));
+        assert!(matches!(
+            lue(r#"{"genre":"disque","chemin":"C:\\"}"#),
+            Ok(Demande::Disque { .. })
+        ));
+        assert!(matches!(
+            lue(r#"{"genre":"dossier","chemin":"D:\\a"}"#),
+            Ok(Demande::Dossier { .. })
+        ));
+        assert!(lue(r#"{"genre":"disque"}"#).is_err());
+        assert!(lue(r#"{"genre":"tout"}"#).is_err());
+    }
+
+    #[test]
+    fn seul_un_disque_du_pc_ou_un_dossier_choisi_s_analyse() {
+        let disques = [disque(r"C:\", 100, 40), disque(r"D:\", 50, 10)];
+        let refuse = |_: &std::path::Path| false;
+        let pc = preparer(&Demande::Pc, &disques, refuse).ok().unwrap();
+        assert_eq!((pc.racines.len(), pc.groupe, pc.a_lire), (2, true, Some(100)));
+        let demande = |chemin: &str| Demande::Disque {
+            chemin: chemin.to_owned(),
+        };
+        assert_eq!(
+            preparer(&demande(r"D:\"), &disques, refuse).ok().unwrap().a_lire,
+            Some(40)
+        );
+        for ailleurs in [r"C:\Windows", r"\\serveur\partage", "", r"E:\"] {
+            assert!(
+                preparer(&demande(ailleurs), &disques, refuse).is_err(),
+                "{ailleurs}"
+            );
+        }
+        let dossier = tempfile::tempdir().unwrap();
+        let demande = Demande::Dossier {
+            chemin: dossier.path().to_path_buf(),
+        };
+        assert!(
+            preparer(&demande, &disques, refuse).is_err(),
+            "dossier jamais choisi"
+        );
+        let choisi = preparer(&demande, &disques, |_| true).ok().unwrap();
+        assert!(!choisi.nom.contains(&*dossier.path().to_string_lossy()));
+        assert!(preparer(&Demande::Pc, &[], refuse).is_err());
+    }
+
+    #[test]
+    fn l_explorateur_montre_un_element_sans_l_ouvrir() {
+        assert_eq!(
+            argument(&utf16(r"C:\Jeux, et le reste")),
+            r#"/select,"C:\Jeux, et le reste""#
+        );
+        assert_eq!(argument(&utf16(r"D:\")), r"D:\");
+    }
+
+    #[test]
+    fn l_avancement_ne_dit_jamais_fini_avant_la_fin() {
+        let compteurs = Compteurs::default();
+        compteurs.place.store(50, Ordering::Relaxed);
+        assert_eq!(avancement(&compteurs, 100), Some(0.5));
+        assert_eq!(avancement(&compteurs, 10), Some(0.99));
+        assert_eq!(avancement(&compteurs, 0), None);
+    }
+
+    #[test]
+    fn les_milliers_se_separent() {
+        assert_eq!(milliers(0), "0");
+        assert_eq!(milliers(999), "999");
+        assert_eq!(milliers(1_234_567), "1\u{a0}234\u{a0}567");
+    }
+
+    #[test]
+    fn une_analyse_remplacee_ne_se_consulte_plus() {
+        assert!(consulter(u32::MAX).is_err());
+    }
+}

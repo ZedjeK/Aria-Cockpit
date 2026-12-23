@@ -13,7 +13,7 @@ jour quand l'appli change.
 | Fond animé | balayage horizontal : un faisceau traverse la zone des pages et allume des points orange ; position et nombre aléatoires, 2 à 5 par défaut, vitesse normale |
 | Stack | Rust, Tauri 2, Svelte 5 (TypeScript) |
 | Socle | la version épinglée dans `appli/Cargo.toml` et `interface/package.json` |
-| Modules en option | `droits` (appli élevée en permanence) |
+| Modules en option | `droits` (appli élevée en permanence) ; `fichiers` (choix du dossier à analyser, page Espace disque) |
 | Moteurs et modèles | aucun |
 | Droits administrateur | oui, « en permanence » (décisions 0017, 0018 et 0019) : interface sans droits, processus élevé à liste fermée (voir « Ce que fait le processus élevé ») |
 | Démarrage automatique | oui, désactivé par défaut |
@@ -29,7 +29,7 @@ jour quand l'appli change.
 | Prochaine version : objectif | 0.32.0 : sur un portable où le pilote ne donne pas de limite logicielle, l'Équilibre ne bride plus la carte et fait mieux que la limite du portable — mesuré le 21 décembre 2026 sur une RTX 3060 Laptop : +4,7 % de FPS au banc, -19 W, -4 °C, plus aucun bridage, validé 15 minutes (#105) ; séparer ce que « Suggestions et astuces » écrit avec et sans les droits |
 | Non-objectifs | pas de réglage par jeu ni de FPS mesurés en jeu ; BIOS jamais mis à jour, aucun de ses réglages écrit hormis la limite de charge Dell et HP ; pas de ray tracing ni de DLSS ; pas de déverrouillage de la tension ou de la puissance du GPU |
 | Plateformes | Windows 11 x64 ; carte NVIDIA pour le réglage GPU et le banc |
-| Budget | plafonds fixés d'après la recette de la 0.31.0, mesurée dans Windows Sandbox (compare seulement à une mesure du bac, jamais à celle d'un poste) : exe de 10 Mo au plus (7,7 Mo mesurés) ; mémoire au repos de 200 Mo au plus, processus WebView2 compris (130 Mo mesurés, 8 processus) ; ouverture en 6 s au plus (1,7 à 4,3 s mesurées) ; processeur de 0,5 % au plus fenêtre cachée (0,13 % mesuré) |
+| Budget | plafonds fixés d'après la recette de la 0.31.0, mesurée dans Windows Sandbox (compare seulement à une mesure du bac, jamais à celle d'un poste) : exe de 10 Mo au plus (7,7 Mo mesurés) ; mémoire au repos de 200 Mo au plus, processus WebView2 compris (130 Mo mesurés, 8 processus) ; ouverture en 6 s au plus (1,7 à 4,3 s mesurées) ; processeur de 0,5 % au plus fenêtre cachée (0,13 % mesuré) ; analyse de l'espace disque : 200 Mo de plus au plus pour un million de fichiers (mesuré hors de l'appli sur un poste, 1,04 million de fichiers et 431 000 dossiers : 76 Mo gardés, pointe de 133 Mo, 7 s dossiers déjà en mémoire et 46 s à froid), rendus après 15 minutes fenêtre cachée |
 
 ## Ce que fait le processus élevé
 

@@ -4,11 +4,22 @@
   et ses pages.
 -->
 <script lang="ts">
-  import { Fenetre, type Famille, type MotifFond, type Pastille } from 'aria-interface';
+  import {
+    Case,
+    Fenetre,
+    Panneau,
+    visibilite,
+    type Famille,
+    type MotifFond,
+    type Pastille,
+    type ReglagesAppli,
+  } from 'aria-interface';
   import { etat } from './analyse.svelte';
   import { carte } from './carte.svelte';
+  import { ANALYSE_A_L_OUVERTURE, analyseALOuverture, espace } from './espace.svelte';
   import logo from './logo.svg';
   import Diagnostic from './pages/Diagnostic.svelte';
+  import EspaceDisque from './pages/EspaceDisque.svelte';
   import MisesAJour from './pages/MisesAJour.svelte';
   import MonPc from './pages/MonPc.svelte';
   import Nettoyage from './pages/Nettoyage.svelte';
@@ -37,6 +48,7 @@
       pages: [
         { id: 'misesajour', titre: 'Mises à jour' },
         { id: 'nettoyage', titre: 'Nettoyage' },
+        { id: 'espace', titre: 'Espace disque' },
         { id: 'restauration', titre: 'Restauration' },
       ],
     },
@@ -63,6 +75,14 @@
     void interruption.lire();
   });
 
+  /** Fenêtre cachée depuis ce temps : l'analyse de l'espace disque rend sa mémoire. */
+  const GARDER_CACHEE_MS = 15 * 60 * 1000;
+  $effect(() => {
+    if (visibilite.visible || !espace.bilan) return;
+    const minuterie = setTimeout(() => void espace.oublier(), GARDER_CACHEE_MS);
+    return () => clearTimeout(minuterie);
+  });
+
   const pastilles: Pastille[] = $derived([
     {
       nom: 'GPU',
@@ -78,7 +98,19 @@
   ]);
 </script>
 
-<Fenetre {logo} {familles} {pastilles} {motif}>
+{#snippet parametres(reglages: ReglagesAppli)}
+  <Panneau titre="Espace disque">
+    <Case
+      cochee={analyseALOuverture(reglages.lire(ANALYSE_A_L_OUVERTURE))}
+      onchange={(cochee) => reglages.ecrire(ANALYSE_A_L_OUVERTURE, cochee)}
+      aide="Une fois par lancement, jamais au démarrage de l’appli. Lecture seule."
+    >
+      Analyser tout le PC à la première ouverture de la page
+    </Case>
+  </Panneau>
+{/snippet}
+
+<Fenetre {logo} {familles} {pastilles} {motif} {parametres}>
   {#snippet contenu(page, outils)}
     {#if page === 'monpc'}
       <MonPc signaler={outils.signaler} ouvrir={outils.ouvrir} />
@@ -92,6 +124,8 @@
       <MisesAJour />
     {:else if page === 'nettoyage'}
       <Nettoyage />
+    {:else if page === 'espace'}
+      <EspaceDisque reglages={outils.reglages} signaler={outils.signaler} />
     {:else if page === 'restauration'}
       <Restauration signaler={outils.signaler} />
     {/if}

@@ -5,6 +5,12 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Ajouté
+
+- Espace disque : une nouvelle page montre ce qui prend la place sur tout le PC, un disque ou un dossier choisi, dossier
+  par dossier, avec la taille des fichiers et la place qu'ils occupent vraiment. Lecture seule, sans les droits
+  administrateur. L'analyse de tout le PC part à la première ouverture de la page ; une case des Paramètres l'empêche.
+
 ### Modifié
 
 - Le socle commun des applis Aria passe à la 2.20.0 :

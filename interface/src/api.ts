@@ -518,3 +518,69 @@ export const notesDeVersionDUneAppli = (id: string, source: string | null): Prom
   invoke<NotesAppli>('notes_de_version_d_une_appli', { id, source });
 export const installerLesMisesAJourApplis = (ids: string[]): Promise<BilanApplis> =>
   invoke<BilanApplis>('installer_les_mises_a_jour_applis', { ids });
+
+/** Un disque du PC (disque/src/volumes.rs). */
+export interface DisqueDuPc {
+  chemin: string;
+  nom: string;
+  genre: 'fixe' | 'amovible';
+  total: number;
+  libre: number;
+}
+
+/** Une ligne de l'espace disque (disque/src/arbre.rs). */
+export interface LigneEspace {
+  /** Le dossier lui-même ; pour les autres genres, celui qui les contient. */
+  id: number;
+  genre: 'dossier' | 'fichiers' | 'fichier' | 'reste';
+  nom: string;
+  taille: number;
+  place: number;
+  fichiers: number;
+  dossiers: number;
+  illisibles: number;
+  liens: number;
+  /** Secondes Unix, 0 si aucune date. */
+  modifie: number;
+  ouvrable: boolean;
+  /** Ce que réunit une ligne « reste ». */
+  nombre: number;
+}
+
+export interface TriEspace {
+  readonly colonne: 'nom' | 'taille' | 'place' | 'fichiers' | 'modifie';
+  readonly inverse: boolean;
+}
+
+export type DemandeEspace = { genre: 'pc' } | { genre: 'disque' | 'dossier'; chemin: string };
+
+/** Une analyse finie ou arrêtée. */
+export interface BilanEspace {
+  numero: number;
+  arretee: boolean;
+  dureeMs: number;
+  racine: LigneEspace;
+}
+
+export const disquesDuPc = (): Promise<DisqueDuPc[]> => invoke<DisqueDuPc[]>('disques_du_pc');
+export const analyserLEspace = (demande: DemandeEspace): Promise<BilanEspace> =>
+  invoke<BilanEspace>('analyser_l_espace', { demande });
+/** La dernière analyse que l'appli garde en mémoire. */
+export const derniereAnalyseDeLEspace = (): Promise<BilanEspace | null> =>
+  invoke<BilanEspace | null>('derniere_analyse_de_l_espace');
+export const oublierLEspace = (): Promise<void> => invoke<void>('oublier_l_espace');
+export const contenuDuDossier = (
+  analyse: number,
+  dossier: number,
+  mesure: 'taille' | 'place',
+  tri: TriEspace,
+): Promise<LigneEspace[]> => invoke<LigneEspace[]>('contenu_du_dossier', { analyse, dossier, mesure, tri });
+/** Les fichiers posés directement dans un dossier, relus sur le disque. */
+export const fichiersDuDossier = (
+  analyse: number,
+  dossier: number,
+  mesure: 'taille' | 'place',
+  tri: TriEspace,
+): Promise<LigneEspace[]> => invoke<LigneEspace[]>('fichiers_du_dossier', { analyse, dossier, mesure, tri });
+export const montrerDansLExplorateur = (analyse: number, dossier: number, fichier: string | null): Promise<void> =>
+  invoke<void>('montrer_dans_l_explorateur', { analyse, dossier, fichier });
