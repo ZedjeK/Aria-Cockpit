@@ -333,11 +333,12 @@ pub fn montrer_dans_l_explorateur(analyse: u32, dossier: Id, fichier: Option<Str
         }
         chemin.extend(nom);
     }
+    let argument = argument(&chemin).ok_or_else(|| "L'Explorateur ne peut pas montrer ce nom.".to_owned())?;
     let explorateur = system32()
         .and_then(|d| d.parent().map(|w| w.join("explorer.exe")))
         .ok_or_else(|| "Le dossier de Windows est introuvable.".to_owned())?;
     std::process::Command::new(explorateur)
-        .raw_arg(argument(&chemin))
+        .raw_arg(argument)
         .spawn()
         .map(drop)
         .map_err(|_| "L'Explorateur ne s'ouvre pas.".to_owned())
@@ -345,9 +346,12 @@ pub fn montrer_dans_l_explorateur(analyse: u32, dossier: Id, fichier: Option<Str
 
 /// Ce que l'Explorateur reçoit. `/select` montre l'élément dans son dossier : jamais il ne l'ouvre, même si un programme
 /// a pris sa place depuis l'analyse. Un disque n'a pas de dossier au-dessus : il s'ouvre.
-fn argument(chemin: &[u16]) -> OsString {
+fn argument(chemin: &[u16]) -> Option<OsString> {
+    // Un guillemet fermerait le chemin avant sa fin. Windows n'en permet pas, mais un disque abîmé peut en montrer un.
+    if chemin.contains(&u16::from(b'"')) {
+        return None;
+    }
     let chemin = OsString::from_wide(chemin);
-    // Un nom de Windows ne contient jamais de guillemet.
     let mut argument = OsString::new();
     if chemin.len() <= r"C:\".len() {
         argument.push(chemin);
@@ -356,7 +360,7 @@ fn argument(chemin: &[u16]) -> OsString {
         argument.push(chemin);
         argument.push("\"");
     }
-    argument
+    Some(argument)
 }
 
 #[cfg(test)]
@@ -428,11 +432,17 @@ mod tests {
 
     #[test]
     fn l_explorateur_montre_un_element_sans_l_ouvrir() {
+        let lu = |chemin: &str| argument(&utf16(chemin)).map(|a| a.to_string_lossy().into_owned());
         assert_eq!(
-            argument(&utf16(r"C:\Jeux, et le reste")),
-            r#"/select,"C:\Jeux, et le reste""#
+            lu(r"C:\Jeux, et le reste").as_deref(),
+            Some(r#"/select,"C:\Jeux, et le reste""#)
         );
-        assert_eq!(argument(&utf16(r"D:\")), r"D:\");
+        assert_eq!(lu(r"D:\").as_deref(), Some(r"D:\"));
+        assert_eq!(
+            lu(r#"D:\a",C:\Windows"#),
+            None,
+            "un guillemet ajouterait un argument"
+        );
     }
 
     #[test]

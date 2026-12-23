@@ -234,24 +234,25 @@ impl Arbre {
             };
             let d = noeud.directs;
             let t = &mut noeud.totaux;
-            t.taille += d.taille;
-            t.place += d.place;
+            // Un fichier creux annonce la taille qu'il veut : une somme ne déborde jamais.
+            t.taille = t.taille.saturating_add(d.taille);
+            t.place = t.place.saturating_add(d.place);
             t.modifie = t.modifie.max(d.modifie);
             t.fichiers = t.fichiers.saturating_add(d.fichiers);
             t.liens = t.liens.saturating_add(d.liens);
-            t.illisibles += u32::from(d.illisible);
+            t.illisibles = t.illisibles.saturating_add(d.illisible.into());
             let (total, parent) = (*t, noeud.parent);
             if rang == 0 {
                 break;
             }
             if let Some(p) = self.noeud_mut(parent).map(|p| &mut p.totaux) {
-                p.taille += total.taille;
-                p.place += total.place;
+                p.taille = p.taille.saturating_add(total.taille);
+                p.place = p.place.saturating_add(total.place);
                 p.modifie = p.modifie.max(total.modifie);
                 p.fichiers = p.fichiers.saturating_add(total.fichiers);
-                p.dossiers += total.dossiers + 1;
+                p.dossiers = p.dossiers.saturating_add(total.dossiers).saturating_add(1);
                 p.liens = p.liens.saturating_add(total.liens);
-                p.illisibles += total.illisibles;
+                p.illisibles = p.illisibles.saturating_add(total.illisibles);
             }
         }
         self.noeuds.shrink_to_fit();
@@ -522,5 +523,26 @@ mod tests {
         a.remplir(RACINE, Directs::default(), &noms);
         a.totaliser();
         assert!(a.chemin(1).unwrap().ends_with(&isole));
+    }
+
+    #[test]
+    fn une_somme_de_tailles_enormes_ne_deborde_pas() {
+        let mut arbre = Arbre::nouveau(&"C:\\".encode_utf16().collect::<Vec<_>>(), false);
+        let mut noms = Noms::default();
+        noms.ajouter(&[65]);
+        let enorme = Directs {
+            taille: u64::MAX,
+            place: u64::MAX,
+            fichiers: u32::MAX,
+            ..Directs::default()
+        };
+        for e in arbre.remplir(RACINE, enorme, &noms) {
+            arbre.remplir(e, enorme, &Noms::default());
+        }
+        arbre.totaliser();
+        assert_eq!(
+            arbre.ligne(RACINE).map(|l| (l.taille, l.fichiers)),
+            Some((u64::MAX, u32::MAX))
+        );
     }
 }
