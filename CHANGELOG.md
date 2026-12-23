@@ -10,6 +10,11 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 - Espace disque : une nouvelle page montre ce qui prend la place sur tout le PC, un disque ou un dossier choisi, dossier
   par dossier, avec la taille des fichiers et la place qu'ils occupent vraiment. Lecture seule, sans les droits
   administrateur. L'analyse de tout le PC part à la première ouverture de la page ; une case des Paramètres l'empêche.
+- Espace disque : une carte et un anneau montrent d'un coup d'œil ce qui pèse. Un élément choisi dans une vue se retrouve
+  dans les autres.
+- Espace disque : la liste des 1 000 plus gros fichiers, et ce que pèsent les types de fichiers et les tranches d'âge, pour
+  toute l'analyse ou pour un dossier.
+- Espace disque : des filtres laissent de côté des noms, des petits fichiers ou des fichiers récents.
 
 ### Modifié
 

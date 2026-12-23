@@ -48,8 +48,8 @@ de confidentialité, jusqu'à l'undervolt guidé par un assistant. Rien n'est mo
 - **Mises à jour** : le pilote NVIDIA comparé au dernier Game Ready, le BIOS, Windows Update et les applications
   (winget). Rien ne part vers Internet avant un clic.
 - **Nettoyage** : huit éléments, avec l'espace récupérable de chacun, supprimés après confirmation.
-- **Espace disque** (à partir de la version qui suivra la 0.32.0) : ce qui prend la place sur tes disques, dossier par
-  dossier, en lecture seule.
+- **Espace disque** (à partir de la version qui suivra la 0.32.0) : ce qui prend la place sur tes disques, en carte,
+  en anneau et dossier par dossier, avec les plus gros fichiers, leurs types et leur âge. Lecture seule.
 - **Restauration** : le choix d'une sauvegarde, puis le retour aux valeurs enregistrées (lui-même annulable).
 - **Journal** : ce que l'appli a fait, dans l'ordre, et l'export du diagnostic pour signaler un problème.
 - **Paramètres** : ce qui règle Aria Cockpit elle-même : démarrage avec Windows, recherche de mise à jour,
@@ -707,14 +707,24 @@ officielle.
 
 À partir de la version qui suivra la 0.32.0.
 
-La page montre tes disques et ce qui prend la place, du plus gros au plus petit. Elle ne modifie et ne supprime rien, et
-n'a pas besoin des droits administrateur.
+La page montre tes disques et ce qui prend la place, du plus gros au plus petit, dans plusieurs vues. Elle ne modifie et
+ne supprime rien, et n'a pas besoin des droits administrateur.
 
 - **« Analyser tout le PC »**, un seul disque, ou un dossier que tu choisis. La première fois que tu ouvres la page
   après avoir lancé Aria Cockpit, l'analyse de tout le PC part seule ; la case se décoche dans Paramètres. Elle ne part
   jamais au démarrage de l'appli.
-- **Ouvre un dossier** pour voir ce qu'il contient. La barre en fond de ligne est sa part du dossier qui le contient.
-  Un clic sur le titre d'une colonne trie. Au-delà de 500 lignes, le reste est réuni en une seule.
+- **Carte et anneau** : sur la carte, chaque rectangle a la surface de ce qu'il pèse ; l'anneau montre les huit éléments
+  les plus lourds d'un dossier, et leur part. Un clic choisit un élément, un second clic ouvre le dossier ; le chemin
+  au-dessus permet de remonter. Les éléments trop légers sont réunis.
+- **Un seul choix pour toutes les vues** : ce que tu choisis sur la carte, l'anneau, le tableau ou dans la liste des plus
+  gros fichiers se retrouve dans les autres.
+- **Plus gros fichiers** : les 1 000 plus gros de l'analyse, triables, avec leur dossier.
+- **Types et âge** : ce que pèsent les vidéos, les images, les archives… et leurs extensions, puis les fichiers selon leur
+  dernière modification. Pour toute l'analyse, ou pour le dossier choisi, qui est alors relu.
+- **Filtres**, pour la prochaine analyse : ignorer des dossiers ou des fichiers, ne compter que certains noms, une taille
+  ou un âge minimum. Toutes les vues suivent, et la page rappelle ce qui n'est pas compté.
+- **Le tableau** : ouvre un dossier pour voir ce qu'il contient. La barre en fond de ligne est sa part du dossier qui le
+  contient. Un clic sur le titre d'une colonne trie. Au-delà de 500 lignes, le reste est réuni en une seule.
 - **Deux tailles** : « Taille » est celle des fichiers ; « Sur le disque », la place qu'ils occupent vraiment (un
   fichier compressé, ou resté en ligne dans OneDrive, en prend moins).
 - **« ↗ »** montre l'élément dans l'Explorateur, sans l'ouvrir.

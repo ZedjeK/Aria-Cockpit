@@ -8,14 +8,30 @@
     Bouton,
     Jauge,
     Panneau,
+    SousOnglets,
     TacheEnCours,
     messageErreur,
     octetsLisibles,
     taches,
     type Outils,
   } from 'aria-interface';
-  import { montrerDansLExplorateur, type LigneEspace, type TriEspace } from '../api';
-  import { analyseEnCours, mesureDe } from '../espace';
+  import { montrerDansLExplorateur, type BlocEspace, type LigneEspace, type TriEspace } from '../api';
+  import AnneauEspace from '../composants/AnneauEspace.svelte';
+  import CarteEspace from '../composants/CarteEspace.svelte';
+  import FiltresEspace from '../composants/FiltresEspace.svelte';
+  import GrosFichiers from '../composants/GrosFichiers.svelte';
+  import TypesAges from '../composants/TypesAges.svelte';
+  import {
+    TACHE_ANALYSE,
+    TACHE_TYPES,
+    cheminLisible,
+    choixDe,
+    estCePc,
+    memeChoix,
+    pourcentage,
+    resumeDesFiltres,
+    tacheEnCours,
+  } from '../espace';
   import { ANALYSE_A_L_OUVERTURE, analyseALOuverture, espace } from '../espace.svelte';
 
   interface Props {
@@ -42,9 +58,33 @@
     { id: 'modifie', titre: 'Modifié' },
   ];
 
-  const mesure = $derived(mesureDe(espace.tri));
+  const ONGLETS = [
+    { id: 'explorer', titre: 'Explorer' },
+    { id: 'gros', titre: 'Plus gros fichiers' },
+    { id: 'types', titre: 'Types et âge' },
+  ];
+  let onglet = $state('explorer');
+  let vue = $state<'carte' | 'anneau'>('carte');
+  let survol = $state.raw<BlocEspace | null>(null);
+  let portee = $state<'tout' | 'choix'>('tout');
+  let cadreDuTableau = $state<HTMLDivElement>();
+
+  const mesure = $derived(espace.mesure);
   const racine = $derived(espace.bilan?.racine ?? null);
-  const tache = $derived(analyseEnCours(taches));
+  const tache = $derived(tacheEnCours(taches, TACHE_ANALYSE));
+  const tacheDesTypes = $derived(tacheEnCours(taches, TACHE_TYPES));
+  const filtres = $derived(espace.bilan ? resumeDesFiltres(espace.bilan.filtres) : []);
+  /** Le dossier choisi, ou celui des fichiers choisis ; la racine, c'est toute l'analyse. */
+  const dossierChoisi = $derived(espace.choix && espace.choix.id !== 0 ? espace.filDuChoix.at(-1) : undefined);
+  const surLeChoix = $derived(portee === 'choix' && dossierChoisi !== undefined);
+  const dossierDesTypes = $derived(surLeChoix ? (dossierChoisi?.id ?? 0) : 0);
+
+  // Ces deux onglets ne se lisent qu'une fois ouverts.
+  $effect(() => {
+    if (!espace.bilan || espace.enCours) return;
+    if (onglet === 'gros') void espace.lireLesGros();
+    if (onglet === 'types') void espace.repartir(dossierDesTypes, mesure);
+  });
   const duree = $derived(Math.max(1, Math.round((espace.bilan?.dureeMs ?? 0) / 1000)));
 
   function sens(colonne: TriEspace['colonne']): 'ascending' | 'descending' | 'none' {
@@ -60,14 +100,40 @@
 
   const dateDe = (secondes: number): string => (secondes > 0 ? new Date(secondes * 1000).toLocaleDateString('fr-FR') : '');
 
-  /** « Ce PC » réunit des disques : ce n'est pas un dossier que l'Explorateur sait montrer. */
-  const seMontre = (ligne: LigneEspace): boolean =>
-    ligne.genre === 'fichier' || (ligne.genre === 'dossier' && !(ligne.id === 0 && ligne.nom === 'Ce PC'));
+  function nomDuBloc(bloc: BlocEspace): string {
+    if (bloc.genre === 'fichiers') return bloc.fichiers > 1 ? `${nombre.format(bloc.fichiers)} fichiers ici` : '1 fichier ici';
+    if (bloc.genre === 'reste') return bloc.nombre > 1 ? `${nombre.format(bloc.nombre)} autres` : '1 autre';
+    return bloc.nom;
+  }
 
-  async function montrer(ligne: LigneEspace) {
+  const seMontre = (ligne: LigneEspace): boolean =>
+    ligne.genre === 'fichier' || (ligne.genre === 'dossier' && !estCePc(ligne));
+
+  function ouvrirLaLigne(ligne: LigneEspace) {
+    void espace.choisir(choixDe(ligne));
+    void espace.basculer(ligne);
+  }
+
+  function remonter() {
+    const parent = espace.filDeLaCarte.at(-2);
+    if (parent) void espace.voir(parent.id);
+  }
+
+  /** Fait défiler le tableau, et lui seul, jusqu'à la ligne choisie dans une autre vue. */
+  function amener(ligne: HTMLElement) {
+    const cadre = cadreDuTableau;
+    if (!cadre) return;
+    const [zone, place] = [cadre.getBoundingClientRect(), ligne.getBoundingClientRect()];
+    const entete = cadre.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    if (place.top < zone.top + entete || place.bottom > zone.bottom) {
+      cadre.scrollTop += place.top - zone.top - (zone.height - place.height) / 2;
+    }
+  }
+
+  async function montrer(dossier: number, fichier: string | null) {
     if (!espace.bilan) return;
     try {
-      await montrerDansLExplorateur(espace.bilan.numero, ligne.id, ligne.genre === 'fichier' ? ligne.nom : null);
+      await montrerDansLExplorateur(espace.bilan.numero, dossier, fichier);
     } catch (e) {
       signaler(messageErreur(e), true);
     }
@@ -107,6 +173,7 @@
       {/each}
     </ul>
   {/if}
+  <FiltresEspace bind:saisie={espace.filtres} desactive={espace.enCours} />
   <div class="actions">
     <Bouton desactive={espace.enCours} onclick={() => void espace.analyserUnDossier()}>Analyser un dossier…</Bouton>
     <Bouton
@@ -132,6 +199,9 @@
       {octetsLisibles(racine.taille)} dans {nombre.format(racine.fichiers)} fichiers et {nombre.format(racine.dossiers)}
       dossiers, {octetsLisibles(racine.place)} occupés sur le disque · lu en {duree} s
     </p>
+    {#if filtres.length > 0}
+      <p class="attention">Filtré : {filtres.join(' · ')}. Le reste n’est pas compté.</p>
+    {/if}
     {#if espace.bilan.arretee}
       <p class="attention">Analyse arrêtée avant la fin : les tailles ne comptent que ce qui a été lu.</p>
     {/if}
@@ -144,7 +214,91 @@
       </p>
     {/if}
 
-    <div class="defile">
+  </Panneau>
+{:else if espace.oubliee}
+  <p class="discret" role="status">
+    La fenêtre est restée cachée un moment : l’analyse a été effacée pour rendre sa mémoire au PC. Relance-la quand tu veux.
+  </p>
+{:else if espace.disques !== null && !espace.erreur}
+  <p class="discret">Choisis ce que tu veux analyser.</p>
+{/if}
+
+{#if racine && espace.bilan && !espace.enCours}
+  <SousOnglets onglets={ONGLETS} bind:actif={onglet} />
+
+  <!-- Toujours là : elle décalerait sinon la carte sous la souris au premier clic. -->
+  <div class="choix">
+    {#if espace.choix && espace.filDuChoix.length > 0}
+      {@const choix = espace.choix}
+      <p>
+        <span class="discret">Choisi :</span>
+        <span class="code">{cheminLisible(espace.filDuChoix, choix.nom)}</span>{choix.genre === 'fichiers' ? ' (ses fichiers)' : ''}
+      </p>
+      {#if !estCePc({ id: choix.id, nom: racine.nom })}
+        <Bouton petit onclick={() => void montrer(choix.id, choix.genre === 'fichier' ? choix.nom : null)}>
+          Montrer dans l’Explorateur
+        </Bouton>
+      {/if}
+    {:else}
+      <p class="discret">Rien de choisi : clique sur un élément, il se montre dans toutes les vues.</p>
+    {/if}
+  </div>
+
+  {#if onglet === 'explorer'}
+    <Panneau titre="Explorer" titreCache>
+      {#if espace.carte}
+        <div class="tete">
+          <nav aria-label="Dossier montré par la carte">
+            {#each espace.filDeLaCarte as etape, i (etape.id)}
+              {#if i > 0}<span class="discret" aria-hidden="true">›</span>{/if}
+              <button
+                type="button"
+                class="etape"
+                aria-current={i === espace.filDeLaCarte.length - 1 ? 'location' : undefined}
+                onclick={() => void espace.voir(etape.id)}
+              >
+                {etape.nom}
+              </button>
+            {/each}
+          </nav>
+          <div class="vues" role="group" aria-label="Forme">
+            <button type="button" aria-pressed={vue === 'carte'} onclick={() => (vue = 'carte')}>Carte</button>
+            <button type="button" aria-pressed={vue === 'anneau'} onclick={() => (vue = 'anneau')}>Anneau</button>
+          </div>
+        </div>
+        {#if espace.carte.enfants.length === 0}
+          <p class="discret">Ce dossier est vide.</p>
+        {:else if vue === 'carte'}
+          <CarteEspace
+            racine={espace.carte}
+            choix={espace.choix}
+            filDuChoix={espace.filDuChoix}
+            nomDe={nomDuBloc}
+            surChoix={(b) => void espace.choisir(choixDe(b))}
+            surOuvrir={(id) => void espace.voir(id)}
+            surRemonter={remonter}
+            surSurvol={(b) => (survol = b)}
+          />
+          <p class="legende discret">
+            {#if survol}
+              <strong>{nomDuBloc(survol)}</strong> · {octetsLisibles(survol.poids)} · {pourcentage(survol.poids, espace.carte.poids)}
+              de {espace.carte.nom}
+            {:else}
+              Un clic choisit, un second clic ouvre le dossier.
+            {/if}
+          </p>
+        {:else}
+          <AnneauEspace
+            racine={espace.carte}
+            choix={espace.choix}
+            nomDe={nomDuBloc}
+            surChoix={(b) => void espace.choisir(choixDe(b))}
+            surOuvrir={(id) => void espace.voir(id)}
+          />
+        {/if}
+      {/if}
+
+    <div class="defile" bind:this={cadreDuTableau}>
       <table>
         <thead>
           <tr>
@@ -160,7 +314,8 @@
         </thead>
         <tbody>
           {#each espace.rangees as r (r.cle)}
-            <tr>
+            {@const choisie = memeChoix(espace.choix, choixDe(r.ligne))}
+            <tr class:choisie aria-current={choisie ? 'true' : undefined} {@attach choisie ? amener : null}>
               <td class="nom" style:--niveau={r.niveau}>
                 <span class="part" aria-hidden="true"><i style:width={`${r.part * 100}%`}></i></span>
                 {#if r.ligne.ouvrable}
@@ -169,15 +324,17 @@
                     class="ouvrir"
                     aria-expanded={r.ouverte}
                     title={r.ligne.nom}
-                    onclick={() => void espace.basculer(r.ligne)}
+                    onclick={() => ouvrirLaLigne(r.ligne)}
                   >
                     <span class="fleche" class:ouverte={r.ouverte} aria-hidden="true">▸</span>
                     <span class="texte" class:reuni={r.ligne.genre !== 'dossier'}>{nomDe(r.ligne)}</span>
                   </button>
+                {:else if r.ligne.genre === 'reste'}
+                  <span class="feuille"><span class="texte reuni">{nomDe(r.ligne)}</span></span>
                 {:else}
-                  <span class="feuille" title={r.ligne.nom}>
-                    <span class="texte" class:reuni={r.ligne.genre === 'reste'}>{nomDe(r.ligne)}</span>
-                  </span>
+                  <button type="button" class="feuille" title={r.ligne.nom} onclick={() => void espace.choisir(choixDe(r.ligne))}>
+                    <span class="texte">{nomDe(r.ligne)}</span>
+                  </button>
                 {/if}
               </td>
               <td class="nombre" class:forte={mesure === 'taille'}>{octetsLisibles(r.ligne.taille)}</td>
@@ -191,7 +348,7 @@
                     class="montrer"
                     aria-label={`Montrer ${r.ligne.nom} dans l’Explorateur`}
                     title="Montrer dans l’Explorateur"
-                    onclick={() => void montrer(r.ligne)}
+                    onclick={() => void montrer(r.ligne.id, r.ligne.genre === 'fichier' ? r.ligne.nom : null)}
                   >
                     ↗
                   </button>
@@ -202,13 +359,41 @@
         </tbody>
       </table>
     </div>
-  </Panneau>
-{:else if espace.oubliee}
-  <p class="discret" role="status">
-    La fenêtre est restée cachée un moment : l’analyse a été effacée pour rendre sa mémoire au PC. Relance-la quand tu veux.
-  </p>
-{:else if espace.disques !== null && !espace.erreur}
-  <p class="discret">Choisis ce que tu veux analyser.</p>
+    </Panneau>
+  {:else if onglet === 'gros'}
+    <Panneau titre="Plus gros fichiers" titreCache>
+      {#if espace.gros}
+        <GrosFichiers
+          fichiers={espace.gros}
+          choix={espace.choix}
+          surChoix={(c) => void espace.choisir(c)}
+          surMontrer={(g) => void montrer(g.dossier, g.nom)}
+        />
+      {:else}
+        <p class="discret">Lecture…</p>
+      {/if}
+    </Panneau>
+  {:else}
+    <div class="vues portee" role="group" aria-label="Ce qui est compté">
+      <button type="button" aria-pressed={!surLeChoix} onclick={() => (portee = 'tout')}>Toute l’analyse</button>
+      <button type="button" aria-pressed={surLeChoix} disabled={!dossierChoisi} onclick={() => (portee = 'choix')}>
+        {dossierChoisi ? `Dossier choisi : ${dossierChoisi.nom}` : 'Dossier choisi : aucun'}
+      </button>
+    </div>
+    {#if espace.repartition}
+      <TypesAges repartition={espace.repartition} {mesure} />
+    {:else if espace.erreurRepartition}
+      <p class="attention">{espace.erreurRepartition}</p>
+      <Bouton petit onclick={() => void espace.repartir(dossierDesTypes, mesure)}>Relire</Bouton>
+    {:else}
+      <p class="discret">Lecture du dossier…</p>
+      {#if tacheDesTypes}
+        {#key tacheDesTypes.id}
+          <TacheEnCours tache={tacheDesTypes} {signaler} />
+        {/key}
+      {/if}
+    {/if}
+  {/if}
 {/if}
 
 <style>
@@ -248,8 +433,113 @@
     margin-top: 14px;
   }
 
+  .choix,
+  .tete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 16px;
+    margin-bottom: 10px;
+  }
+
+  .choix {
+    min-height: 34px;
+    margin-top: 10px;
+  }
+
+  .choix p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  nav {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .etape {
+    max-width: 260px;
+    padding: 4px 6px;
+    overflow: hidden;
+    border: 0;
+    background: none;
+    color: var(--cyan);
+    font: 500 13px var(--police);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .etape[aria-current] {
+    color: var(--texte);
+  }
+
+  .vues {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .vues button {
+    max-width: 420px;
+    padding: 5px 14px;
+    overflow: hidden;
+    border: 1px solid var(--ligne);
+    background: none;
+    color: var(--texte-2);
+    font: 500 13px var(--police);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .vues button[aria-pressed='true'] {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  .vues button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .portee {
+    margin-bottom: 14px;
+  }
+
+  .legende {
+    min-height: 1.5em;
+    margin: 6px 0 14px;
+    font-size: 12px;
+  }
+
+  .legende strong {
+    color: var(--texte);
+  }
+
   .defile {
-    overflow-x: auto;
+    position: relative;
+    max-height: 460px;
+    overflow: auto;
+  }
+
+  thead th {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--panneau);
+  }
+
+  tr.choisie {
+    background: color-mix(in srgb, var(--cyan) 14%, transparent);
+    box-shadow: inset 3px 0 0 var(--cyan);
   }
 
   table {
@@ -336,7 +626,8 @@
     text-align: left;
   }
 
-  .ouvrir {
+  button.ouvrir,
+  button.feuille {
     cursor: pointer;
   }
 

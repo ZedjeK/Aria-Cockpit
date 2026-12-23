@@ -2,18 +2,42 @@
 import { choisirDossier, messageErreur } from 'aria-interface';
 import {
   analyserLEspace,
+  carteDuDossier,
   contenuDuDossier,
   derniereAnalyseDeLEspace,
   disquesDuPc,
   fichiersDuDossier,
+  filDuDossier,
   oublierLEspace,
+  plusGrosFichiers,
+  typesEtAges,
   type BilanEspace,
+  type BlocEspace,
   type DemandeEspace,
   type DisqueDuPc,
+  type EtapeEspace,
+  type GrosFichier,
   type LigneEspace,
+  type RepartitionEspace,
   type TriEspace,
 } from './api';
-import { aplatir, cleDuContenu, mesureDe, triSuivant } from './espace';
+import {
+  AUCUN_FILTRE,
+  aOuvrirPour,
+  aplatir,
+  choixDe,
+  cleDuContenu,
+  estSurLaCarte,
+  lireLaSaisie,
+  memeChoix,
+  mesureDe,
+  triSuivant,
+  type Choix,
+  type SaisieFiltres,
+} from './espace';
+
+/** Du plus gros au plus petit : le seul ordre où un élément choisi ailleurs est sûr d'être parmi les lignes lues. */
+const PAR_TAILLE: TriEspace = { colonne: 'taille', inverse: false };
 
 /** La clé du réglage, sous « appli » dans reglages.json. */
 export const ANALYSE_A_L_OUVERTURE = 'espaceAnalyseALOuverture';
@@ -30,13 +54,28 @@ class Espace {
   erreur = $state('');
   /** L'analyse a été effacée pendant que la fenêtre était cachée. */
   oubliee = $state(false);
-  tri = $state.raw<TriEspace>({ colonne: 'taille', inverse: false });
+  tri = $state.raw<TriEspace>(PAR_TAILLE);
+  /** Pour la prochaine analyse. */
+  filtres = $state<SaisieFiltres>({ ...AUCUN_FILTRE });
+  /** L'élément choisi, dans n'importe quelle vue, et les dossiers qui y mènent. */
+  choix = $state.raw<Choix | null>(null);
+  filDuChoix = $state.raw<readonly EtapeEspace[]>([]);
+  /** Le dossier que la carte et l'anneau montrent. */
+  carte = $state.raw<BlocEspace | null>(null);
+  filDeLaCarte = $state.raw<readonly EtapeEspace[]>([]);
+  gros = $state.raw<readonly GrosFichier[] | null>(null);
+  repartition = $state.raw<RepartitionEspace | null>(null);
+  erreurRepartition = $state('');
   private contenus = $state.raw<ReadonlyMap<string, readonly LigneEspace[]>>(new Map());
   private ouvertes = $state.raw<ReadonlySet<string>>(new Set());
   private dejaOuverte = false;
+  /** Ce que demande la dernière lecture de la répartition : une réponse plus ancienne est laissée. */
+  private repartitionVoulue = '';
+
+  readonly mesure = $derived(mesureDe(this.tri));
 
   readonly rangees = $derived(
-    this.bilan ? aplatir(this.bilan.racine, this.contenus, this.ouvertes, mesureDe(this.tri)) : [],
+    this.bilan ? aplatir(this.bilan.racine, this.contenus, this.ouvertes, this.mesure) : [],
   );
 
   /** La page s'ouvre : les disques se relisent, et la première fois l'analyse de tout le PC part si elle est voulue. */
@@ -61,11 +100,12 @@ class Espace {
     this.enCours = true;
     this.erreur = '';
     this.oubliee = false;
-    this.bilan = null;
+    this.vider();
     try {
-      await this.montrer(await analyserLEspace(demande));
+      await this.montrer(await analyserLEspace(demande, lireLaSaisie(this.filtres)));
       this.disques = await disquesDuPc();
     } catch (e) {
+      await this.reprendre();
       this.erreur = messageErreur(e);
     } finally {
       this.enCours = false;
@@ -81,11 +121,102 @@ class Espace {
     }
   }
 
-  private async montrer(bilan: BilanEspace): Promise<void> {
+  /** Une demande refusée (un filtre faux, par exemple) n'a pas touché à l'analyse d'avant : elle revient. */
+  private async reprendre(): Promise<void> {
+    try {
+      const gardee = await derniereAnalyseDeLEspace();
+      if (gardee) await this.montrer(gardee);
+    } catch {
+      // L'erreur qui compte est celle de la demande, que l'appelant montre.
+    }
+  }
+
+  private vider(): void {
+    this.bilan = null;
     this.contenus = new Map();
     this.ouvertes = new Set();
+    this.choix = null;
+    this.filDuChoix = [];
+    this.carte = null;
+    this.filDeLaCarte = [];
+    this.gros = null;
+    this.repartition = null;
+    this.erreurRepartition = '';
+  }
+
+  private async montrer(bilan: BilanEspace): Promise<void> {
+    this.vider();
     this.bilan = bilan;
-    if (bilan.racine.ouvrable) await this.basculer(bilan.racine);
+    if (bilan.racine.ouvrable) await Promise.all([this.basculer(bilan.racine), this.voir(bilan.racine.id)]);
+  }
+
+  /** Montre un dossier sur la carte et sur l'anneau. */
+  async voir(id: number): Promise<void> {
+    const { bilan, mesure } = this;
+    if (!bilan) return;
+    try {
+      const [carte, fil] = await Promise.all([
+        carteDuDossier(bilan.numero, id, mesure),
+        filDuDossier(bilan.numero, id),
+      ]);
+      if (this.bilan !== bilan || this.mesure !== mesure) return;
+      this.carte = carte;
+      this.filDeLaCarte = fil;
+    } catch (e) {
+      if (this.bilan === bilan) this.erreur = messageErreur(e);
+    }
+  }
+
+  /** Choisit un élément dans une vue : le tableau s'ouvre jusqu'à lui, et la carte se place là où il se voit. */
+  async choisir(choix: Choix | null): Promise<void> {
+    const { bilan } = this;
+    if (!bilan || !choix || memeChoix(choix, this.choix)) return;
+    this.choix = choix;
+    try {
+      const fil = await filDuDossier(bilan.numero, choix.id);
+      if (this.bilan !== bilan || this.choix !== choix) return;
+      this.filDuChoix = fil;
+      const cles = aOuvrirPour(choix, fil);
+      this.ouvertes = new Set([...this.ouvertes, ...cles]);
+      await this.lire(cles.filter((cle) => !this.contenus.has(cle)));
+      if (this.choix !== choix) return;
+      const visible = this.rangees.some((r) => memeChoix(choixDe(r.ligne), choix));
+      if (!visible && (this.tri.colonne !== 'taille' || this.tri.inverse)) {
+        await this.changerDeTri(PAR_TAILLE);
+      }
+      if (this.choix === choix && this.carte && !estSurLaCarte(this.carte, choix)) {
+        await this.voir((choix.genre === 'dossier' ? fil.at(-2)?.id : choix.id) ?? 0);
+      }
+    } catch (e) {
+      if (this.bilan === bilan) this.erreur = messageErreur(e);
+    }
+  }
+
+  async lireLesGros(): Promise<void> {
+    const { bilan } = this;
+    if (!bilan || this.gros) return;
+    try {
+      const gros = await plusGrosFichiers(bilan.numero);
+      if (this.bilan === bilan) this.gros = gros;
+    } catch (e) {
+      if (this.bilan === bilan) this.erreur = messageErreur(e);
+    }
+  }
+
+  /** Lit les types et l'âge d'un dossier. Hors de la racine, il se relit sur le disque : une tâche qui s'annule. */
+  async repartir(dossier: number, mesure: 'taille' | 'place'): Promise<void> {
+    const { bilan } = this;
+    if (!bilan) return;
+    const voulue = `${bilan.numero}/${dossier}/${mesure}`;
+    this.repartitionVoulue = voulue;
+    this.repartition = null;
+    this.erreurRepartition = '';
+    try {
+      const repartition = await typesEtAges(bilan.numero, dossier, mesure);
+      if (this.repartitionVoulue === voulue) this.repartition = repartition;
+    } catch (e) {
+      if (this.repartitionVoulue === voulue) this.erreurRepartition = messageErreur(e);
+    }
   }
 
   /** Ouvre ou referme une ligne. */
@@ -101,8 +232,17 @@ class Espace {
   }
 
   async trier(colonne: TriEspace['colonne']): Promise<void> {
-    this.tri = triSuivant(this.tri, colonne);
-    await this.lire([...this.ouvertes]);
+    await this.changerDeTri(triSuivant(this.tri, colonne));
+  }
+
+  private async changerDeTri(tri: TriEspace): Promise<void> {
+    const avant = this.mesure;
+    this.tri = tri;
+    // Un dossier refermé garderait des lignes rangées dans l'ancien ordre : il se relira quand on le rouvrira.
+    this.contenus = new Map([...this.contenus].filter(([cle]) => this.ouvertes.has(cle)));
+    const lectures = [this.lire([...this.ouvertes])];
+    if (this.mesure !== avant && this.carte) lectures.push(this.voir(this.carte.id));
+    await Promise.all(lectures);
   }
 
   /** Lit ce que contiennent ces lignes. Une réponse arrivée après une autre analyse ou un autre tri est laissée. */
@@ -133,9 +273,7 @@ class Espace {
   /** Rend la mémoire de l'analyse. */
   async oublier(): Promise<void> {
     if (this.enCours || !this.bilan) return;
-    this.bilan = null;
-    this.contenus = new Map();
-    this.ouvertes = new Set();
+    this.vider();
     this.oubliee = true;
     try {
       await oublierLEspace();
