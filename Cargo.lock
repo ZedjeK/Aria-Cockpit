@@ -40,7 +40,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "aria-appli"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "aria-banc",
  "aria-coeur",
@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "aria-banc"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "aria-pc",
  "serde",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "aria-disque"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "regex",
  "regex-syntax",
@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "aria-pc"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "roxmltree",
  "serde",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "aria-reglages"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "aria-banc",
  "aria-pc",

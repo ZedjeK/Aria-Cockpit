@@ -50,7 +50,7 @@ Crates Rust compilées dans l'exe (dont Tauri : tauri, wry, tao…)
                  origine contrôlées par cargo deny (deny.toml) à chaque passage des tests
 
 [généré par tools\licences-rust.ps1 : ne pas modifier à la main]
-Cargo.lock (SHA-256, fins de ligne LF) : 2175cd27bbe2b73e016189eabcca4b20e2ab0badb693cd1621a81ad416301030
+Cargo.lock (SHA-256, fins de ligne LF) : 991d21562ea6e7be4d2fa33e1e4012d50377496b857cf7dface57e9caeace27b
 
 adler2 2.0.1
   Source  : https://github.com/oyvindln/adler2
@@ -67,19 +67,22 @@ alloc-stdlib 0.3.0
 anyhow 1.0.104
   Source  : https://github.com/dtolnay/anyhow
   Licence : MIT OR Apache-2.0
-aria-appli 0.32.0
+aria-appli 0.33.0
   Source  : https://crates.io/crates/aria-appli
   Licence : MIT
-aria-banc 0.32.0
+aria-banc 0.33.0
   Source  : https://crates.io/crates/aria-banc
   Licence : MIT
-aria-coeur 2.17.0
+aria-coeur 2.20.0
   Source  : https://crates.io/crates/aria-coeur
   Licence : MIT
-aria-pc 0.32.0
+aria-disque 0.33.0
+  Source  : https://crates.io/crates/aria-disque
+  Licence : MIT
+aria-pc 0.33.0
   Source  : https://crates.io/crates/aria-pc
   Licence : MIT
-aria-reglages 0.32.0
+aria-reglages 0.33.0
   Source  : https://crates.io/crates/aria-reglages
   Licence : MIT
 base64 0.23.1
@@ -3381,7 +3384,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-MIT License, pour : aria-coeur 2.17.0, aria-appli 0.32.0, aria-banc 0.32.0, aria-pc 0.32.0, aria-reglages 0.32.0, brotli-decompressor 6.3.2, dpi 0.1.2, tauri-plugin-single-instance 2.5.5, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1, webview2-com 0.39.1, windows-collections 0.101.0, windows-collections 0.3.2, windows-core 0.101.0, windows-core 0.62.2, windows-future 0.101.0, windows-future 0.3.2, windows-implement 0.101.0, windows-implement 0.60.2, windows-interface 0.101.0, windows-interface 0.59.3, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.101.0, windows-numerics 0.3.1, windows-reference 0.101.0, windows-result 0.101.0, windows-result 0.4.1, windows-strings 0.101.0, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.101.0, windows-threading 0.2.1, windows-time 0.101.0, windows-version 0.1.7, windows 0.101.0, windows 0.62.2
+MIT License, pour : aria-coeur 2.20.0, aria-appli 0.33.0, aria-banc 0.33.0, aria-disque 0.33.0, aria-pc 0.33.0, aria-reglages 0.33.0, brotli-decompressor 6.3.2, dpi 0.1.2, tauri-plugin-single-instance 2.5.5, webview2-com-macros 0.8.1, webview2-com-sys 0.39.1, webview2-com 0.39.1, windows-collections 0.101.0, windows-collections 0.3.2, windows-core 0.101.0, windows-core 0.62.2, windows-future 0.101.0, windows-future 0.3.2, windows-implement 0.101.0, windows-implement 0.60.2, windows-interface 0.101.0, windows-interface 0.59.3, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.101.0, windows-numerics 0.3.1, windows-reference 0.101.0, windows-result 0.101.0, windows-result 0.4.1, windows-strings 0.101.0, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.101.0, windows-threading 0.2.1, windows-time 0.101.0, windows-version 0.1.7, windows 0.101.0, windows 0.62.2
 
 MIT License
 
@@ -5251,8 +5254,8 @@ Autres composants
 -----------------
 
 aria-interface : l'interface commune des applis Aria (thème, fenêtre, dialogues, Journal, Paramètres)
-  Version      : 2.11.0 (interface\package.json)
-  Source       : https://github.com/ZedjeK/Aria-Modele (archive de la release v2.11.0)
+  Version      : paquet aria-interface 2.20.0 (interface\package-lock.json)
+  Source       : https://github.com/ZedjeK/Aria-Modele (archive de la release du même numéro)
   Licence      : MIT
   Vérification : empreinte SHA-512 fixée par interface\package-lock.json et contrôlée par npm ci
 
