@@ -5254,8 +5254,8 @@ Autres composants
 -----------------
 
 aria-interface : l'interface commune des applis Aria (thème, fenêtre, dialogues, Journal, Paramètres)
-  Version      : 2.11.0 (interface\package.json)
-  Source       : https://github.com/ZedjeK/Aria-Modele (archive de la release v2.11.0)
+  Version      : paquet aria-interface 2.20.0 (interface\package-lock.json)
+  Source       : https://github.com/ZedjeK/Aria-Modele (archive de la release du même numéro)
   Licence      : MIT
   Vérification : empreinte SHA-512 fixée par interface\package-lock.json et contrôlée par npm ci
 
