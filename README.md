@@ -716,20 +716,26 @@ ne supprime rien, et n'a pas besoin des droits administrateur.
 - **Carte et anneau** : sur la carte, chaque rectangle a la surface de ce qu'il pèse ; l'anneau montre les huit éléments
   les plus lourds d'un dossier, et leur part. Un clic choisit un élément, un second clic ouvre le dossier ; le chemin
   au-dessus permet de remonter. Les éléments trop légers sont réunis.
-- **Un seul choix pour toutes les vues** : ce que tu choisis sur la carte, l'anneau, le tableau ou dans la liste des plus
-  gros fichiers se retrouve dans les autres.
+- **Un seul choix pour toutes les vues** : ce que tu choisis sur la carte, l'anneau, le tableau, dans la liste des plus
+  gros fichiers ou dans les résultats d'une recherche se retrouve dans les autres.
 - **Plus gros fichiers** : les 1 000 plus gros de l'analyse, triables, avec leur dossier.
 - **Types et âge** : ce que pèsent les vidéos, les images, les archives… et leurs extensions, puis les fichiers selon leur
   dernière modification. Pour toute l'analyse, ou pour le dossier choisi, qui est alors relu.
+- **Recherche** : des fichiers, des dossiers ou les deux, par nom, taille, date de modification et type, dans toute
+  l'analyse ou dans le dossier choisi. Un morceau du nom suffit ; `*` et `?` remplacent des caractères, « ; » sépare
+  plusieurs noms, et une case accepte une expression régulière. Les dossiers déjà analysés sont relus : un fichier arrivé
+  depuis se trouve, un dossier créé depuis demande une nouvelle analyse. Les 10 000 résultats les plus lourds sont
+  montrés, les autres sont comptés.
 - **Filtres**, pour la prochaine analyse : ignorer des dossiers ou des fichiers, ne compter que certains noms, une taille
-  ou un âge minimum. Toutes les vues suivent, et la page rappelle ce qui n'est pas compté.
+  ou un âge minimum. Toutes les vues suivent, la recherche aussi, et la page rappelle ce qui n'est pas compté.
 - **Le tableau** : ouvre un dossier pour voir ce qu'il contient. La barre en fond de ligne est sa part du dossier qui le
-  contient. Un clic sur le titre d'une colonne trie. Au-delà de 500 lignes, le reste est réuni en une seule.
+  contient. Un clic sur le titre d'une colonne trie. Au-delà de 500 lignes, le reste est réuni en une seule ; l'élément
+  choisi, lui, reste visible.
 - **Deux tailles** : « Taille » est celle des fichiers ; « Sur le disque », la place qu'ils occupent vraiment (un
   fichier compressé, ou resté en ligne dans OneDrive, en prend moins).
 - **« ↗ »** montre l'élément dans l'Explorateur, sans l'ouvrir.
-- **« Annuler »** arrête l'analyse et garde ce qui a déjà été lu ; la page le dit. L'analyse continue si tu changes de
-  page.
+- **« Annuler »** arrête l'analyse ou la recherche et garde ce qui a déjà été lu ; la page le dit. Les deux continuent si
+  tu changes de page.
 
 Le résultat reste en mémoire, jamais sur le disque : il disparaît quand tu quittes l'appli, ou quand la fenêtre est
 restée cachée un quart d'heure.

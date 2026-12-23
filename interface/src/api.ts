@@ -585,14 +585,42 @@ export interface EtapeEspace {
   nom: string;
 }
 
-export interface GrosFichier {
-  /** Le numéro du dossier qui le contient, et son chemin. */
+/** Un élément sorti de l'arborescence : un des plus gros fichiers, ou le résultat d'une recherche. */
+export interface TrouvailleEspace {
+  genre: 'dossier' | 'fichier';
+  /** Le numéro du dossier lui-même, ou de celui qui contient le fichier. */
   dossier: number;
+  /** Le chemin de ce qui le contient ; vide pour un disque. */
   chemin: string;
   nom: string;
   taille: number;
   place: number;
   modifie: number;
+}
+
+/** Les critères d'une recherche (disque/src/recherche.rs). Vide ou à zéro, un critère ne restreint rien. */
+export interface CriteresEspace {
+  readonly nom: string;
+  readonly expression: boolean;
+  readonly quoi: 'fichiers' | 'dossiers' | 'tout';
+  /** En octets, bornes comprises. */
+  readonly tailleMin: number;
+  readonly tailleMax: number;
+  /** En secondes Unix, bornes comprises. */
+  readonly modifieMin: number;
+  readonly modifieMax: number;
+  readonly familles: readonly string[];
+}
+
+export interface RecolteEspace {
+  /** Les plus lourds d'abord, dix mille au plus. */
+  trouves: TrouvailleEspace[];
+  /** Tout ce qui répond, montré ou non, et ce que cela pèse sans rien compter deux fois. */
+  nombre: number;
+  taille: number;
+  place: number;
+  illisibles: number;
+  arretee: boolean;
 }
 
 /** Une extension, une famille ou une tranche d'âge, et ce qu'elle pèse (disque/src/releve.rs). */
@@ -630,26 +658,36 @@ export const contenuDuDossier = (
   dossier: number,
   mesure: 'taille' | 'place',
   tri: TriEspace,
-): Promise<LigneEspace[]> => invoke<LigneEspace[]>('contenu_du_dossier', { analyse, dossier, mesure, tri });
+  /** Le sous-dossier choisi : il se montre même au-delà des 500 premières lignes. */
+  choisi: number | null,
+): Promise<LigneEspace[]> => invoke<LigneEspace[]>('contenu_du_dossier', { analyse, dossier, mesure, tri, choisi });
 /** Les fichiers posés directement dans un dossier, relus sur le disque. */
 export const fichiersDuDossier = (
   analyse: number,
   dossier: number,
   mesure: 'taille' | 'place',
   tri: TriEspace,
-): Promise<LigneEspace[]> => invoke<LigneEspace[]>('fichiers_du_dossier', { analyse, dossier, mesure, tri });
+  /** De même pour le fichier choisi, par son nom. */
+  choisi: string | null,
+): Promise<LigneEspace[]> => invoke<LigneEspace[]>('fichiers_du_dossier', { analyse, dossier, mesure, tri, choisi });
 export const carteDuDossier = (analyse: number, dossier: number, mesure: 'taille' | 'place'): Promise<BlocEspace> =>
   invoke<BlocEspace>('carte_du_dossier', { analyse, dossier, mesure });
 /** Les dossiers traversés de la racine de l'analyse jusqu'à celui-ci. */
 export const filDuDossier = (analyse: number, dossier: number): Promise<EtapeEspace[]> =>
   invoke<EtapeEspace[]>('fil_du_dossier', { analyse, dossier });
-export const plusGrosFichiers = (analyse: number): Promise<GrosFichier[]> =>
-  invoke<GrosFichier[]>('plus_gros_fichiers', { analyse });
+export const plusGrosFichiers = (analyse: number): Promise<TrouvailleEspace[]> =>
+  invoke<TrouvailleEspace[]>('plus_gros_fichiers', { analyse });
 /** Hors de la racine, le dossier est relu sur le disque : c'est une tâche, qui s'annule. */
 export const typesEtAges = (
   analyse: number,
   dossier: number,
   mesure: 'taille' | 'place',
 ): Promise<RepartitionEspace> => invoke<RepartitionEspace>('types_et_ages', { analyse, dossier, mesure });
+/** Les dossiers sont relus sur le disque : c'est une tâche, qui s'annule. */
+export const chercherDansLEspace = (
+  analyse: number,
+  dossier: number,
+  criteres: CriteresEspace,
+): Promise<RecolteEspace> => invoke<RecolteEspace>('chercher_dans_l_espace', { analyse, dossier, criteres });
 export const montrerDansLExplorateur = (analyse: number, dossier: number, fichier: string | null): Promise<void> =>
   invoke<void>('montrer_dans_l_explorateur', { analyse, dossier, fichier });

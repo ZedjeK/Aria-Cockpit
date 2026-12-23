@@ -149,6 +149,7 @@ fn main() -> ExitCode {
             espace::fil_du_dossier,
             espace::plus_gros_fichiers,
             espace::types_et_ages,
+            espace::chercher_dans_l_espace,
             mises_a_jour::chercher_les_mises_a_jour_applis,
             mises_a_jour::chercher_les_mises_a_jour_windows,
             mises_a_jour::historique_de_windows_update,

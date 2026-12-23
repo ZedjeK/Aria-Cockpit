@@ -95,7 +95,7 @@ fn tranche(modifie: i64, maintenant: i64) -> usize {
 
 /// Écrit dans `ext` l'extension en minuscules, sans son point ; vide pour un fichier qui n'en a pas, « .gitignore »
 /// compris. Une extension faite de chiffres (« sauvegarde.zip.001 ») cède la place à la précédente.
-fn extension(mut nom: &[u16], ext: &mut String) {
+pub(crate) fn extension(mut nom: &[u16], ext: &mut String) {
     const POINT: u16 = b'.' as u16;
     const LONGUEUR_MAX: usize = 12;
     ext.clear();
@@ -248,14 +248,23 @@ impl Releve {
     }
 }
 
-fn famille(ext: &str) -> &'static str {
+/// Le nom d'une famille, s'il en est un.
+pub(crate) fn famille_connue(nom: &str) -> Option<&'static str> {
+    let noms = FAMILLES.iter().map(|(nom, _)| *nom);
+    noms.chain([SANS_EXTENSION, AUTRES]).find(|n| *n == nom)
+}
+
+const SANS_EXTENSION: &str = "Sans extension";
+const AUTRES: &str = "Autres";
+
+pub(crate) fn famille(ext: &str) -> &'static str {
     if ext.is_empty() {
-        return "Sans extension";
+        return SANS_EXTENSION;
     }
     FAMILLES
         .iter()
         .find(|(_, exts)| exts.split(' ').any(|e| e == ext))
-        .map_or("Autres", |(nom, _)| nom)
+        .map_or(AUTRES, |(nom, _)| nom)
 }
 
 /// Les familles d'Aria-Scope, et leurs extensions.

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { BlocEspace, GrosFichier, LigneEspace } from './api';
+import type { BlocEspace, LigneEspace, TrouvailleEspace } from './api';
 import {
+  AUCUNE_RECHERCHE,
   AUCUN_FILTRE,
   TACHE_ANALYSE,
   aOuvrirPour,
   aplatir,
   cheminLisible,
+  choisiSous,
   choixDe,
   estSurLaCarte,
+  lireLaRecherche,
   lireLaSaisie,
   memeChoix,
   mesureDe,
@@ -15,7 +18,8 @@ import {
   resumeDesFiltres,
   tacheEnCours,
   triSuivant,
-  trierLesGros,
+  trierLesTrouvailles,
+  type SaisieRecherche,
 } from './espace';
 
 function ligne(genre: LigneEspace['genre'], id: number, nom: string, taille: number): LigneEspace {
@@ -153,8 +157,9 @@ describe('l’élément choisi', () => {
   });
 });
 
-describe('trierLesGros', () => {
-  const gros = (nom: string, taille: number, chemin: string): GrosFichier => ({
+describe('trierLesTrouvailles', () => {
+  const gros = (nom: string, taille: number, chemin: string): TrouvailleEspace => ({
+    genre: 'fichier',
     dossier: 1,
     chemin,
     nom,
@@ -163,8 +168,8 @@ describe('trierLesGros', () => {
     modifie: taille,
   });
   const liste = [gros('b10', 5, 'C:\\x'), gros('b9', 9, 'C:\\a'), gros('É', 1, 'C:\\m')];
-  const noms = (colonne: Parameters<typeof trierLesGros>[1]['colonne'], inverse = false): string[] =>
-    trierLesGros(liste, { colonne, inverse }).map((f) => f.nom);
+  const noms = (colonne: Parameters<typeof trierLesTrouvailles>[1]['colonne'], inverse = false): string[] =>
+    trierLesTrouvailles(liste, { colonne, inverse }).map((f) => f.nom);
 
   it('va du plus gros au plus petit, et de A à Z', () => {
     expect(noms('taille')).toEqual(['b9', 'b10', 'É']);
@@ -198,5 +203,57 @@ describe('les filtres', () => {
     expect(
       resumeDesFiltres({ exclure: ['a'], inclure: ['*.mkv'], expression: 'x', tailleMin: 1048576, ageMinJours: 365 }),
     ).toEqual(['sans a', 'seulement *.mkv', 'nom qui contient /x/', 'au moins 1 Mo', 'pas modifiés depuis plus d’un an']);
+  });
+});
+
+describe('la recherche', () => {
+  const lue = (saisie: Partial<SaisieRecherche>, connues: string[] = []) =>
+    lireLaRecherche({ ...AUCUNE_RECHERCHE, ...saisie }, connues);
+
+  it('sans rien de saisi, ne restreint rien', () => {
+    expect(lue({})).toEqual({
+      nom: '',
+      expression: false,
+      quoi: 'fichiers',
+      tailleMin: 0,
+      tailleMax: 0,
+      modifieMin: 0,
+      modifieMax: 0,
+      familles: [],
+    });
+  });
+
+  it('compte les tailles en octets, sans jamais sortir de ce que Rust sait lire', () => {
+    expect(lue({ min: 1.5, uniteMin: 1024, max: 2 })).toMatchObject({ tailleMin: 1536, tailleMax: 2 * 1024 * 1024 });
+    expect(lue({ min: -3, max: undefined })).toMatchObject({ tailleMin: 0, tailleMax: 0 });
+    expect(lue({ max: 1e300 }).tailleMax).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it('compte les deux jours en entier, à l’heure d’ici', () => {
+    const { modifieMin, modifieMax } = lue({ depuis: '2026-03-28', jusqua: '2026-03-29' });
+    expect(modifieMin).toBe(new Date(2026, 2, 28).getTime() / 1000);
+    expect(modifieMax).toBe(new Date(2026, 2, 30).getTime() / 1000 - 1);
+    expect(lue({ depuis: 'demain' }).modifieMin).toBe(0);
+  });
+
+  it('n’envoie que des types que la page montre', () => {
+    const familles = ['Vidéos', 'Images'];
+    expect(lue({ familles }, ['Images']).familles).toEqual(['Images']);
+    expect(lue({ familles, quoi: 'tout' }, familles).familles).toEqual([]);
+  });
+
+  it('dit quelle ligne garder pour que l’élément choisi se voie', () => {
+    const fil = [
+      { id: 0, nom: 'C:\\' },
+      { id: 4, nom: 'a' },
+      { id: 9, nom: 'b' },
+    ];
+    const choix = { genre: 'fichier', id: 9, nom: 'x.txt' } as const;
+    expect(choisiSous('d0', choix, fil).dossier).toBe(4);
+    expect(choisiSous('d9', choix, fil)).toEqual({ dossier: null, fichier: null });
+    expect(choisiSous('d7', choix, fil).dossier).toBeNull();
+    expect(choisiSous('f9', choix, fil).fichier).toBe('x.txt');
+    expect(choisiSous('f4', choix, fil).fichier).toBeNull();
+    expect(choisiSous('f9', null, []).fichier).toBeNull();
   });
 });

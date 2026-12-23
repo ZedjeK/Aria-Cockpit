@@ -53,7 +53,7 @@ impl Chantier {
 
 /// Le nombre de dossiers lus en même temps. Mesuré sur 430 000 dossiers, dossiers déjà en mémoire et 20 processeurs :
 /// 4 lectures prennent 10,5 s, 8 en prennent 7,3, 32 pas moins de 6,7 pour moitié plus de processeur.
-const OUVRIERS: usize = 8;
+pub(crate) const OUVRIERS: usize = 8;
 
 /// Maintenant, en secondes Unix : la date dont une analyse compte l'âge des fichiers.
 #[must_use]
@@ -273,7 +273,9 @@ mod tests {
         assert_eq!(compteurs.taille.into_inner(), 10_110);
         assert_eq!(compteurs.fichiers.into_inner(), 5);
         assert_eq!(compteurs.dossiers.into_inner(), 6);
-        let gros = &arbre.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10).unwrap()[0];
+        let gros = &arbre
+            .contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None)
+            .unwrap()[0];
         assert_eq!(
             (gros.nom.as_str(), gros.taille, gros.fichiers),
             ("gros", 10_000, 3)
@@ -351,7 +353,9 @@ mod tests {
             (racine.nom.as_str(), racine.taille, racine.dossiers),
             ("Ce PC", 20_220, 14)
         );
-        let disques = arbre.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10).unwrap();
+        let disques = arbre
+            .contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None)
+            .unwrap();
         assert!(disques.iter().all(|d| d.genre == GenreDeLigne::Dossier));
         assert_eq!(disques.len(), 2);
     }
@@ -409,7 +413,7 @@ mod tests {
         assert_eq!(arbre.ligne(RACINE).unwrap().taille, 0);
         assert!(
             arbre
-                .contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10)
+                .contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None)
                 .unwrap()
                 .is_empty()
         );
