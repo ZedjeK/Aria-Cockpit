@@ -89,6 +89,8 @@ dependencies = [
 name = "aria-disque"
 version = "0.32.0"
 dependencies = [
+ "regex",
+ "regex-syntax",
  "serde",
  "tempfile",
  "windows 0.101.0",

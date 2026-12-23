@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use aria_disque::analyse::{Cible, Compteurs, analyser};
 use aria_disque::arbre::RACINE;
+use aria_disque::filtre::Filtre;
 use aria_disque::volumes::lister;
 
 fn main() {
@@ -22,7 +23,12 @@ fn main() {
         },
     };
     let debut = Instant::now();
-    let arbre = analyser(cible, &Compteurs::default(), &AtomicBool::new(false));
+    let (arbre, _releve) = analyser(
+        cible,
+        &Filtre::default(),
+        &Compteurs::default(),
+        &AtomicBool::new(false),
+    );
     let duree = debut.elapsed();
     if let Some(r) = arbre.ligne(RACINE) {
         println!(
