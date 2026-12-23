@@ -48,6 +48,8 @@ de confidentialité, jusqu'à l'undervolt guidé par un assistant. Rien n'est mo
 - **Mises à jour** : le pilote NVIDIA comparé au dernier Game Ready, le BIOS, Windows Update et les applications
   (winget). Rien ne part vers Internet avant un clic.
 - **Nettoyage** : huit éléments, avec l'espace récupérable de chacun, supprimés après confirmation.
+- **Espace disque** (à partir de la version qui suivra la 0.32.0) : ce qui prend la place sur tes disques, dossier par
+  dossier, en lecture seule.
 - **Restauration** : le choix d'une sauvegarde, puis le retour aux valeurs enregistrées (lui-même annulable).
 - **Journal** : ce que l'appli a fait, dans l'ordre, et l'export du diagnostic pour signaler un problème.
 - **Paramètres** : ce qui règle Aria Cockpit elle-même : démarrage avec Windows, recherche de mise à jour,
@@ -701,6 +703,27 @@ ouverts. Deux éléments ne sont pas proposés : les journaux de l'installateur 
 renouvelle lui-même, et le cache de téléchargement de Windows Update, pour lequel Aria n'a pas trouvé de commande
 officielle.
 
+## Espace disque
+
+À partir de la version qui suivra la 0.32.0.
+
+La page montre tes disques et ce qui prend la place, du plus gros au plus petit. Elle ne modifie et ne supprime rien, et
+n'a pas besoin des droits administrateur.
+
+- **« Analyser tout le PC »**, un seul disque, ou un dossier que tu choisis. La première fois que tu ouvres la page
+  après avoir lancé Aria Cockpit, l'analyse de tout le PC part seule ; la case se décoche dans Paramètres. Elle ne part
+  jamais au démarrage de l'appli.
+- **Ouvre un dossier** pour voir ce qu'il contient. La barre en fond de ligne est sa part du dossier qui le contient.
+  Un clic sur le titre d'une colonne trie. Au-delà de 500 lignes, le reste est réuni en une seule.
+- **Deux tailles** : « Taille » est celle des fichiers ; « Sur le disque », la place qu'ils occupent vraiment (un
+  fichier compressé, ou resté en ligne dans OneDrive, en prend moins).
+- **« ↗ »** montre l'élément dans l'Explorateur, sans l'ouvrir.
+- **« Annuler »** arrête l'analyse et garde ce qui a déjà été lu ; la page le dit. L'analyse continue si tu changes de
+  page.
+
+Le résultat reste en mémoire, jamais sur le disque : il disparaît quand tu quittes l'appli, ou quand la fenêtre est
+restée cachée un quart d'heure.
+
 ## Restauration
 
 Une sauvegarde des valeurs d'origine est créée avant chaque application de réglages (page Optimisation), et la première
@@ -731,7 +754,7 @@ une ligne.
 
 - **Clic gauche** : rouvre la fenêtre. **Clic droit** : un menu en blocs. « Ouvrir Aria Cockpit » ; « État » (avec
   « Voir la mise à jour » quand il y en a une) ; « Aller à » Mon PC, Diagnostic, Optimisation, Nettoyage, Restauration
-  ou Paramètres ; la case « Démarrer avec Windows » ; « Quitter Aria Cockpit ».
+  ou Paramètres (et Espace disque, à partir de la version qui suivra la 0.32.0) ; la case « Démarrer avec Windows » ; « Quitter Aria Cockpit ».
 - **Fermer la fenêtre** (la croix) range Aria Cockpit dans son icône : l'appli reste en marche, et les ventilateurs
   gardent leur courbe.
 - **« Quitter Aria Cockpit »**, dans le menu de l'icône, l'arrête pour de bon : la courbe de ventilation rend la main au
@@ -911,6 +934,10 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 - **Le nettoyage n'a pas de retour arrière.** Les fichiers et les caches supprimés ne passent pas par la corbeille, et
   la page Restauration ne les ramène pas : elle restaure les réglages, pas les fichiers. Un nettoyage ne crée pas de
   point de restauration Windows.
+- **L'espace disque ne compte que ce que ton compte peut lire** (à partir de la version qui suivra la 0.32.0). Windows
+  réserve certains dossiers : la page dit combien n'ont pas pu être lus. Les raccourcis entre dossiers (jonctions, liens
+  symboliques) ne sont pas suivis, et un fichier qui porte plusieurs noms compte une fois par nom : le total peut
+  différer un peu de la place prise que Windows annonce.
 - **Pas de ray tracing ni de DLSS dans le banc d'essai.** Il ne sollicite ni les cœurs de ray tracing ni, par son rendu,
   les cœurs Tensor : un jeu qui s'en sert peut révéler un réglage que le banc n'a pas vu. Ses contrôles de stabilité
   réduisent le risque sans le supprimer (voir « L'assistant guidé »).
@@ -969,6 +996,7 @@ une modification des fichiers `.hlsl`, les scripts de `outils/` les recompilent.
 appli/        l'exe Tauri (Aria-Cockpit.exe) : identité de l'appli, ses commandes, la version console, la reprise de la 0.30
 pc/           ce qu'Aria Cockpit sait du PC : inventaire, diagnostic, fiche, NVML et NVAPI, lecture seule
 reglages/     la seule crate qui modifie le PC : réglages, sauvegardes, assistant GPU, ventilation, nettoyage, winget
+disque/       ce qui prend la place sur les disques : dossiers, tailles, arborescence, lecture seule
 banc/         le banc d'essai : rendu Direct3D 12, contrôles de calcul et de mémoire (CUDA), shaders précompilés
 interface/    l'interface en Svelte 5 et TypeScript (pages, composants)
 config/       tables BIOS par marque (bios/) et table des cartes NVIDIA (gpus/)
@@ -978,8 +1006,8 @@ docs/         logo, fiche du projet, contrat, guide, recette, décisions, notes 
 build.ps1     construction de l'exe
 ```
 
-Le dépôt est un espace de travail Cargo (`Cargo.toml`) : `appli` dépend de `pc`, de `reglages` et de `banc` ; `reglages`
-dépend de `pc`. Les règles communes à toutes les applis Aria (données, réseau, installation, mises à jour, interface)
+Le dépôt est un espace de travail Cargo (`Cargo.toml`) : `appli` dépend de `pc`, de `disque`, de `reglages` et de
+`banc` ; `reglages` dépend de `pc`. Les règles communes à toutes les applis Aria (données, réseau, installation, mises à jour, interface)
 sont dans [docs/CONTRAT.md](docs/CONTRAT.md), et le guide commun (installer, mettre à jour, revenir en arrière,
 désinstaller) dans [docs/GUIDE.md](docs/GUIDE.md). Le socle partagé qui les tient (crate `aria-coeur` et paquet
 `aria-interface`) vient du dépôt [Aria-Modele](https://github.com/ZedjeK/Aria-Modele), à la version épinglée dans

@@ -10,6 +10,7 @@ mod bandeau;
 mod console;
 mod deverrouillage;
 mod droits;
+mod espace;
 mod mises_a_jour;
 mod mon_pc;
 mod nettoyage;
@@ -51,6 +52,7 @@ const MENU_ICONE: &[EntreeMenu] = &[
     EntreeMenu::aller_a("diagnostic", "Diagnostic"),
     EntreeMenu::aller_a("optimisation", "Optimisation"),
     EntreeMenu::aller_a("nettoyage", "Nettoyage"),
+    EntreeMenu::aller_a("espace", "Espace disque"),
     EntreeMenu::aller_a("restauration", "Restauration"),
 ];
 
@@ -136,6 +138,13 @@ fn main() -> ExitCode {
             assistant::interruption_de_l_assistant,
             assistant::reprendre_apres_interruption,
             assistant::repondre_a_l_assistant,
+            espace::analyser_l_espace,
+            espace::contenu_du_dossier,
+            espace::derniere_analyse_de_l_espace,
+            espace::disques_du_pc,
+            espace::fichiers_du_dossier,
+            espace::montrer_dans_l_explorateur,
+            espace::oublier_l_espace,
             mises_a_jour::chercher_les_mises_a_jour_applis,
             mises_a_jour::chercher_les_mises_a_jour_windows,
             mises_a_jour::historique_de_windows_update,
