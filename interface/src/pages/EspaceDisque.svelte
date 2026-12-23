@@ -3,9 +3,19 @@
   espace.svelte.ts : elle continue quand on change de page. La page ne donne à Rust que des numéros de dossiers.
 -->
 <script lang="ts">
-  import { ASavoir, Bouton, Jauge, Panneau, messageErreur, octetsLisibles, type Outils } from 'aria-interface';
+  import {
+    ASavoir,
+    Bouton,
+    Jauge,
+    Panneau,
+    TacheEnCours,
+    messageErreur,
+    octetsLisibles,
+    taches,
+    type Outils,
+  } from 'aria-interface';
   import { montrerDansLExplorateur, type LigneEspace, type TriEspace } from '../api';
-  import { mesureDe } from '../espace';
+  import { analyseEnCours, mesureDe } from '../espace';
   import { ANALYSE_A_L_OUVERTURE, analyseALOuverture, espace } from '../espace.svelte';
 
   interface Props {
@@ -34,6 +44,7 @@
 
   const mesure = $derived(mesureDe(espace.tri));
   const racine = $derived(espace.bilan?.racine ?? null);
+  const tache = $derived(analyseEnCours(taches));
   const duree = $derived(Math.max(1, Math.round((espace.bilan?.dureeMs ?? 0) / 1000)));
 
   function sens(colonne: TriEspace['colonne']): 'ascending' | 'descending' | 'none' {
@@ -106,12 +117,15 @@
       {espace.enCours ? 'Analyse en cours…' : 'Analyser tout le PC'}
     </Bouton>
   </div>
+  {#if tache}
+    {#key tache.id}
+      <TacheEnCours {tache} {signaler} />
+    {/key}
+  {/if}
 </Panneau>
 
 {#if espace.enCours && !espace.bilan}
-  <p class="discret" role="status">
-    Lecture des dossiers : la progression est en bas, et « Annuler » garde ce qui a déjà été lu.
-  </p>
+  <p class="discret">« Annuler » arrête l’analyse et garde ce qui a déjà été lu.</p>
 {:else if racine && espace.bilan}
   <Panneau titre={racine.nom}>
     <p class="discret" role="status">
@@ -126,7 +140,7 @@
         {racine.illisibles > 1 ? `${nombre.format(racine.illisibles)} dossiers n’ont` : 'Un dossier n’a'} pas pu être lu{racine.illisibles >
         1
           ? 's'
-          : ''} : Windows en réserve l’accès. Leur contenu n’est pas compté.
+          : ''} : Windows en réserve l’accès. {racine.illisibles > 1 ? 'Leur' : 'Son'} contenu n’est pas compté.
       </p>
     {/if}
 
@@ -338,6 +352,8 @@
   }
 
   .reuni {
+    /* La dernière lettre penchée dépasse sa boîte. */
+    padding-right: 3px;
     color: var(--texte-2);
     font-style: italic;
   }

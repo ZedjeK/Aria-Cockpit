@@ -30,6 +30,9 @@ const LIGNES_MAX: usize = 500;
 /// Le temps entre deux nouvelles de l'avancement.
 const PAS: Duration = Duration::from_millis(200);
 
+/// Le nom de la tâche. La page la retrouve par lui (`TACHE_ANALYSE`, dans espace.ts) pour montrer l'avancement.
+const TACHE: &str = "Analyse de l'espace disque";
+
 /// Une seule analyse à la fois.
 static EN_COURS: Mutex<()> = Mutex::new(());
 
@@ -169,7 +172,7 @@ pub fn analyser_l_espace(app: AppHandle, etat: State<'_, Etat>, demande: Demande
     let travail = preparer(&demande, &lister(), |c| fichiers::accorde(&app, c))?;
     // L'ancienne libère sa mémoire avant que la nouvelle ne prenne la sienne.
     *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    let tache = taches::commencer(&app, "Analyse de l'espace disque");
+    let tache = taches::commencer(&app, TACHE);
     let debut = Instant::now();
     let (arbre, arretee) = suivre(&travail, &tache)?;
     let racine = arbre

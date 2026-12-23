@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LigneEspace } from './api';
-import { aplatir, mesureDe, triSuivant } from './espace';
+import { TACHE_ANALYSE, analyseEnCours, aplatir, mesureDe, triSuivant } from './espace';
 
 function ligne(genre: LigneEspace['genre'], id: number, nom: string, taille: number): LigneEspace {
   return {
@@ -24,6 +24,29 @@ const contenus = new Map([
   ['d0', [ligne('dossier', 1, 'Jeux', 75), ligne('fichiers', 0, '', 25)]],
   ['f0', [ligne('fichier', 0, 'a?', 20), ligne('fichier', 0, 'a?', 5)]],
 ]);
+
+describe('analyseEnCours', () => {
+  const tache = (id: number, libelle: string, etape: 'en-cours' | 'annulee') => ({
+    id,
+    libelle,
+    progression: null,
+    detail: '',
+    etape,
+  });
+
+  it('trouve l’analyse qui tourne parmi les autres tâches', () => {
+    const taches = {
+      1: tache(1, 'Mise à jour', 'en-cours'),
+      2: tache(2, TACHE_ANALYSE, 'annulee'),
+      3: tache(3, TACHE_ANALYSE, 'en-cours'),
+    };
+    expect(analyseEnCours(taches)?.id).toBe(3);
+  });
+
+  it('ne rend rien quand la dernière analyse est finie', () => {
+    expect(analyseEnCours({ 2: tache(2, TACHE_ANALYSE, 'annulee') })).toBeUndefined();
+  });
+});
 
 describe('aplatir', () => {
   it('ne montre que la racine tant que rien n’est ouvert', () => {

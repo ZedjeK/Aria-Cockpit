@@ -1,5 +1,14 @@
 // L'espace disque, sans rien d'affiché : de quoi ranger en une seule liste les dossiers ouverts de l'analyse.
+import type { Avancement } from 'aria-interface';
 import type { LigneEspace, TriEspace } from './api';
+
+/** Le nom que Rust donne à la tâche (`TACHE`, dans espace.rs) : l'avancement ne porte pas d'autre repère. */
+export const TACHE_ANALYSE = "Analyse de l'espace disque";
+
+/** L'avancement de l'analyse en cours, parmi toutes les tâches de l'appli. */
+export function analyseEnCours(taches: Record<number, Avancement>): Avancement | undefined {
+  return Object.values(taches).find((t) => t.libelle === TACHE_ANALYSE && t.etape === 'en-cours');
+}
 
 /** Une ligne du tableau, à sa profondeur. */
 export interface Rangee {
