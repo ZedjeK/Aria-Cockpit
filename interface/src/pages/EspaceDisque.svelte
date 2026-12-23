@@ -267,7 +267,7 @@
           </div>
         </div>
         {#if espace.carte.enfants.length === 0}
-          <p class="discret">Ce dossier est vide.</p>
+          <p class="discret">Rien à dessiner : ce dossier ne pèse rien.</p>
         {:else if vue === 'carte'}
           <CarteEspace
             racine={espace.carte}
