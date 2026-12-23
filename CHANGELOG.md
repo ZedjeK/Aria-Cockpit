@@ -5,6 +5,15 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Modifié
+
+- Le socle commun des applis Aria passe à la 2.20.0 :
+  - un antivirus ou une sauvegarde qui tient le fichier des réglages un instant ne les fait plus revenir à leur valeur
+    d'usine ;
+  - la fenêtre s'ouvre en entier dans l'écran, même agrandi ;
+  - relancer l'exe d'une appli déjà ouverte ramène seulement sa fenêtre ;
+  - au clavier, l'élément actif se voit et le menu de l'icône se parcourt.
+
 ## 0.32.0
 
 ### Modifié

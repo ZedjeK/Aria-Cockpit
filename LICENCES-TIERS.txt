@@ -12,13 +12,13 @@ Polices
 -------
 
 Space Grotesk : Medium, SemiBold et Bold (latin), embarquées dans l'exe
-  Version      : paquet npm @fontsource/space-grotesk 5.3.0 (interface\package.json)
+  Version      : paquet npm @fontsource/space-grotesk 5.3.1 (interface\package.json)
   Source       : https://github.com/floriankarsten/space-grotesk, via https://fontsource.org
   Licence      : SIL Open Font License 1.1
   Vérification : paquet npm dont l'empreinte SHA-512 est fixée par interface\package-lock.json et contrôlée par npm ci
 
 IBM Plex Mono : Regular et Bold (latin), embarquées dans l'exe
-  Version      : paquet npm @fontsource/ibm-plex-mono 5.3.0 (interface\package.json)
+  Version      : paquet npm @fontsource/ibm-plex-mono 5.3.2 (interface\package.json)
   Source       : https://github.com/IBM/plex, via https://fontsource.org
   Licence      : SIL Open Font License 1.1
   Vérification : paquet npm dont l'empreinte SHA-512 est fixée par interface\package-lock.json et contrôlée par npm ci
@@ -37,7 +37,7 @@ Bibliothèque standard de Rust, compilée dans l'exe
   Vérification : installée par rustup, qui contrôle l'empreinte SHA-256 de chaque composant d'après le manifeste du canal
 
 Paquets npm embarqués dans l'interface (@tauri-apps/api, Svelte)
-  Version      : @tauri-apps/api 2.13.0 et Svelte 5.59.2 (interface\package-lock.json)
+  Version      : @tauri-apps/api 2.13.0 et Svelte 5.61.0 (interface\package-lock.json)
   Source       : https://github.com/tauri-apps/tauri et https://github.com/sveltejs/svelte
   Licence      : MIT ou Apache-2.0 (@tauri-apps/api), MIT (Svelte)
   Vérification : paquets npm dont l'empreinte SHA-512 est fixée par interface\package-lock.json et contrôlée par npm ci
