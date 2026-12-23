@@ -1,23 +1,24 @@
 <!--
-  Les plus gros fichiers de l'analyse, triables. Un clic sur un nom le choisit : le tableau et la carte le suivent.
+  Des éléments sortis de l'arborescence, triables : les plus gros fichiers, ou les résultats d'une recherche. Un clic sur
+  un nom le choisit : le tableau et la carte le suivent.
 -->
 <script lang="ts">
   import { octetsLisibles } from 'aria-interface';
-  import type { GrosFichier } from '../api';
-  import { memeChoix, trierLesGros, type Choix, type ColonneGros } from '../espace';
+  import type { TrouvailleEspace } from '../api';
+  import { choixDeLaTrouvaille, memeChoix, trierLesTrouvailles, type Choix, type ColonneTrouvaille } from '../espace';
 
   interface Props {
-    fichiers: readonly GrosFichier[];
+    trouvailles: readonly TrouvailleEspace[];
     choix: Choix | null;
     surChoix: (choix: Choix) => void;
-    surMontrer: (fichier: GrosFichier) => void;
+    surMontrer: (trouvaille: TrouvailleEspace) => void;
   }
 
-  let { fichiers, choix, surChoix, surMontrer }: Props = $props();
+  let { trouvailles, choix, surChoix, surMontrer }: Props = $props();
 
-  /** Combien de lignes s'ajoutent à la fois : mille d'un coup ralentiraient la page. */
+  /** Combien de lignes s'ajoutent à la fois : des milliers d'un coup ralentiraient la page. */
   const PAS = 200;
-  const COLONNES: { id: ColonneGros; titre: string; nombre: boolean }[] = [
+  const COLONNES: { id: ColonneTrouvaille; titre: string; nombre: boolean }[] = [
     { id: 'nom', titre: 'Nom', nombre: false },
     { id: 'taille', titre: 'Taille', nombre: true },
     { id: 'place', titre: 'Sur le disque', nombre: true },
@@ -25,15 +26,12 @@
     { id: 'chemin', titre: 'Dossier', nombre: false },
   ];
 
-  let tri = $state.raw<{ colonne: ColonneGros; inverse: boolean }>({ colonne: 'taille', inverse: false });
+  let tri = $state.raw<{ colonne: ColonneTrouvaille; inverse: boolean }>({ colonne: 'taille', inverse: false });
   let montrees = $state(PAS);
 
-  const tries = $derived(trierLesGros(fichiers, tri));
+  const tries = $derived(trierLesTrouvailles(trouvailles, tri));
   const visibles = $derived(tries.slice(0, montrees));
-  const total = $derived(fichiers.reduce((s, f) => s + f.taille, 0));
   const nombre = new Intl.NumberFormat('fr-FR');
-
-  const choixDuFichier = (f: GrosFichier): Choix => ({ genre: 'fichier', id: f.dossier, nom: f.nom });
 
   function sens(c: (typeof COLONNES)[number]): 'ascending' | 'descending' | 'none' {
     if (tri.colonne !== c.id) return 'none';
@@ -43,55 +41,47 @@
   const dateDe = (secondes: number): string => (secondes > 0 ? new Date(secondes * 1000).toLocaleDateString('fr-FR') : '');
 </script>
 
-{#if fichiers.length === 0}
-  <p class="discret">Aucun fichier dans cette analyse.</p>
-{:else}
-  <p class="discret">
-    {fichiers.length > 1 ? `Les ${nombre.format(fichiers.length)} plus gros fichiers pèsent` : 'Le plus gros fichier pèse'}
-    {octetsLisibles(total)}.
-  </p>
-  <table>
-    <thead>
-      <tr>
-        {#each COLONNES as c (c.id)}
-          <th scope="col" aria-sort={sens(c)} class:nombre={c.nombre} class:dossier={c.id === 'chemin'}>
-            <button type="button" onclick={() => (tri = { colonne: c.id, inverse: tri.colonne === c.id && !tri.inverse })}>
-              {c.titre}<span aria-hidden="true">{sens(c) === 'none' ? '' : sens(c) === 'ascending' ? ' ▲' : ' ▼'}</span>
-            </button>
-          </th>
-        {/each}
-        <th scope="col"><span class="cache">Explorateur</span></th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each visibles as f (f)}
-        {@const choisi = memeChoix(choix, choixDuFichier(f))}
-        <tr class:choisi aria-current={choisi ? 'true' : undefined}>
-          <td class="nom"><button type="button" title={f.nom} onclick={() => surChoix(choixDuFichier(f))}>{f.nom}</button></td>
-          <td class="nombre forte">{octetsLisibles(f.taille)}</td>
-          <td class="nombre">{octetsLisibles(f.place)}</td>
-          <td class="nombre">{dateDe(f.modifie)}</td>
-          <td class="dossier" title={f.chemin}>{f.chemin}</td>
-          <td>
-            <button
-              type="button"
-              class="montrer"
-              aria-label={`Montrer ${f.nom} dans l’Explorateur`}
-              title="Montrer dans l’Explorateur"
-              onclick={() => surMontrer(f)}
-            >
-              ↗
-            </button>
-          </td>
-        </tr>
+<table>
+  <thead>
+    <tr>
+      {#each COLONNES as c (c.id)}
+        <th scope="col" aria-sort={sens(c)} class:nombre={c.nombre} class:dossier={c.id === 'chemin'}>
+          <button type="button" onclick={() => (tri = { colonne: c.id, inverse: tri.colonne === c.id && !tri.inverse })}>
+            {c.titre}<span aria-hidden="true">{sens(c) === 'none' ? '' : sens(c) === 'ascending' ? ' ▲' : ' ▼'}</span>
+          </button>
+        </th>
       {/each}
-    </tbody>
-  </table>
-  {#if tries.length > montrees}
-    <button type="button" class="suite" onclick={() => (montrees += PAS)}>
-      Montrer la suite ({nombre.format(tries.length - montrees)})
-    </button>
-  {/if}
+      <th scope="col"><span class="cache">Explorateur</span></th>
+    </tr>
+  </thead>
+  <tbody>
+    {#each visibles as f (f)}
+      {@const choisi = memeChoix(choix, choixDeLaTrouvaille(f))}
+      <tr class:choisi aria-current={choisi ? 'true' : undefined}>
+        <td class="nom"><button type="button" title={f.nom} onclick={() => surChoix(choixDeLaTrouvaille(f))}>{#if f.genre === 'dossier'}<small>Dossier</small>{/if}{f.nom}</button></td>
+        <td class="nombre forte">{octetsLisibles(f.taille)}</td>
+        <td class="nombre">{octetsLisibles(f.place)}</td>
+        <td class="nombre">{dateDe(f.modifie)}</td>
+        <td class="dossier" title={f.chemin}>{f.chemin}</td>
+        <td>
+          <button
+            type="button"
+            class="montrer"
+            aria-label={`Montrer ${f.nom} dans l’Explorateur`}
+            title="Montrer dans l’Explorateur"
+            onclick={() => surMontrer(f)}
+          >
+            ↗
+          </button>
+        </td>
+      </tr>
+    {/each}
+  </tbody>
+</table>
+{#if tries.length > montrees}
+  <button type="button" class="suite" onclick={() => (montrees += PAS)}>
+    Montrer la suite ({nombre.format(tries.length - montrees)})
+  </button>
 {/if}
 
 <style>
@@ -177,6 +167,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
+  }
+
+  small {
+    margin-right: 8px;
+    padding: 1px 5px;
+    border: 1px solid var(--ligne);
+    color: var(--texte-2);
+    font-size: 11px;
   }
 
   tr.choisi {

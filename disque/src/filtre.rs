@@ -45,14 +45,9 @@ impl Filtres {
     /// Un motif qui contient un chemin, ou une expression régulière fausse : le message dit quoi corriger.
     pub fn preparer(&self, maintenant: i64) -> Result<Filtre, String> {
         let expression = self.expression.trim();
-        if expression.chars().count() > LONGUEUR_MAX {
-            return Err(format!(
-                "Expression trop longue : {LONGUEUR_MAX} caractères au plus."
-            ));
-        }
         Ok(Filtre {
-            exclure: motifs(&self.exclure)?,
-            inclure: motifs(&self.inclure)?,
+            exclure: motifs(self.exclure.iter().map(String::as_str))?,
+            inclure: motifs(self.inclure.iter().map(String::as_str))?,
             expression: (!expression.is_empty())
                 .then(|| compiler(expression))
                 .transpose()?,
@@ -63,8 +58,12 @@ impl Filtres {
     }
 }
 
-fn motifs(liste: &[String]) -> Result<Vec<Vec<char>>, String> {
-    let propres: Vec<&str> = liste.iter().map(|m| m.trim()).filter(|m| !m.is_empty()).collect();
+/// Vérifie des noms, jokers compris, et les prépare pour [`suit`]. Ceux qui sont vides sont laissés.
+///
+/// # Errors
+/// Trop de noms, un nom trop long, ou un chemin.
+pub(crate) fn motifs<'a>(liste: impl Iterator<Item = &'a str>) -> Result<Vec<Vec<char>>, String> {
+    let propres: Vec<&str> = liste.map(str::trim).filter(|m| !m.is_empty()).collect();
     if propres.len() > MOTIFS_MAX {
         return Err(format!("Trop de noms à la fois : {MOTIFS_MAX} au plus."));
     }
@@ -76,7 +75,7 @@ fn motifs(liste: &[String]) -> Result<Vec<Vec<char>>, String> {
             } else if m.chars().count() > LONGUEUR_MAX {
                 Err(format!("Nom trop long : {LONGUEUR_MAX} caractères au plus."))
             } else {
-                Ok(m.to_lowercase().chars().collect())
+                Ok(m.chars().flat_map(char::to_lowercase).collect())
             }
         })
         .collect()
@@ -85,8 +84,13 @@ fn motifs(liste: &[String]) -> Result<Vec<Vec<char>>, String> {
 /// Prépare une expression régulière qui ne distingue pas les majuscules.
 ///
 /// # Errors
-/// L'expression est fausse ou trop lourde.
-fn compiler(expression: &str) -> Result<Regex, String> {
+/// L'expression est fausse, trop longue ou trop lourde.
+pub(crate) fn compiler(expression: &str) -> Result<Regex, String> {
+    if expression.chars().count() > LONGUEUR_MAX {
+        return Err(format!(
+            "Expression trop longue : {LONGUEUR_MAX} caractères au plus."
+        ));
+    }
     if let Err(erreur) = regex_syntax::Parser::new().parse(expression) {
         return Err(format!("Expression régulière invalide : {}.", raison(&erreur)));
     }
@@ -123,7 +127,7 @@ fn raison(erreur: &regex_syntax::Error) -> &'static str {
 
 /// Le nom suit-il le motif ? « * » vaut n'importe quelle suite, « ? » un caractère. Le temps reste borné par le produit
 /// des deux longueurs, quel que soit le nombre d'étoiles.
-fn suit(motif: &[char], nom: &[char]) -> bool {
+pub(crate) fn suit(motif: &[char], nom: &[char]) -> bool {
     let (mut m, mut n) = (0, 0);
     let mut reprise: Option<(usize, usize)> = None;
     while let Some(c) = nom.get(n) {
@@ -150,7 +154,7 @@ fn suit(motif: &[char], nom: &[char]) -> bool {
     motif.get(m..).is_none_or(|reste| reste.iter().all(|c| *c == '*'))
 }
 
-fn minuscules(nom: &[u16]) -> Vec<char> {
+pub(crate) fn minuscules(nom: &[u16]) -> Vec<char> {
     char::decode_utf16(nom.iter().copied())
         .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
         .flat_map(char::to_lowercase)

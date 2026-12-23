@@ -1,12 +1,23 @@
 // L'espace disque, sans rien d'affiché : de quoi ranger en une seule liste les dossiers ouverts de l'analyse.
 import type { Avancement } from 'aria-interface';
-import type { BlocEspace, EtapeEspace, FiltresEspace, GrosFichier, LigneEspace, TriEspace } from './api';
+import type {
+  BlocEspace,
+  CriteresEspace,
+  EtapeEspace,
+  FiltresEspace,
+  LigneEspace,
+  TriEspace,
+  TrouvailleEspace,
+} from './api';
 
 /** Le nom que Rust donne à la tâche (`TACHE`, dans espace.rs) : l'avancement ne porte pas d'autre repère. */
 export const TACHE_ANALYSE = "Analyse de l'espace disque";
 
 /** De même pour la relecture d'un seul dossier (`TACHE_TYPES`, dans espace.rs). */
 export const TACHE_TYPES = "Types et âge d'un dossier";
+
+/** Et pour une recherche (`TACHE_RECHERCHE`, dans espace.rs). */
+export const TACHE_RECHERCHE = "Recherche dans l'espace disque";
 
 /** L'avancement d'une tâche en cours, retrouvée par son nom parmi toutes celles de l'appli. */
 export function tacheEnCours(taches: Record<number, Avancement>, libelle: string): Avancement | undefined {
@@ -28,6 +39,11 @@ export function choixDe(e: { genre: LigneEspace['genre']; id: number; nom: strin
   return { genre: e.genre, id: e.id, nom: e.genre === 'fichier' ? e.nom : '' };
 }
 
+/** Ce que choisit un clic sur un des plus gros fichiers, ou sur un résultat de recherche. */
+export function choixDeLaTrouvaille(t: TrouvailleEspace): Choix {
+  return { genre: t.genre, id: t.dossier, nom: t.genre === 'fichier' ? t.nom : '' };
+}
+
 export function memeChoix(a: Choix | null, b: Choix | null): boolean {
   return a !== null && b !== null && a.genre === b.genre && a.id === b.id && a.nom === b.nom;
 }
@@ -37,6 +53,20 @@ export function aOuvrirPour(choix: Choix, fil: readonly EtapeEspace[]): string[]
   const dossiers = fil.map((e) => `d${e.id}`);
   if (choix.genre === 'dossier') return dossiers.slice(0, -1);
   return choix.genre === 'fichier' ? [...dossiers, `f${choix.id}`] : dossiers;
+}
+
+/** Ce qui, parmi les lignes rangées sous cette clé, mène à l'élément choisi : un sous-dossier, ou un fichier. */
+export function choisiSous(
+  cle: string,
+  choix: Choix | null,
+  fil: readonly EtapeEspace[],
+): { dossier: number | null; fichier: string | null } {
+  const id = Number(cle.slice(1));
+  if (cle.startsWith('f')) {
+    return { dossier: null, fichier: choix?.genre === 'fichier' && choix.id === id ? choix.nom : null };
+  }
+  const rang = fil.findIndex((e) => e.id === id);
+  return { dossier: rang < 0 ? null : (fil[rang + 1]?.id ?? null), fichier: null };
 }
 
 /** Ce bloc représente-t-il l'élément choisi ? Un fichier seul n'a pas de bloc : ceux de son dossier en tiennent lieu. */
@@ -63,19 +93,19 @@ export function cheminLisible(fil: readonly EtapeEspace[], fichier = ''): string
   );
 }
 
-export type ColonneGros = 'nom' | 'taille' | 'place' | 'modifie' | 'chemin';
+export type ColonneTrouvaille = 'nom' | 'taille' | 'place' | 'modifie' | 'chemin';
 
 const parNom = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
 
-/** Les plus gros fichiers dans l'ordre voulu : du plus grand au plus petit, ou de A à Z ; `inverse` renverse. */
-export function trierLesGros(
-  fichiers: readonly GrosFichier[],
-  tri: { colonne: ColonneGros; inverse: boolean },
-): GrosFichier[] {
+/** Les plus gros fichiers, ou des résultats, du plus grand au plus petit ou de A à Z ; `inverse` renverse. */
+export function trierLesTrouvailles(
+  trouvailles: readonly TrouvailleEspace[],
+  tri: { colonne: ColonneTrouvaille; inverse: boolean },
+): TrouvailleEspace[] {
   const { colonne } = tri;
-  const ordre = (a: GrosFichier, b: GrosFichier): number =>
+  const ordre = (a: TrouvailleEspace, b: TrouvailleEspace): number =>
     colonne === 'nom' || colonne === 'chemin' ? parNom.compare(a[colonne], b[colonne]) : b[colonne] - a[colonne];
-  return [...fichiers].sort((a, b) => (tri.inverse ? -ordre(a, b) : ordre(a, b)));
+  return [...trouvailles].sort((a, b) => (tri.inverse ? -ordre(a, b) : ordre(a, b)));
 }
 
 const POURCENT = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
@@ -149,6 +179,64 @@ export function resumeDesFiltres(f: FiltresEspace): string[] {
     ...(f.tailleMin > 0 ? [titre(TAILLES_MIN, f.tailleMin, `au moins ${f.tailleMin} octets`)] : []),
     ...(f.ageMinJours > 0 ? [`pas modifiés depuis ${titre(AGES_MIN, f.ageMinJours, `plus de ${f.ageMinJours} jours`)}`] : []),
   ];
+}
+
+export const UNITES: readonly { nom: string; octets: number }[] = [
+  { nom: 'Ko', octets: 1024 },
+  { nom: 'Mo', octets: MO },
+  { nom: 'Go', octets: 1024 * MO },
+];
+
+/** Une recherche telle qu'elle se saisit. Un nombre effacé vaut `null` ou `undefined`, une date effacée ''. */
+export interface SaisieRecherche {
+  nom: string;
+  expression: boolean;
+  quoi: CriteresEspace['quoi'];
+  min: number | null | undefined;
+  uniteMin: number;
+  max: number | null | undefined;
+  uniteMax: number;
+  /** Des jours, « 2026-12-23 », bornes comprises. */
+  depuis: string;
+  jusqua: string;
+  familles: readonly string[];
+}
+
+export const AUCUNE_RECHERCHE: Readonly<SaisieRecherche> = {
+  nom: '',
+  expression: false,
+  quoi: 'fichiers',
+  min: null,
+  uniteMin: MO,
+  max: null,
+  uniteMax: MO,
+  depuis: '',
+  jusqua: '',
+  familles: [],
+};
+
+const enOctets = (nombre: number | null | undefined, unite: number): number =>
+  Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.round((nombre ?? 0) * unite)));
+
+/** Le début d'un jour d'ici, en secondes Unix, ou celui du jour d'après ; 0 sans date. */
+function debutDuJour(jour: string, decalage: 0 | 1): number {
+  const [annee, mois, date] = jour.split('-').map(Number);
+  if (!annee || !mois || !date) return 0;
+  return Math.max(0, Math.floor(new Date(annee, mois - 1, date + decalage).getTime() / 1000));
+}
+
+/** Les critères à envoyer. `connues` : les types que l'analyse contient, les seuls que la page montre. */
+export function lireLaRecherche(s: Readonly<SaisieRecherche>, connues: readonly string[]): CriteresEspace {
+  return {
+    nom: s.nom.trim(),
+    expression: s.expression,
+    quoi: s.quoi,
+    tailleMin: enOctets(s.min, s.uniteMin),
+    tailleMax: enOctets(s.max, s.uniteMax),
+    modifieMin: debutDuJour(s.depuis, 0),
+    modifieMax: Math.max(0, debutDuJour(s.jusqua, 1) - 1),
+    familles: s.quoi === 'fichiers' ? s.familles.filter((f) => connues.includes(f)) : [],
+  };
 }
 
 /** Une ligne du tableau, à sa profondeur. */

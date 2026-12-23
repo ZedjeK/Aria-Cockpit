@@ -3,6 +3,7 @@ import { choisirDossier, messageErreur } from 'aria-interface';
 import {
   analyserLEspace,
   carteDuDossier,
+  chercherDansLEspace,
   contenuDuDossier,
   derniereAnalyseDeLEspace,
   disquesDuPc,
@@ -16,28 +17,30 @@ import {
   type DemandeEspace,
   type DisqueDuPc,
   type EtapeEspace,
-  type GrosFichier,
   type LigneEspace,
+  type RecolteEspace,
   type RepartitionEspace,
   type TriEspace,
+  type TrouvailleEspace,
 } from './api';
 import {
+  AUCUNE_RECHERCHE,
   AUCUN_FILTRE,
   aOuvrirPour,
   aplatir,
+  choisiSous,
   choixDe,
   cleDuContenu,
   estSurLaCarte,
+  lireLaRecherche,
   lireLaSaisie,
   memeChoix,
   mesureDe,
   triSuivant,
   type Choix,
   type SaisieFiltres,
+  type SaisieRecherche,
 } from './espace';
-
-/** Du plus gros au plus petit : le seul ordre où un élément choisi ailleurs est sûr d'être parmi les lignes lues. */
-const PAR_TAILLE: TriEspace = { colonne: 'taille', inverse: false };
 
 /** La clé du réglage, sous « appli » dans reglages.json. */
 export const ANALYSE_A_L_OUVERTURE = 'espaceAnalyseALOuverture';
@@ -54,7 +57,7 @@ class Espace {
   erreur = $state('');
   /** L'analyse a été effacée pendant que la fenêtre était cachée. */
   oubliee = $state(false);
-  tri = $state.raw<TriEspace>(PAR_TAILLE);
+  tri = $state.raw<TriEspace>({ colonne: 'taille', inverse: false });
   /** Pour la prochaine analyse. */
   filtres = $state<SaisieFiltres>({ ...AUCUN_FILTRE });
   /** L'élément choisi, dans n'importe quelle vue, et les dossiers qui y mènent. */
@@ -63,9 +66,18 @@ class Espace {
   /** Le dossier que la carte et l'anneau montrent. */
   carte = $state.raw<BlocEspace | null>(null);
   filDeLaCarte = $state.raw<readonly EtapeEspace[]>([]);
-  gros = $state.raw<readonly GrosFichier[] | null>(null);
+  gros = $state.raw<readonly TrouvailleEspace[] | null>(null);
   repartition = $state.raw<RepartitionEspace | null>(null);
   erreurRepartition = $state('');
+  recherche = $state<SaisieRecherche>({ ...AUCUNE_RECHERCHE });
+  /** Le dossier où chercher ; rien pour toute l'analyse. */
+  chercherDans = $state.raw<EtapeEspace | null>(null);
+  /** Les types de fichiers que l'analyse contient, les plus lourds d'abord ; rien tant qu'ils ne sont pas lus. */
+  familles = $state.raw<readonly string[] | null>(null);
+  /** Le résultat de la dernière recherche, et le dossier où elle a été faite. */
+  recolte = $state.raw<(RecolteEspace & { dans: EtapeEspace | null }) | null>(null);
+  rechercheEnCours = $state(false);
+  erreurRecherche = $state('');
   private contenus = $state.raw<ReadonlyMap<string, readonly LigneEspace[]>>(new Map());
   private ouvertes = $state.raw<ReadonlySet<string>>(new Set());
   private dejaOuverte = false;
@@ -142,6 +154,10 @@ class Espace {
     this.gros = null;
     this.repartition = null;
     this.erreurRepartition = '';
+    this.chercherDans = null;
+    this.familles = null;
+    this.recolte = null;
+    this.erreurRecherche = '';
   }
 
   private async montrer(bilan: BilanEspace): Promise<void> {
@@ -180,10 +196,8 @@ class Espace {
       this.ouvertes = new Set([...this.ouvertes, ...cles]);
       await this.lire(cles.filter((cle) => !this.contenus.has(cle)));
       if (this.choix !== choix) return;
-      const visible = this.rangees.some((r) => memeChoix(choixDe(r.ligne), choix));
-      if (!visible && (this.tri.colonne !== 'taille' || this.tri.inverse)) {
-        await this.changerDeTri(PAR_TAILLE);
-      }
+      // Déjà lues, ces lignes peuvent l'avoir laissé dans le reste : elles se relisent avec lui.
+      if (!this.rangees.some((r) => memeChoix(choixDe(r.ligne), choix))) await this.lire(cles);
       if (this.choix === choix && this.carte && !estSurLaCarte(this.carte, choix)) {
         await this.voir((choix.genre === 'dossier' ? fil.at(-2)?.id : choix.id) ?? 0);
       }
@@ -216,6 +230,35 @@ class Espace {
       if (this.repartitionVoulue === voulue) this.repartition = repartition;
     } catch (e) {
       if (this.repartitionVoulue === voulue) this.erreurRepartition = messageErreur(e);
+    }
+  }
+
+  /** Les types à proposer dans la recherche : ceux de toute l'analyse, déjà relevés. */
+  async lireLesFamilles(): Promise<void> {
+    const { bilan } = this;
+    if (!bilan || this.familles) return;
+    try {
+      const { familles } = await typesEtAges(bilan.numero, 0, 'taille');
+      if (this.bilan === bilan) this.familles = familles.map((f) => f.nom);
+    } catch (e) {
+      if (this.bilan === bilan) this.erreurRecherche = messageErreur(e);
+    }
+  }
+
+  async chercher(): Promise<void> {
+    const { bilan, chercherDans: dans } = this;
+    if (!bilan || this.rechercheEnCours) return;
+    this.rechercheEnCours = true;
+    this.erreurRecherche = '';
+    this.recolte = null;
+    try {
+      const criteres = lireLaRecherche(this.recherche, this.familles ?? []);
+      const recolte = await chercherDansLEspace(bilan.numero, dans?.id ?? 0, criteres);
+      if (this.bilan === bilan) this.recolte = { ...recolte, dans };
+    } catch (e) {
+      if (this.bilan === bilan) this.erreurRecherche = messageErreur(e);
+    } finally {
+      this.rechercheEnCours = false;
     }
   }
 
@@ -254,10 +297,11 @@ class Espace {
     await Promise.all(
       cles.map(async (cle) => {
         const id = Number(cle.slice(1));
+        const choisi = choisiSous(cle, this.choix, this.filDuChoix);
         try {
           const lignes = await (cle.startsWith('d')
-            ? contenuDuDossier(bilan.numero, id, mesure, tri)
-            : fichiersDuDossier(bilan.numero, id, mesure, tri));
+            ? contenuDuDossier(bilan.numero, id, mesure, tri, choisi.dossier)
+            : fichiersDuDossier(bilan.numero, id, mesure, tri, choisi.fichier));
           if (this.bilan === bilan && this.tri === tri) this.contenus = new Map(this.contenus).set(cle, lignes);
         } catch (e) {
           if (this.bilan !== bilan) return;
@@ -272,7 +316,7 @@ class Espace {
 
   /** Rend la mémoire de l'analyse. */
   async oublier(): Promise<void> {
-    if (this.enCours || !this.bilan) return;
+    if (this.enCours || this.rechercheEnCours || !this.bilan) return;
     this.vider();
     this.oubliee = true;
     try {

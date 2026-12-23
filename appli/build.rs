@@ -34,6 +34,7 @@ const COMMANDES_APPLI: &[&str] = &[
     "fil_du_dossier",
     "plus_gros_fichiers",
     "types_et_ages",
+    "chercher_dans_l_espace",
     "arreter_la_mesure",
     "commencer_l_assistant",
     "etat_de_l_assistant",

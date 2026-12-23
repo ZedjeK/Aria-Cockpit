@@ -19,10 +19,12 @@
   import AnneauEspace from '../composants/AnneauEspace.svelte';
   import CarteEspace from '../composants/CarteEspace.svelte';
   import FiltresEspace from '../composants/FiltresEspace.svelte';
-  import GrosFichiers from '../composants/GrosFichiers.svelte';
+  import ListeTrouvailles from '../composants/ListeTrouvailles.svelte';
+  import RechercheEspace from '../composants/RechercheEspace.svelte';
   import TypesAges from '../composants/TypesAges.svelte';
   import {
     TACHE_ANALYSE,
+    TACHE_RECHERCHE,
     TACHE_TYPES,
     cheminLisible,
     choixDe,
@@ -62,6 +64,7 @@
     { id: 'explorer', titre: 'Explorer' },
     { id: 'gros', titre: 'Plus gros fichiers' },
     { id: 'types', titre: 'Types et âge' },
+    { id: 'recherche', titre: 'Recherche' },
   ];
   let onglet = $state('explorer');
   let vue = $state<'carte' | 'anneau'>('carte');
@@ -73,17 +76,21 @@
   const racine = $derived(espace.bilan?.racine ?? null);
   const tache = $derived(tacheEnCours(taches, TACHE_ANALYSE));
   const tacheDesTypes = $derived(tacheEnCours(taches, TACHE_TYPES));
+  const tacheDeRecherche = $derived(tacheEnCours(taches, TACHE_RECHERCHE));
+  /** Rust ne lit le disque que pour une demande à la fois. */
+  const occupe = $derived(espace.enCours || espace.rechercheEnCours || tacheDesTypes !== undefined);
   const filtres = $derived(espace.bilan ? resumeDesFiltres(espace.bilan.filtres) : []);
   /** Le dossier choisi, ou celui des fichiers choisis ; la racine, c'est toute l'analyse. */
   const dossierChoisi = $derived(espace.choix && espace.choix.id !== 0 ? espace.filDuChoix.at(-1) : undefined);
   const surLeChoix = $derived(portee === 'choix' && dossierChoisi !== undefined);
   const dossierDesTypes = $derived(surLeChoix ? (dossierChoisi?.id ?? 0) : 0);
 
-  // Ces deux onglets ne se lisent qu'une fois ouverts.
+  // Ces onglets ne se lisent qu'une fois ouverts.
   $effect(() => {
     if (!espace.bilan || espace.enCours) return;
     if (onglet === 'gros') void espace.lireLesGros();
     if (onglet === 'types') void espace.repartir(dossierDesTypes, mesure);
+    if (onglet === 'recherche') void espace.lireLesFamilles();
   });
   const duree = $derived(Math.max(1, Math.round((espace.bilan?.dureeMs ?? 0) / 1000)));
 
@@ -166,19 +173,19 @@
               <small>{[d.nom, d.genre === 'amovible' ? 'amovible' : ''].filter(Boolean).join(' · ')}</small>
             {/if}
           </span>
-          <Bouton petit desactive={espace.enCours} onclick={() => void espace.analyser({ genre: 'disque', chemin: d.chemin })}>
+          <Bouton petit desactive={occupe} onclick={() => void espace.analyser({ genre: 'disque', chemin: d.chemin })}>
             Analyser {d.chemin}
           </Bouton>
         </li>
       {/each}
     </ul>
   {/if}
-  <FiltresEspace bind:saisie={espace.filtres} desactive={espace.enCours} />
+  <FiltresEspace bind:saisie={espace.filtres} desactive={occupe} />
   <div class="actions">
-    <Bouton desactive={espace.enCours} onclick={() => void espace.analyserUnDossier()}>Analyser un dossier…</Bouton>
+    <Bouton desactive={occupe} onclick={() => void espace.analyserUnDossier()}>Analyser un dossier…</Bouton>
     <Bouton
       genre="principal"
-      desactive={espace.enCours || !espace.disques?.length}
+      desactive={occupe || !espace.disques?.length}
       onclick={() => void espace.analyser({ genre: 'pc' })}
     >
       {espace.enCours ? 'Analyse en cours…' : 'Analyser tout le PC'}
@@ -362,9 +369,15 @@
     </Panneau>
   {:else if onglet === 'gros'}
     <Panneau titre="Plus gros fichiers" titreCache>
-      {#if espace.gros}
-        <GrosFichiers
-          fichiers={espace.gros}
+      {#if espace.gros?.length === 0}
+        <p class="discret">Aucun fichier dans cette analyse.</p>
+      {:else if espace.gros}
+        <p class="discret">
+          {espace.gros.length > 1 ? `Les ${nombre.format(espace.gros.length)} plus gros fichiers pèsent` : 'Le plus gros fichier pèse'}
+          {octetsLisibles(espace.gros.reduce((total, g) => total + g.taille, 0))}.
+        </p>
+        <ListeTrouvailles
+          trouvailles={espace.gros}
           choix={espace.choix}
           surChoix={(c) => void espace.choisir(c)}
           surMontrer={(g) => void montrer(g.dossier, g.nom)}
@@ -373,6 +386,56 @@
         <p class="discret">Lecture…</p>
       {/if}
     </Panneau>
+  {:else if onglet === 'recherche'}
+    <Panneau titre="Recherche" titreCache>
+      <RechercheEspace
+        bind:saisie={espace.recherche}
+        bind:dans={espace.chercherDans}
+        {dossierChoisi}
+        familles={espace.familles ?? []}
+        desactive={occupe}
+        surChercher={() => void espace.chercher()}
+      />
+    </Panneau>
+    {#if tacheDeRecherche}
+      {#key tacheDeRecherche.id}
+        <TacheEnCours tache={tacheDeRecherche} {signaler} />
+      {/key}
+    {:else if espace.erreurRecherche}
+      <ASavoir titre="Recherche impossible">{espace.erreurRecherche}</ASavoir>
+    {:else if espace.recolte}
+      {@const r = espace.recolte}
+      <Panneau titre="Résultats" titreCache>
+        <p class="discret" role="status">
+          {#if r.nombre === 0}
+            Rien ne répond à ces critères{r.dans ? ` dans ${r.dans.nom}` : ''}.
+          {:else}
+            {nombre.format(r.nombre)} trouvé{r.nombre > 1 ? 's' : ''}{r.dans ? ` dans ${r.dans.nom}` : ''}, {octetsLisibles(r.taille)}{r
+              .trouves.length < r.nombre
+              ? ` ; les ${nombre.format(r.trouves.length)} plus lourds sont montrés`
+              : ''}.
+          {/if}
+        </p>
+        {#if r.arretee}<p class="attention">Recherche arrêtée avant la fin : il peut en manquer.</p>{/if}
+        {#if r.illisibles > 0}
+          <p class="discret">
+            {r.illisibles > 1 ? `${nombre.format(r.illisibles)} dossiers n’ont` : 'Un dossier n’a'} pas pu être relu{r.illisibles > 1
+              ? 's'
+              : ''}.
+          </p>
+        {/if}
+        {#if r.trouves.length > 0}
+          {#key r}
+            <ListeTrouvailles
+              trouvailles={r.trouves}
+              choix={espace.choix}
+              surChoix={(c) => void espace.choisir(c)}
+              surMontrer={(t) => void montrer(t.dossier, t.genre === 'fichier' ? t.nom : null)}
+            />
+          {/key}
+        {/if}
+      </Panneau>
+    {/if}
   {:else}
     <div class="vues portee" role="group" aria-label="Ce qui est compté">
       <button type="button" aria-pressed={!surLeChoix} onclick={() => (portee = 'tout')}>Toute l’analyse</button>

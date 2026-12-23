@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::recherche::Trouve;
+
 /// Le numéro d'un dossier dans l'arbre ; la racine est 0.
 pub type Id = u32;
 
@@ -340,6 +342,24 @@ impl Arbre {
         })
     }
 
+    /// Le dossier qui contient celui-ci ; rien pour la racine ni pour un numéro inconnu.
+    #[must_use]
+    pub fn parent(&self, id: Id) -> Option<Id> {
+        self.noeud(id).filter(|_| id != RACINE).map(|n| n.parent)
+    }
+
+    /// Un dossier, tel qu'une recherche le trouve.
+    pub(crate) fn trouve(&self, id: Id) -> Option<Trouve> {
+        self.noeud(id).map(|n| Trouve {
+            taille: n.totaux.taille,
+            place: n.totaux.place,
+            modifie: n.totaux.modifie,
+            dossier: id,
+            fichier: false,
+            nom: self.nom(n).into(),
+        })
+    }
+
     /// Ce qu'un dossier contient directement.
     pub(crate) fn directs(&self, id: Id) -> Directs {
         self.noeud(id).map(|n| n.directs).unwrap_or_default()
@@ -365,7 +385,8 @@ impl Arbre {
         Some(fil)
     }
 
-    /// La ligne d'un dossier.    #[must_use]
+    /// La ligne d'un dossier.
+    #[must_use]
     pub fn ligne(&self, id: Id) -> Option<Ligne> {
         let noeud = self.noeud(id)?;
         let t = noeud.totaux;
@@ -384,9 +405,16 @@ impl Arbre {
     }
 
     /// Les sous-dossiers d'un dossier, et une ligne pour les fichiers posés directement dedans ; rien pour un numéro
-    /// inconnu.
+    /// inconnu. Le sous-dossier `choisi` se montre même au-delà de la limite.
     #[must_use]
-    pub fn contenu(&self, id: Id, mesure: Mesure, tri: Tri, limite: usize) -> Option<Vec<Ligne>> {
+    pub fn contenu(
+        &self,
+        id: Id,
+        mesure: Mesure,
+        tri: Tri,
+        limite: usize,
+        choisi: Option<Id>,
+    ) -> Option<Vec<Ligne>> {
         let noeud = self.noeud(id)?;
         let mut lignes: Vec<Ligne> = self.enfants(id).filter_map(|e| self.ligne(e)).collect();
         let d = noeud.directs;
@@ -401,7 +429,9 @@ impl Arbre {
             });
         }
         trier(&mut lignes, mesure, tri);
-        Some(limiter(lignes, limite, id))
+        Some(limiter(lignes, limite, id, |l| {
+            l.genre == GenreDeLigne::Dossier && Some(l.id) == choisi
+        }))
     }
 }
 
@@ -427,12 +457,19 @@ pub fn trier(lignes: &mut [Ligne], mesure: Mesure, tri: Tri) {
     }
 }
 
-/// Garde les `limite` premières lignes et réunit les autres en une seule.
+/// Garde les `limite` premières lignes, et celle qui est choisie où qu'elle soit ; réunit les autres en une seule.
 #[must_use]
-pub fn limiter(mut lignes: Vec<Ligne>, limite: usize, parent: Id) -> Vec<Ligne> {
+pub fn limiter(
+    mut lignes: Vec<Ligne>,
+    limite: usize,
+    parent: Id,
+    choisie: impl Fn(&Ligne) -> bool,
+) -> Vec<Ligne> {
     if lignes.len() <= limite {
         return lignes;
     }
+    let rang = lignes.iter().skip(limite).position(choisie);
+    let gardee = rang.map(|r| lignes.remove(limite + r));
     let mut reste = Ligne::vide(parent, GenreDeLigne::Reste);
     for l in lignes.drain(limite..) {
         reste.taille += l.taille;
@@ -442,7 +479,10 @@ pub fn limiter(mut lignes: Vec<Ligne>, limite: usize, parent: Id) -> Vec<Ligne> 
         reste.modifie = reste.modifie.max(l.modifie);
         reste.nombre = reste.nombre.saturating_add(1);
     }
-    lignes.push(reste);
+    lignes.extend(gardee);
+    if reste.nombre > 0 {
+        lignes.push(reste);
+    }
     lignes
 }
 
@@ -515,7 +555,7 @@ mod tests {
     #[test]
     fn le_contenu_est_trie_et_les_fichiers_directs_reunis() {
         let a = exemple();
-        let lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 100).unwrap();
+        let lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 100, None).unwrap();
         assert_eq!(
             resume(&lignes),
             [
@@ -531,7 +571,7 @@ mod tests {
             colonne: Colonne::Nom,
             inverse: false,
         };
-        let lignes = a.contenu(RACINE, Mesure::Taille, par_nom, 100).unwrap();
+        let lignes = a.contenu(RACINE, Mesure::Taille, par_nom, 100, None).unwrap();
         assert_eq!(
             resume(&lignes),
             [
@@ -545,12 +585,35 @@ mod tests {
 
     #[test]
     fn au_dela_de_la_limite_le_reste_est_reuni() {
-        let lignes = exemple().contenu(RACINE, Mesure::Place, PAR_TAILLE, 1).unwrap();
+        let lignes = exemple()
+            .contenu(RACINE, Mesure::Place, PAR_TAILLE, 1, None)
+            .unwrap();
         assert_eq!(
             resume(&lignes),
             [(GenreDeLigne::Dossier, "gros"), (GenreDeLigne::Reste, "")]
         );
         assert_eq!((lignes[1].taille, lignes[1].nombre), (110, 3));
+    }
+
+    #[test]
+    fn le_dossier_choisi_se_montre_au_dela_de_la_limite() {
+        let a = exemple();
+        let vide = 3;
+        let avec = |limite, choisi| {
+            let lignes = a
+                .contenu(RACINE, Mesure::Taille, PAR_TAILLE, limite, Some(choisi))
+                .unwrap();
+            let noms: Vec<String> = lignes.iter().map(|l| l.nom.clone()).collect();
+            (noms, lignes.last().unwrap().nombre)
+        };
+        assert_eq!(
+            avec(1, vide),
+            (vec!["gros".into(), "vide".into(), String::new()], 2)
+        );
+        // Seul au-delà de la limite : rien ne reste à réunir. Déjà visible, ou inconnu : rien ne change.
+        assert_eq!(avec(3, vide).0.last().unwrap(), "vide");
+        assert_eq!(avec(1, 2).1, 3);
+        assert_eq!(avec(1, 99).1, 3);
     }
 
     #[test]
@@ -560,7 +623,7 @@ mod tests {
         assert_eq!(a.chemin(RACINE), Some(utf16(r"C:\essai")));
         assert_eq!(a.chemin(5), None);
         assert_eq!(a.chemin(Id::MAX), None);
-        assert!(a.contenu(5, Mesure::Taille, PAR_TAILLE, 10).is_none());
+        assert!(a.contenu(5, Mesure::Taille, PAR_TAILLE, 10, None).is_none());
     }
 
     #[test]
@@ -593,7 +656,7 @@ mod tests {
             &noms(&[]),
         );
         a.totaliser(true);
-        let lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10).unwrap();
+        let lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None).unwrap();
         assert_eq!(
             resume(&lignes),
             [

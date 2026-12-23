@@ -20,6 +20,7 @@ use aria_disque::arbre::{Arbre, Etape, GenreDeLigne, Id, Ligne, Mesure, RACINE, 
 use aria_disque::carte::Bloc;
 use aria_disque::filtre::{Filtre, Filtres};
 use aria_disque::lecture::{Element, Genre, Lecteur};
+use aria_disque::recherche::{Criteres, Suivi, chercher};
 use aria_disque::releve::{Famille, Part, Releve};
 use aria_disque::volumes::{Disque, lister};
 use aria_pc::inventaire::system32;
@@ -39,7 +40,10 @@ const TACHE: &str = "Analyse de l'espace disque";
 /// La relecture d'un seul dossier de l'analyse (`TACHE_TYPES`, dans espace.ts).
 const TACHE_TYPES: &str = "Types et âge d'un dossier";
 
-/// Une seule analyse à la fois, relecture d'un dossier comprise.
+/// Une recherche dans l'analyse (`TACHE_RECHERCHE`, dans espace.ts).
+const TACHE_RECHERCHE: &str = "Recherche dans l'espace disque";
+
+/// Une seule lecture du disque à la fois : analyse, relecture d'un dossier ou recherche.
 static EN_COURS: Mutex<()> = Mutex::new(());
 
 /// La dernière analyse, que la page consulte.
@@ -178,7 +182,7 @@ fn reserver() -> Result<MutexGuard<'static, ()>, String> {
     match EN_COURS.try_lock() {
         Ok(garde) => Ok(garde),
         Err(TryLockError::Poisoned(e)) => Ok(e.into_inner()),
-        Err(TryLockError::WouldBlock) => Err("Une analyse tourne déjà.".to_owned()),
+        Err(TryLockError::WouldBlock) => Err("Une analyse ou une recherche tourne déjà.".to_owned()),
     }
 }
 
@@ -197,7 +201,8 @@ pub fn analyser_l_espace(
     if !filtre.inactif() {
         // La place prise ne dit plus combien il reste à compter.
         travail.a_lire = None;
-    } // L'ancienne libère sa mémoire avant que la nouvelle ne prenne la sienne.
+    }
+    // L'ancienne libère sa mémoire avant que la nouvelle ne prenne la sienne.
     *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
     let tache = taches::commencer(&app, TACHE);
     let debut = Instant::now();
@@ -236,7 +241,6 @@ pub fn analyser_l_espace(
 /// Mène l'analyse sur un fil à part et dit où elle en est.
 fn suivre(travail: &Travail, filtre: &Filtre, tache: &Tache) -> Result<(Arbre, Releve, bool), String> {
     let compteurs = Compteurs::default();
-    let arret = AtomicBool::new(false);
     let nom: Vec<u16> = travail.nom.encode_utf16().collect();
     let cible = match (travail.groupe, travail.racines.first()) {
         (false, Some(racine)) => Cible::Dossier(racine),
@@ -245,28 +249,43 @@ fn suivre(travail: &Travail, filtre: &Filtre, tache: &Tache) -> Result<(Arbre, R
             racines: &travail.racines,
         },
     };
+    let ou_en_est = || {
+        let part = travail.a_lire.and_then(|total| avancement(&compteurs, total));
+        (part, detail(&compteurs))
+    };
+    let ((arbre, releve), arretee) = mener(tache, ou_en_est, |arret| {
+        analyser(cible, filtre, &compteurs, arret)
+    })?;
+    Ok((arbre, releve, arretee))
+}
+
+/// Mène une lecture sur un fil à part, dit où elle en est, et l'arrête si la personne annule. Rend aussi si elle l'a été.
+fn mener<T: Send>(
+    tache: &Tache,
+    ou_en_est: impl Fn() -> (Option<f64>, String),
+    lecture: impl FnOnce(&AtomicBool) -> T + Send,
+) -> Result<(T, bool), String> {
+    let arret = AtomicBool::new(false);
     let principal = std::thread::current();
-    let (arbre, releve) = std::thread::scope(|fils| {
-        let analyse = fils.spawn(|| {
-            let lu = analyser(cible, filtre, &compteurs, &arret);
-            // Une petite analyse n'attend pas la fin du pas.
+    let lu = std::thread::scope(|fils| {
+        let fil = fils.spawn(|| {
+            let lu = lecture(&arret);
+            // Une petite lecture n'attend pas la fin du pas.
             principal.unpark();
             lu
         });
-        while !analyse.is_finished() {
+        while !fil.is_finished() {
             if tache.annulee() {
                 arret.store(true, Ordering::SeqCst);
             }
-            tache.avancer(
-                travail.a_lire.and_then(|total| avancement(&compteurs, total)),
-                &detail(&compteurs),
-            );
+            let (part, detail) = ou_en_est();
+            tache.avancer(part, &detail);
             std::thread::park_timeout(PAS);
         }
-        analyse.join()
+        fil.join()
     })
-    .map_err(|_| "L'analyse s'est arrêtée sur une erreur.".to_owned())?;
-    Ok((arbre, releve, arret.into_inner()))
+    .map_err(|_| "La lecture du disque s'est arrêtée sur une erreur.".to_owned())?;
+    Ok((lu, arret.into_inner()))
 }
 
 /// La part déjà lue de la place prise. Jamais tout à fait 1 avant la fin : ce que Windows réserve ou refuse ne se lit
@@ -299,23 +318,31 @@ fn milliers(nombre: u64) -> String {
     texte
 }
 
-/// Les sous-dossiers d'un dossier de l'analyse, et une ligne pour les fichiers posés directement dedans.
+/// Les sous-dossiers d'un dossier de l'analyse, et une ligne pour les fichiers posés directement dedans. Le sous-dossier
+/// `choisi` y est toujours.
 #[tauri::command(async)]
-pub fn contenu_du_dossier(analyse: u32, dossier: Id, mesure: Mesure, tri: Tri) -> Result<Vec<Ligne>, String> {
+pub fn contenu_du_dossier(
+    analyse: u32,
+    dossier: Id,
+    mesure: Mesure,
+    tri: Tri,
+    choisi: Option<Id>,
+) -> Result<Vec<Ligne>, String> {
     consulter(analyse)?
         .arbre
-        .contenu(dossier, mesure, tri, LIGNES_MAX)
+        .contenu(dossier, mesure, tri, LIGNES_MAX, choisi)
         .ok_or_else(|| INCONNU.to_owned())
 }
 
 /// Les fichiers posés directement dans un dossier de l'analyse, relus sur le disque : ils sont tels qu'au clic, avec les
-/// mêmes filtres que l'analyse.
+/// mêmes filtres que l'analyse. Celui qui porte le nom `choisi` y est toujours.
 #[tauri::command(async)]
 pub fn fichiers_du_dossier(
     analyse: u32,
     dossier: Id,
     mesure: Mesure,
     tri: Tri,
+    choisi: Option<String>,
 ) -> Result<Vec<Ligne>, String> {
     let analyse = consulter(analyse)?;
     let chemin = chemin_de(&analyse, dossier)?;
@@ -334,7 +361,9 @@ pub fn fichiers_du_dossier(
         });
     })?;
     trier(&mut lignes, mesure, tri);
-    Ok(limiter(lignes, LIGNES_MAX, dossier))
+    Ok(limiter(lignes, LIGNES_MAX, dossier, |l| {
+        choisi.as_ref() == Some(&l.nom)
+    }))
 }
 
 /// Les blocs de la carte et de l'anneau, pour un dossier de l'analyse.
@@ -355,12 +384,15 @@ pub fn fil_du_dossier(analyse: u32, dossier: Id) -> Result<Vec<Etape>, String> {
         .ok_or_else(|| INCONNU.to_owned())
 }
 
-/// Un des plus gros fichiers de l'analyse.
+/// Un élément sorti de l'arborescence : un des plus gros fichiers, ou le résultat d'une recherche.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GrosFichier {
-    /// Le numéro du dossier qui le contient, et son chemin à lire.
+pub struct Trouvaille {
+    /// Un dossier ou un fichier.
+    pub genre: GenreDeLigne,
+    /// Le numéro du dossier lui-même, ou de celui qui contient le fichier.
     pub dossier: Id,
+    /// Le chemin, à lire, de ce qui le contient ; vide pour un disque.
     pub chemin: String,
     pub nom: String,
     pub taille: u64,
@@ -370,14 +402,15 @@ pub struct GrosFichier {
 
 /// Les plus gros fichiers relevés par l'analyse, le plus gros d'abord.
 #[tauri::command(async)]
-pub fn plus_gros_fichiers(analyse: u32) -> Result<Vec<GrosFichier>, String> {
+pub fn plus_gros_fichiers(analyse: u32) -> Result<Vec<Trouvaille>, String> {
     let analyse = consulter(analyse)?;
     let mut gros: Vec<_> = analyse.releve.gros().collect();
     gros.sort_unstable_by(|a, b| b.cmp(a));
     Ok(gros
         .into_iter()
         .filter_map(|g| {
-            Some(GrosFichier {
+            Some(Trouvaille {
+                genre: GenreDeLigne::Fichier,
                 dossier: g.dossier,
                 chemin: String::from_utf16_lossy(&analyse.arbre.chemin(g.dossier)?),
                 nom: String::from_utf16_lossy(&g.nom),
@@ -387,6 +420,88 @@ pub fn plus_gros_fichiers(analyse: u32) -> Result<Vec<GrosFichier>, String> {
             })
         })
         .collect())
+}
+
+/// Ce qu'une recherche a trouvé, à montrer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recolte {
+    /// Les plus lourds d'abord, dix mille au plus.
+    pub trouves: Vec<Trouvaille>,
+    /// Tout ce qui répond, au-delà de ce qui est montré, et ce que cela pèse sans rien compter deux fois.
+    pub nombre: u64,
+    pub taille: u64,
+    pub place: u64,
+    pub illisibles: u64,
+    /// Arrêtée avant la fin : il en manque peut-être.
+    pub arretee: bool,
+}
+
+/// Cherche dans un dossier de l'analyse, ou dans toute l'analyse. Les dossiers se relisent : les fichiers sont tels qu'à
+/// la recherche, avec les mêmes filtres que l'analyse. « Annuler » garde ce qui a déjà été trouvé.
+#[tauri::command(async)]
+pub fn chercher_dans_l_espace(
+    app: AppHandle,
+    analyse: u32,
+    dossier: Id,
+    criteres: Criteres,
+) -> Result<Recolte, String> {
+    let recherche = criteres.preparer()?;
+    let analyse = consulter(analyse)?;
+    let arbre = &analyse.arbre;
+    if arbre.ligne(dossier).is_none() {
+        return Err(INCONNU.to_owned());
+    }
+    let _seule = reserver()?;
+    let tache = taches::commencer(&app, TACHE_RECHERCHE);
+    let suivi = Suivi::default();
+    let (lu, arretee) = mener(
+        &tache,
+        || progres(&suivi),
+        |arret| chercher(arbre, dossier, &analyse.filtre, &recherche, &suivi, arret),
+    )?;
+    let trouves = lu.trouves.into_iter().map(|t| {
+        let (genre, parent) = if t.fichier {
+            (GenreDeLigne::Fichier, Some(t.dossier))
+        } else {
+            (GenreDeLigne::Dossier, arbre.parent(t.dossier))
+        };
+        let chemin = parent.and_then(|p| arbre.chemin(p)).unwrap_or_default();
+        Trouvaille {
+            genre,
+            dossier: t.dossier,
+            chemin: String::from_utf16_lossy(&chemin),
+            nom: String::from_utf16_lossy(&t.nom),
+            taille: t.taille,
+            place: t.place,
+            modifie: t.modifie,
+        }
+    });
+    let recolte = Recolte {
+        trouves: trouves.collect(),
+        nombre: lu.nombre,
+        taille: lu.taille,
+        place: lu.place,
+        illisibles: lu.illisibles,
+        arretee,
+    };
+    let resume = format!("{} trouvés.", milliers(lu.nombre));
+    tache.finir(if arretee { Err(resume) } else { Ok(resume) });
+    Ok(recolte)
+}
+
+fn progres(suivi: &Suivi) -> (Option<f64>, String) {
+    let lu = |c: &AtomicU64| c.load(Ordering::Relaxed);
+    let (lus, dossiers) = (lu(&suivi.lus), lu(&suivi.dossiers));
+    #[allow(clippy::cast_precision_loss)]
+    let part = (dossiers > 0).then(|| lus as f64 / dossiers as f64);
+    let detail = format!(
+        "{} dossiers relus sur {}, {} trouvés",
+        milliers(lus),
+        milliers(dossiers),
+        milliers(lu(&suivi.trouves)),
+    );
+    (part, detail)
 }
 
 /// Ce que pèsent les types de fichiers et les tranches d'âge.

@@ -15,6 +15,8 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 - Espace disque : la liste des 1 000 plus gros fichiers, et ce que pèsent les types de fichiers et les tranches d'âge, pour
   toute l'analyse ou pour un dossier.
 - Espace disque : des filtres laissent de côté des noms, des petits fichiers ou des fichiers récents.
+- Espace disque : une recherche de fichiers et de dossiers par nom, taille, date de modification et type, dans toute
+  l'analyse ou dans un dossier, avec des résultats triables.
 
 ### Modifié
 
