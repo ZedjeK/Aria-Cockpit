@@ -34,6 +34,13 @@ struct Totaux {
     illisibles: u32,
 }
 
+impl Totaux {
+    /// Reste-t-il quelque chose à montrer, une fois les fichiers choisis ?
+    fn garde(&self) -> bool {
+        self.fichiers > 0 || self.illisibles > 0
+    }
+}
+
 #[derive(Debug)]
 struct Noeud {
     parent: Id,
@@ -154,6 +161,14 @@ impl Ligne {
     }
 }
 
+/// Un dossier traversé pour en atteindre un autre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Etape {
+    pub id: Id,
+    pub nom: String,
+}
+
 /// L'arbre d'une analyse.
 #[derive(Debug)]
 pub struct Arbre {
@@ -161,6 +176,8 @@ pub struct Arbre {
     noms: Vec<u16>,
     /// Plusieurs disques réunis sous une racine qui n'est pas un dossier (« Ce PC »).
     groupe: bool,
+    /// Un filtre choisit les fichiers : un dossier où aucun n'est retenu ne se montre pas, sauf s'il est illisible.
+    choisi: bool,
 }
 
 impl Arbre {
@@ -171,6 +188,7 @@ impl Arbre {
             noeuds: Vec::new(),
             noms: Vec::new(),
             groupe,
+            choisi: false,
         };
         arbre.poser(RACINE, racine);
         arbre
@@ -226,8 +244,10 @@ impl Arbre {
         Id::try_from(self.noeuds.len()).unwrap_or(Id::MAX)
     }
 
-    /// Remonte les totaux de chaque dossier vers la racine. À faire une fois, l'analyse finie ou arrêtée.
-    pub fn totaliser(&mut self) {
+    /// Remonte les totaux de chaque dossier vers la racine. À faire une fois, l'analyse finie ou arrêtée. `choisi` : un
+    /// filtre porte sur les fichiers, les dossiers où aucun n'est retenu ne comptent pas.
+    pub fn totaliser(&mut self, choisi: bool) {
+        self.choisi = choisi;
         for rang in (0..self.noeuds.len()).rev() {
             let Some(noeud) = self.noeuds.get_mut(rang) else {
                 continue;
@@ -244,6 +264,9 @@ impl Arbre {
             let (total, parent) = (*t, noeud.parent);
             if rang == 0 {
                 break;
+            }
+            if choisi && !total.garde() {
+                continue;
             }
             if let Some(p) = self.noeud_mut(parent).map(|p| &mut p.totaux) {
                 p.taille = p.taille.saturating_add(total.taille);
@@ -301,8 +324,48 @@ impl Arbre {
         Some(chemin)
     }
 
-    /// La ligne d'un dossier.
+    /// Les sous-dossiers d'un dossier qui se montrent ; rien pour un numéro inconnu.
+    pub(crate) fn enfants(&self, id: Id) -> impl Iterator<Item = Id> {
+        let bornes = self.noeud(id).map_or(0..0, |n| {
+            n.premier_enfant..n.premier_enfant.saturating_add(n.enfants)
+        });
+        bornes.filter(|e| !self.choisi || self.noeud(*e).is_some_and(|n| n.totaux.garde()))
+    }
+
+    /// Ce que pèse un dossier avec tout son contenu.
+    pub(crate) fn poids(&self, id: Id, mesure: Mesure) -> u64 {
+        self.noeud(id).map_or(0, |n| match mesure {
+            Mesure::Taille => n.totaux.taille,
+            Mesure::Place => n.totaux.place,
+        })
+    }
+
+    /// Ce qu'un dossier contient directement.
+    pub(crate) fn directs(&self, id: Id) -> Directs {
+        self.noeud(id).map(|n| n.directs).unwrap_or_default()
+    }
+
+    /// Les dossiers traversés de la racine jusqu'à celui-ci, compris ; rien pour un numéro inconnu.
     #[must_use]
+    pub fn fil(&self, id: Id) -> Option<Vec<Etape>> {
+        let mut fil = Vec::new();
+        let mut courant = id;
+        loop {
+            let noeud = self.noeud(courant)?;
+            fil.push(Etape {
+                id: courant,
+                nom: String::from_utf16_lossy(self.nom(noeud)),
+            });
+            if courant == RACINE {
+                break;
+            }
+            courant = noeud.parent;
+        }
+        fil.reverse();
+        Some(fil)
+    }
+
+    /// La ligne d'un dossier.    #[must_use]
     pub fn ligne(&self, id: Id) -> Option<Ligne> {
         let noeud = self.noeud(id)?;
         let t = noeud.totaux;
@@ -315,7 +378,7 @@ impl Arbre {
             illisibles: t.illisibles,
             liens: t.liens,
             modifie: t.modifie,
-            ouvrable: noeud.enfants > 0 || noeud.directs.fichiers > 0,
+            ouvrable: t.dossiers > 0 || noeud.directs.fichiers > 0,
             ..Ligne::vide(id, GenreDeLigne::Dossier)
         })
     }
@@ -325,10 +388,7 @@ impl Arbre {
     #[must_use]
     pub fn contenu(&self, id: Id, mesure: Mesure, tri: Tri, limite: usize) -> Option<Vec<Ligne>> {
         let noeud = self.noeud(id)?;
-        let fin = noeud.premier_enfant.saturating_add(noeud.enfants);
-        let mut lignes: Vec<Ligne> = (noeud.premier_enfant..fin)
-            .filter_map(|e| self.ligne(e))
-            .collect();
+        let mut lignes: Vec<Ligne> = self.enfants(id).filter_map(|e| self.ligne(e)).collect();
         let d = noeud.directs;
         if d.fichiers > 0 {
             lignes.push(Ligne {
@@ -436,7 +496,7 @@ mod tests {
             },
             &noms(&[]),
         );
-        a.totaliser();
+        a.totaliser(false);
         a
     }
 
@@ -504,11 +564,54 @@ mod tests {
     }
 
     #[test]
+    fn le_fil_mene_de_la_racine_au_dossier() {
+        let a = exemple();
+        let fil: Vec<(Id, String)> = a.fil(4).unwrap().into_iter().map(|e| (e.id, e.nom)).collect();
+        assert_eq!(
+            fil,
+            [
+                (0, r"C:\essai".to_owned()),
+                (2, "gros".to_owned()),
+                (4, "profond".to_owned())
+            ]
+        );
+        assert_eq!(a.fil(RACINE).unwrap().len(), 1);
+        assert!(a.fil(5).is_none());
+    }
+
+    #[test]
+    fn fichiers_choisis_les_dossiers_sans_aucun_ne_se_montrent_pas() {
+        let mut a = Arbre::nouveau(&utf16(r"C:\"), false);
+        a.remplir(RACINE, Directs::default(), &noms(&["films", "vide", "interdit"]));
+        a.remplir(1, directs(10, 1), &noms(&["vide aussi"]));
+        a.remplir(
+            3,
+            Directs {
+                illisible: true,
+                ..Directs::default()
+            },
+            &noms(&[]),
+        );
+        a.totaliser(true);
+        let lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10).unwrap();
+        assert_eq!(
+            resume(&lignes),
+            [
+                (GenreDeLigne::Dossier, "films"),
+                (GenreDeLigne::Dossier, "interdit")
+            ]
+        );
+        assert_eq!((lignes[0].dossiers, lignes[0].ouvrable), (0, true));
+        assert!(!lignes[1].ouvrable);
+        assert_eq!(a.ligne(RACINE).unwrap().dossiers, 2);
+    }
+
+    #[test]
     fn sous_ce_pc_chaque_disque_garde_son_chemin() {
         let mut a = Arbre::nouveau(&utf16("Ce PC"), true);
         a.remplir(RACINE, Directs::default(), &noms(&[r"C:\", r"D:\"]));
         a.remplir(2, Directs::default(), &noms(&["Jeux"]));
-        a.totaliser();
+        a.totaliser(false);
         assert_eq!(a.chemin(RACINE), None, "« Ce PC » n'est pas un dossier");
         assert_eq!(a.chemin(1), Some(utf16(r"C:\")));
         assert_eq!(a.chemin(3), Some(utf16(r"D:\Jeux")));
@@ -521,7 +624,7 @@ mod tests {
         noms.ajouter(&isole);
         let mut a = Arbre::nouveau(&utf16(r"C:\"), false);
         a.remplir(RACINE, Directs::default(), &noms);
-        a.totaliser();
+        a.totaliser(false);
         assert!(a.chemin(1).unwrap().ends_with(&isole));
     }
 
@@ -539,7 +642,7 @@ mod tests {
         for e in arbre.remplir(RACINE, enorme, &noms) {
             arbre.remplir(e, enorme, &Noms::default());
         }
-        arbre.totaliser();
+        arbre.totaliser(false);
         assert_eq!(
             arbre.ligne(RACINE).map(|l| (l.taille, l.fichiers)),
             Some((u64::MAX, u32::MAX))

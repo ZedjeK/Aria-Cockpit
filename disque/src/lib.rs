@@ -3,5 +3,8 @@
 
 pub mod analyse;
 pub mod arbre;
+pub mod carte;
+pub mod filtre;
 pub mod lecture;
+pub mod releve;
 pub mod volumes;

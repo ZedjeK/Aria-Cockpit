@@ -9,15 +9,18 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use aria_coeur::fenetre::taches::Tache;
 use aria_coeur::fenetre::{Etat, fichiers, taches};
 use aria_coeur::journal;
-use aria_disque::analyse::{Cible, Compteurs, analyser};
-use aria_disque::arbre::{Arbre, GenreDeLigne, Id, Ligne, Mesure, RACINE, Tri, limiter, trier};
+use aria_disque::analyse::{Cible, Compteurs, analyser, maintenant};
+use aria_disque::arbre::{Arbre, Etape, GenreDeLigne, Id, Ligne, Mesure, RACINE, Tri, limiter, trier};
+use aria_disque::carte::Bloc;
+use aria_disque::filtre::{Filtre, Filtres};
 use aria_disque::lecture::{Element, Genre, Lecteur};
+use aria_disque::releve::{Famille, Part, Releve};
 use aria_disque::volumes::{Disque, lister};
 use aria_pc::inventaire::system32;
 use aria_reglages::nettoyage::taille;
@@ -33,7 +36,10 @@ const PAS: Duration = Duration::from_millis(200);
 /// Le nom de la tâche. La page la retrouve par lui (`TACHE_ANALYSE`, dans espace.ts) pour montrer l'avancement.
 const TACHE: &str = "Analyse de l'espace disque";
 
-/// Une seule analyse à la fois.
+/// La relecture d'un seul dossier de l'analyse (`TACHE_TYPES`, dans espace.ts).
+const TACHE_TYPES: &str = "Types et âge d'un dossier";
+
+/// Une seule analyse à la fois, relecture d'un dossier comprise.
 static EN_COURS: Mutex<()> = Mutex::new(());
 
 /// La dernière analyse, que la page consulte.
@@ -44,6 +50,11 @@ static NUMERO: AtomicU32 = AtomicU32::new(0);
 
 struct Analyse {
     arbre: Arbre,
+    /// Les plus gros fichiers, les types et l'âge de toute l'analyse.
+    releve: Releve,
+    /// Le dernier dossier dont les types ont été demandés : il ne se relit pas à chaque clic.
+    branche: Mutex<Option<(Id, Releve)>>,
+    filtre: Filtre,
     bilan: Bilan,
 }
 
@@ -70,6 +81,8 @@ pub struct Bilan {
     pub arretee: bool,
     pub duree_ms: u64,
     pub racine: Ligne,
+    /// Ce que l'analyse a laissé de côté.
+    pub filtres: Filtres,
 }
 
 /// Les disques internes et externes du PC.
@@ -160,21 +173,35 @@ fn preparer(
     }
 }
 
+/// Réserve la lecture du disque jusqu'à la fin de la garde.
+fn reserver() -> Result<MutexGuard<'static, ()>, String> {
+    match EN_COURS.try_lock() {
+        Ok(garde) => Ok(garde),
+        Err(TryLockError::Poisoned(e)) => Ok(e.into_inner()),
+        Err(TryLockError::WouldBlock) => Err("Une analyse tourne déjà.".to_owned()),
+    }
+}
+
 /// Analyse ce qui est demandé, et garde le résultat pour la page. « Annuler » l'arrête : ce qui a été lu reste
 /// consultable.
 #[tauri::command(async)]
-pub fn analyser_l_espace(app: AppHandle, etat: State<'_, Etat>, demande: Demande) -> Result<Bilan, String> {
-    let _seule = match EN_COURS.try_lock() {
-        Ok(garde) => garde,
-        Err(TryLockError::Poisoned(e)) => e.into_inner(),
-        Err(TryLockError::WouldBlock) => return Err("Une analyse tourne déjà.".to_owned()),
-    };
-    let travail = preparer(&demande, &lister(), |c| fichiers::accorde(&app, c))?;
-    // L'ancienne libère sa mémoire avant que la nouvelle ne prenne la sienne.
+pub fn analyser_l_espace(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+    demande: Demande,
+    filtres: Filtres,
+) -> Result<Bilan, String> {
+    let _seule = reserver()?;
+    let filtre = filtres.preparer(maintenant())?;
+    let mut travail = preparer(&demande, &lister(), |c| fichiers::accorde(&app, c))?;
+    if !filtre.inactif() {
+        // La place prise ne dit plus combien il reste à compter.
+        travail.a_lire = None;
+    } // L'ancienne libère sa mémoire avant que la nouvelle ne prenne la sienne.
     *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
     let tache = taches::commencer(&app, TACHE);
     let debut = Instant::now();
-    let (arbre, arretee) = suivre(&travail, &tache)?;
+    let (arbre, releve, arretee) = suivre(&travail, &filtre, &tache)?;
     let racine = arbre
         .ligne(RACINE)
         .ok_or_else(|| "L'analyse n'a rien rendu.".to_owned())?;
@@ -183,10 +210,12 @@ pub fn analyser_l_espace(app: AppHandle, etat: State<'_, Etat>, demande: Demande
         arretee,
         duree_ms: u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX),
         racine,
+        filtres,
     };
     let resume = format!(
-        "{} : {} dans {} fichiers, en {} s{}",
+        "{}{} : {} dans {} fichiers, en {} s{}",
         travail.nom,
+        if filtre.inactif() { "" } else { " (filtré)" },
         taille(bilan.racine.taille),
         milliers(bilan.racine.fichiers.into()),
         bilan.duree_ms.div_ceil(1000),
@@ -194,6 +223,9 @@ pub fn analyser_l_espace(app: AppHandle, etat: State<'_, Etat>, demande: Demande
     );
     *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(Analyse {
         arbre,
+        releve,
+        branche: Mutex::new(None),
+        filtre,
         bilan: bilan.clone(),
     }));
     journal::consigner(&etat.dossier, "espace", &resume);
@@ -202,7 +234,7 @@ pub fn analyser_l_espace(app: AppHandle, etat: State<'_, Etat>, demande: Demande
 }
 
 /// Mène l'analyse sur un fil à part et dit où elle en est.
-fn suivre(travail: &Travail, tache: &Tache) -> Result<(Arbre, bool), String> {
+fn suivre(travail: &Travail, filtre: &Filtre, tache: &Tache) -> Result<(Arbre, Releve, bool), String> {
     let compteurs = Compteurs::default();
     let arret = AtomicBool::new(false);
     let nom: Vec<u16> = travail.nom.encode_utf16().collect();
@@ -214,12 +246,12 @@ fn suivre(travail: &Travail, tache: &Tache) -> Result<(Arbre, bool), String> {
         },
     };
     let principal = std::thread::current();
-    let arbre = std::thread::scope(|fils| {
+    let (arbre, releve) = std::thread::scope(|fils| {
         let analyse = fils.spawn(|| {
-            let arbre = analyser(cible, &compteurs, &arret);
+            let lu = analyser(cible, filtre, &compteurs, &arret);
             // Une petite analyse n'attend pas la fin du pas.
             principal.unpark();
-            arbre
+            lu
         });
         while !analyse.is_finished() {
             if tache.annulee() {
@@ -234,7 +266,7 @@ fn suivre(travail: &Travail, tache: &Tache) -> Result<(Arbre, bool), String> {
         analyse.join()
     })
     .map_err(|_| "L'analyse s'est arrêtée sur une erreur.".to_owned())?;
-    Ok((arbre, arret.into_inner()))
+    Ok((arbre, releve, arret.into_inner()))
 }
 
 /// La part déjà lue de la place prise. Jamais tout à fait 1 avant la fin : ce que Windows réserve ou refuse ne se lit
@@ -276,7 +308,8 @@ pub fn contenu_du_dossier(analyse: u32, dossier: Id, mesure: Mesure, tri: Tri) -
         .ok_or_else(|| INCONNU.to_owned())
 }
 
-/// Les fichiers posés directement dans un dossier de l'analyse, relus sur le disque : ils sont tels qu'au clic.
+/// Les fichiers posés directement dans un dossier de l'analyse, relus sur le disque : ils sont tels qu'au clic, avec les
+/// mêmes filtres que l'analyse.
 #[tauri::command(async)]
 pub fn fichiers_du_dossier(
     analyse: u32,
@@ -288,6 +321,9 @@ pub fn fichiers_du_dossier(
     let chemin = chemin_de(&analyse, dossier)?;
     let mut lignes = Vec::new();
     lire_les_fichiers(&chemin, &mut |e| {
+        if !analyse.filtre.garde_le_fichier(&e) {
+            return;
+        }
         lignes.push(Ligne {
             nom: String::from_utf16_lossy(e.nom),
             taille: e.taille,
@@ -299,6 +335,110 @@ pub fn fichiers_du_dossier(
     })?;
     trier(&mut lignes, mesure, tri);
     Ok(limiter(lignes, LIGNES_MAX, dossier))
+}
+
+/// Les blocs de la carte et de l'anneau, pour un dossier de l'analyse.
+#[tauri::command(async)]
+pub fn carte_du_dossier(analyse: u32, dossier: Id, mesure: Mesure) -> Result<Bloc, String> {
+    consulter(analyse)?
+        .arbre
+        .carte(dossier, mesure)
+        .ok_or_else(|| INCONNU.to_owned())
+}
+
+/// Les dossiers traversés de la racine de l'analyse jusqu'à celui-ci.
+#[tauri::command(async)]
+pub fn fil_du_dossier(analyse: u32, dossier: Id) -> Result<Vec<Etape>, String> {
+    consulter(analyse)?
+        .arbre
+        .fil(dossier)
+        .ok_or_else(|| INCONNU.to_owned())
+}
+
+/// Un des plus gros fichiers de l'analyse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrosFichier {
+    /// Le numéro du dossier qui le contient, et son chemin à lire.
+    pub dossier: Id,
+    pub chemin: String,
+    pub nom: String,
+    pub taille: u64,
+    pub place: u64,
+    pub modifie: i64,
+}
+
+/// Les plus gros fichiers relevés par l'analyse, le plus gros d'abord.
+#[tauri::command(async)]
+pub fn plus_gros_fichiers(analyse: u32) -> Result<Vec<GrosFichier>, String> {
+    let analyse = consulter(analyse)?;
+    let mut gros: Vec<_> = analyse.releve.gros().collect();
+    gros.sort_unstable_by(|a, b| b.cmp(a));
+    Ok(gros
+        .into_iter()
+        .filter_map(|g| {
+            Some(GrosFichier {
+                dossier: g.dossier,
+                chemin: String::from_utf16_lossy(&analyse.arbre.chemin(g.dossier)?),
+                nom: String::from_utf16_lossy(&g.nom),
+                taille: g.taille,
+                place: g.place,
+                modifie: g.modifie,
+            })
+        })
+        .collect())
+}
+
+/// Ce que pèsent les types de fichiers et les tranches d'âge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Repartition {
+    pub familles: Vec<Famille>,
+    pub ages: Vec<Part>,
+}
+
+fn repartir(releve: &Releve, mesure: Mesure) -> Repartition {
+    Repartition {
+        familles: releve.familles(mesure),
+        ages: releve.ages(),
+    }
+}
+
+/// Les types et l'âge des fichiers de toute l'analyse, ou d'un de ses dossiers. L'analyse ne les garde pas dossier par
+/// dossier : celui-ci se relit, avec les mêmes filtres.
+#[tauri::command(async)]
+pub fn types_et_ages(
+    app: AppHandle,
+    analyse: u32,
+    dossier: Id,
+    mesure: Mesure,
+) -> Result<Repartition, String> {
+    let analyse = consulter(analyse)?;
+    if dossier == RACINE {
+        return Ok(repartir(&analyse.releve, mesure));
+    }
+    let gardee = || analyse.branche.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, releve)) = gardee().as_ref().filter(|(id, _)| *id == dossier) {
+        return Ok(repartir(releve, mesure));
+    }
+    let travail = Travail {
+        racines: vec![chemin_de(&analyse, dossier)?],
+        groupe: false,
+        nom: String::new(),
+        a_lire: analyse.arbre.ligne(dossier).map(|l| l.place),
+    };
+    let _seule = reserver()?;
+    let tache = taches::commencer(&app, TACHE_TYPES);
+    let (_, releve, arretee) = suivre(&travail, &analyse.filtre, &tache)?;
+    if arretee {
+        let annulee = "Lecture annulée.".to_owned();
+        tache.finir(Err(annulee.clone()));
+        return Err(annulee);
+    }
+    let repartition = repartir(&releve, mesure);
+    *gardee() = Some((dossier, releve));
+    tache.finir(Ok("Dossier relu.".to_owned()));
+    Ok(repartition)
 }
 
 fn chemin_de(analyse: &Analyse, dossier: Id) -> Result<Vec<u16>, String> {

@@ -554,17 +554,73 @@ export interface TriEspace {
 
 export type DemandeEspace = { genre: 'pc' } | { genre: 'disque' | 'dossier'; chemin: string };
 
+/** Ce qu'une analyse laisse de côté (disque/src/filtre.rs). */
+export interface FiltresEspace {
+  readonly exclure: readonly string[];
+  readonly inclure: readonly string[];
+  readonly expression: string;
+  /** En octets, 0 pour toutes les tailles. */
+  readonly tailleMin: number;
+  /** En jours, 0 pour toutes les dates. */
+  readonly ageMinJours: number;
+}
+
+/** Un bloc de la carte ou de l'anneau (disque/src/carte.rs). */
+export interface BlocEspace {
+  /** Le dossier lui-même ; pour les autres genres, celui qui les contient. */
+  id: number;
+  genre: 'dossier' | 'fichiers' | 'reste';
+  nom: string;
+  poids: number;
+  fichiers: number;
+  /** Combien d'éléments un « reste » réunit. */
+  nombre: number;
+  ouvrable: boolean;
+  enfants: BlocEspace[];
+}
+
+/** Un dossier traversé pour en atteindre un autre. */
+export interface EtapeEspace {
+  id: number;
+  nom: string;
+}
+
+export interface GrosFichier {
+  /** Le numéro du dossier qui le contient, et son chemin. */
+  dossier: number;
+  chemin: string;
+  nom: string;
+  taille: number;
+  place: number;
+  modifie: number;
+}
+
+/** Une extension, une famille ou une tranche d'âge, et ce qu'elle pèse (disque/src/releve.rs). */
+export interface PartEspace {
+  nom: string;
+  taille: number;
+  place: number;
+  fichiers: number;
+}
+
+export interface RepartitionEspace {
+  familles: (PartEspace & { extensions: PartEspace[] })[];
+  /** De la tranche la plus récente à la plus ancienne. */
+  ages: PartEspace[];
+}
+
 /** Une analyse finie ou arrêtée. */
 export interface BilanEspace {
   numero: number;
   arretee: boolean;
   dureeMs: number;
   racine: LigneEspace;
+  filtres: FiltresEspace;
 }
 
 export const disquesDuPc = (): Promise<DisqueDuPc[]> => invoke<DisqueDuPc[]>('disques_du_pc');
-export const analyserLEspace = (demande: DemandeEspace): Promise<BilanEspace> =>
-  invoke<BilanEspace>('analyser_l_espace', { demande });
+export const analyserLEspace = (demande: DemandeEspace, filtres: FiltresEspace): Promise<BilanEspace> =>
+  invoke<BilanEspace>('analyser_l_espace', { demande, filtres });
 /** La dernière analyse que l'appli garde en mémoire. */
 export const derniereAnalyseDeLEspace = (): Promise<BilanEspace | null> =>
   invoke<BilanEspace | null>('derniere_analyse_de_l_espace');
@@ -582,5 +638,18 @@ export const fichiersDuDossier = (
   mesure: 'taille' | 'place',
   tri: TriEspace,
 ): Promise<LigneEspace[]> => invoke<LigneEspace[]>('fichiers_du_dossier', { analyse, dossier, mesure, tri });
+export const carteDuDossier = (analyse: number, dossier: number, mesure: 'taille' | 'place'): Promise<BlocEspace> =>
+  invoke<BlocEspace>('carte_du_dossier', { analyse, dossier, mesure });
+/** Les dossiers traversés de la racine de l'analyse jusqu'à celui-ci. */
+export const filDuDossier = (analyse: number, dossier: number): Promise<EtapeEspace[]> =>
+  invoke<EtapeEspace[]>('fil_du_dossier', { analyse, dossier });
+export const plusGrosFichiers = (analyse: number): Promise<GrosFichier[]> =>
+  invoke<GrosFichier[]>('plus_gros_fichiers', { analyse });
+/** Hors de la racine, le dossier est relu sur le disque : c'est une tâche, qui s'annule. */
+export const typesEtAges = (
+  analyse: number,
+  dossier: number,
+  mesure: 'taille' | 'place',
+): Promise<RepartitionEspace> => invoke<RepartitionEspace>('types_et_ages', { analyse, dossier, mesure });
 export const montrerDansLExplorateur = (analyse: number, dossier: number, fichier: string | null): Promise<void> =>
   invoke<void>('montrer_dans_l_explorateur', { analyse, dossier, fichier });

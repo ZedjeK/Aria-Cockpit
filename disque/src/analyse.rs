@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 
 use crate::arbre::{Arbre, Directs, Id, Noms, RACINE};
+use crate::filtre::Filtre;
 use crate::lecture::{Element, Genre, Lecteur};
+use crate::releve::Releve;
 
 /// Où en est une analyse, lu pendant qu'elle tourne.
 #[derive(Debug, Default)]
@@ -53,9 +55,25 @@ impl Chantier {
 /// 4 lectures prennent 10,5 s, 8 en prennent 7,3, 32 pas moins de 6,7 pour moitié plus de processeur.
 const OUVRIERS: usize = 8;
 
-/// Analyse la cible et rend son arbre, totaux faits. Ne rend la main qu'une fois tout lu, ou `arret` levé.
+/// Maintenant, en secondes Unix : la date dont une analyse compte l'âge des fichiers.
 #[must_use]
-pub fn analyser(cible: Cible<'_>, compteurs: &Compteurs, arret: &AtomicBool) -> Arbre {
+pub fn maintenant() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_secs()).ok())
+        .unwrap_or(0)
+}
+
+/// Analyse la cible et rend son arbre, totaux faits, avec ce qu'elle a relevé des fichiers. Ne rend la main qu'une fois
+/// tout lu, ou `arret` levé.
+#[must_use]
+pub fn analyser(
+    cible: Cible<'_>,
+    filtre: &Filtre,
+    compteurs: &Compteurs,
+    arret: &AtomicBool,
+) -> (Arbre, Releve) {
     let (arbre, piles) = match cible {
         Cible::Dossier(chemin) => (Arbre::nouveau(chemin, false), vec![vec![RACINE]]),
         Cible::Disques { nom, racines } => {
@@ -74,24 +92,40 @@ pub fn analyser(cible: Cible<'_>, compteurs: &Compteurs, arret: &AtomicBool) -> 
         piles,
     });
     let du_travail = Condvar::new();
+    let depart = maintenant();
+    let mut releve = Releve::nouveau(depart);
     std::thread::scope(|fils| {
-        for rang in 0..OUVRIERS {
-            let (chantier, du_travail) = (&chantier, &du_travail);
-            fils.spawn(move || travailler(rang, chantier, du_travail, compteurs, arret));
+        let ouvriers: Vec<_> = (0..OUVRIERS)
+            .map(|rang| {
+                let (chantier, du_travail) = (&chantier, &du_travail);
+                fils.spawn(move || {
+                    let mut releve = Releve::nouveau(depart);
+                    travailler(rang, chantier, du_travail, filtre, &mut releve, compteurs, arret);
+                    releve
+                })
+            })
+            .collect();
+        for ouvrier in ouvriers {
+            match ouvrier.join() {
+                Ok(sien) => releve.reunir(sien),
+                Err(panique) => std::panic::resume_unwind(panique),
+            }
         }
     });
     let mut arbre = chantier
         .into_inner()
         .unwrap_or_else(PoisonError::into_inner)
         .arbre;
-    arbre.totaliser();
-    arbre
+    arbre.totaliser(filtre.choisit_les_fichiers());
+    (arbre, releve)
 }
 
 fn travailler(
     rang: usize,
     chantier: &Mutex<Chantier>,
     du_travail: &Condvar,
+    filtre: &Filtre,
+    releve: &mut Releve,
     compteurs: &Compteurs,
     arret: &AtomicBool,
 ) {
@@ -113,7 +147,9 @@ fn travailler(
             }
         };
         noms.vider();
-        let directs = lire(&mut lecteur, &chemin, &mut noms);
+        let directs = lire(&mut lecteur, &chemin, filtre, &mut noms, &mut |e| {
+            releve.compter(id, e)
+        });
         compter(compteurs, &directs, noms.nombre());
         let mut c = chantier.lock().unwrap_or_else(PoisonError::into_inner);
         let nouveaux = c.arbre.remplir(id, directs, &noms);
@@ -128,18 +164,26 @@ fn travailler(
     }
 }
 
-/// Lit un dossier : ses fichiers sont additionnés, ses sous-dossiers nommés dans `noms`.
-fn lire(lecteur: &mut Lecteur, chemin: &[u16], noms: &mut Noms) -> Directs {
+/// Lit un dossier : ses fichiers sont additionnés et donnés à `compter`, ses sous-dossiers nommés dans `noms`.
+fn lire(
+    lecteur: &mut Lecteur,
+    chemin: &[u16],
+    filtre: &Filtre,
+    noms: &mut Noms,
+    compter: &mut dyn FnMut(&Element<'_>),
+) -> Directs {
     let mut d = Directs::default();
     let lu = lecteur.lire(chemin, &mut |e: Element<'_>| match e.genre {
         Genre::Lien => d.liens = d.liens.saturating_add(1),
-        Genre::Dossier => noms.ajouter(e.nom),
-        Genre::Fichier => {
+        Genre::Dossier if filtre.garde_le_dossier(e.nom) => noms.ajouter(e.nom),
+        Genre::Fichier if filtre.garde_le_fichier(&e) => {
             d.fichiers = d.fichiers.saturating_add(1);
             d.taille = d.taille.saturating_add(e.taille);
             d.place = d.place.saturating_add(e.place);
             d.modifie = d.modifie.max(e.modifie);
+            compter(&e);
         }
+        Genre::Dossier | Genre::Fichier => {}
     });
     d.illisible = lu.is_err();
     d
@@ -161,6 +205,7 @@ fn compter(compteurs: &Compteurs, d: &Directs, sous_dossiers: usize) {
 mod tests {
     use super::*;
     use crate::arbre::{Colonne, GenreDeLigne, Ligne, Mesure, Tri};
+    use crate::filtre::Filtres;
     use std::fs;
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
@@ -201,17 +246,24 @@ mod tests {
 
     fn racine_de(dossier: &Path) -> Ligne {
         let arret = AtomicBool::new(false);
-        analyser(Cible::Dossier(&utf16(dossier)), &Compteurs::default(), &arret)
-            .ligne(RACINE)
-            .unwrap()
+        analyser(
+            Cible::Dossier(&utf16(dossier)),
+            &Filtre::default(),
+            &Compteurs::default(),
+            &arret,
+        )
+        .0
+        .ligne(RACINE)
+        .unwrap()
     }
 
     #[test]
     fn les_totaux_et_les_compteurs_disent_la_meme_chose() {
         let r = exemple();
         let compteurs = Compteurs::default();
-        let arbre = analyser(
+        let (arbre, _) = analyser(
             Cible::Dossier(&utf16(r.path())),
+            &Filtre::default(),
             &compteurs,
             &AtomicBool::new(false),
         );
@@ -285,11 +337,12 @@ mod tests {
         let (a, b) = (exemple(), exemple());
         let nom: Vec<u16> = "Ce PC".encode_utf16().collect();
         let racines = [utf16(a.path()), utf16(b.path())];
-        let arbre = analyser(
+        let (arbre, _) = analyser(
             Cible::Disques {
                 nom: &nom,
                 racines: &racines,
             },
+            &Filtre::default(),
             &Compteurs::default(),
             &AtomicBool::new(false),
         );
@@ -305,11 +358,12 @@ mod tests {
 
     #[test]
     fn aucun_disque_ne_bloque_pas() {
-        let arbre = analyser(
+        let (arbre, _) = analyser(
             Cible::Disques {
                 nom: &[],
                 racines: &[],
             },
+            &Filtre::default(),
             &Compteurs::default(),
             &AtomicBool::new(false),
         );
@@ -317,10 +371,38 @@ mod tests {
     }
 
     #[test]
+    fn un_filtre_vaut_pour_l_arbre_et_pour_le_releve() {
+        let r = exemple();
+        let filtre = Filtres {
+            exclure: vec!["profond".to_owned()],
+            taille_min: 1000,
+            ..Filtres::default()
+        }
+        .preparer(maintenant())
+        .unwrap();
+        let (arbre, releve) = analyser(
+            Cible::Dossier(&utf16(r.path())),
+            &filtre,
+            &Compteurs::default(),
+            &AtomicBool::new(false),
+        );
+        let racine = arbre.ligne(RACINE).unwrap();
+        assert_eq!((racine.taille, racine.fichiers, racine.dossiers), (8000, 2, 1));
+        let mut gros: Vec<_> = releve.gros().collect();
+        gros.sort_by(|a, b| b.cmp(a));
+        let noms: Vec<String> = gros.iter().map(|g| String::from_utf16_lossy(&g.nom)).collect();
+        assert_eq!(noms, ["g1", "g2"]);
+        assert_eq!(arbre.chemin(gros[0].dossier), Some(utf16(&r.path().join("gros"))));
+        assert_eq!(releve.familles(Mesure::Taille)[0].part.cumul.taille, 8000);
+        assert_eq!(releve.ages()[0].cumul.fichiers, 2);
+    }
+
+    #[test]
     fn arretee_l_analyse_garde_un_resultat_lisible() {
         let r = exemple();
-        let arbre = analyser(
+        let (arbre, _) = analyser(
             Cible::Dossier(&utf16(r.path())),
+            &Filtre::default(),
             &Compteurs::default(),
             &AtomicBool::new(true),
         );
