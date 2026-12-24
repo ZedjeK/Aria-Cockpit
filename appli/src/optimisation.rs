@@ -39,22 +39,22 @@ fn verifier_les_choix(ids: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn reglages_de(app: &AppHandle, etat: &Etat) -> Result<(Vec<Box<dyn Reglage>>, Profil), String> {
-    let analyse = mon_pc::analyse(app, etat, false)?;
-    Ok((
-        catalogue(&analyse.profil, &Windows, etat.dossier.racine()),
-        analyse.profil.clone(),
-    ))
+/// Les réglages de ce PC. Plusieurs secondes sur certains PC : à préparer dans la tâche, sinon sa carte « en cours »
+/// ne paraît qu'une fois le plus long passé.
+fn reglages_de(profil: &Profil, etat: &Etat) -> Vec<Box<dyn Reglage>> {
+    catalogue(profil, &Windows, etat.dossier.racine())
 }
 
 /// Chaque réglage face à ce PC. Lecture seule.
 #[tauri::command(async)]
 pub fn plan_des_reglages(app: AppHandle, etat: State<'_, Etat>) -> Result<Vec<Resume>, String> {
-    let (reglages, _) = reglages_de(&app, &etat)?;
+    let analyse = mon_pc::analyse(&app, &etat, false)?;
     taches::suivre(&app, "Lecture des réglages", |tache| {
         tache.en_grand();
         tache.lecture_seule();
         tache.sans_annulation();
+        tache.avancer(None, "recherche des réglages de ce PC");
+        let reglages = reglages_de(&analyse.profil, &etat);
         tache.avancer(None, "comparaison avec ce qui est conseillé");
         Ok(moteur::planifier(&reglages, &DeLInterface::nouveau(&app))
             .iter()
@@ -74,6 +74,7 @@ fn modifier(
     let tache = taches::commencer(app, libelle);
     tache.en_grand();
     tache.sans_annulation();
+    tache.avancer(None, "relecture des réglages de ce PC");
     let dossier = dossier(etat);
     let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
     let contexte = Contexte {
@@ -121,8 +122,9 @@ pub fn appliquer_les_reglages(
 ) -> Result<Bilan, String> {
     crate::assistant::libre()?;
     verifier_les_choix(&ids)?;
-    let (reglages, _) = reglages_de(&app, &etat)?;
+    let analyse = mon_pc::analyse(&app, &etat, false)?;
     Ok(modifier(&app, &etat, "Optimisation", |contexte, progres| {
+        let reglages = reglages_de(&analyse.profil, &etat);
         // Relus maintenant : l'état a pu changer depuis l'affichage de la page.
         let windows = DeLInterface::nouveau(&app);
         let lignes: Vec<Ligne<'_>> = moteur::planifier(&reglages, &windows)
@@ -175,12 +177,18 @@ pub fn examiner_la_sauvegarde(
     nom: String,
 ) -> Result<Vec<Restaurable>, String> {
     let sauvegarde = sauvegarde::charger(&dossier(&etat), &nom)?;
-    let (reglages, _) = reglages_de(&app, &etat)?;
-    Ok(session::examiner(
-        &reglages,
-        &DeLInterface::nouveau(&app),
-        &sauvegarde,
-    ))
+    let analyse = mon_pc::analyse(&app, &etat, false)?;
+    taches::suivre(&app, "Lecture de la sauvegarde", |tache| {
+        tache.en_grand();
+        tache.lecture_seule();
+        tache.sans_annulation();
+        tache.avancer(None, "comparaison avec les réglages de ce PC");
+        Ok(session::examiner(
+            &reglages_de(&analyse.profil, &etat),
+            &DeLInterface::nouveau(&app),
+            &sauvegarde,
+        ))
+    })
 }
 
 /// Remet les valeurs d'une sauvegarde ; les valeurs actuelles sont sauvegardées à leur tour.
@@ -194,8 +202,9 @@ pub fn restaurer_la_sauvegarde(
     crate::assistant::libre()?;
     verifier_les_choix(&ids)?;
     let sauvegarde = sauvegarde::charger(&dossier(&etat), &nom)?;
-    let (reglages, _) = reglages_de(&app, &etat)?;
+    let analyse = mon_pc::analyse(&app, &etat, false)?;
     Ok(modifier(&app, &etat, "Restauration", |contexte, progres| {
+        let reglages = reglages_de(&analyse.profil, &etat);
         let windows = DeLInterface::nouveau(&app);
         session::restaurer(contexte, &windows, &reglages, &sauvegarde, &ids, progres)
     }))
