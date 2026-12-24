@@ -140,6 +140,14 @@ Ensuite, dans l'ordre :
 4. **Réglage GPU**, si tu as une carte NVIDIA : l'assistant Équilibre cherche le même niveau de FPS avec moins de watts,
    en une quarantaine de minutes sur une RTX 4080 SUPER.
 
+**Pendant une analyse ou une autre opération**, l'appli s'assombrit derrière une carte qui dit ce qui se fait, depuis
+combien de temps, et où elle en est quand elle le sait. Une opération de moins d'une seconde ne montre rien.
+
+- **« Continuer en arrière-plan »**, ou Échap, rend l'appli sans rien arrêter.
+- **« Annuler »** n'apparaît que là où l'opération sait s'arrêter en route : les analyses et la recherche de la page
+  Espace disque, le nettoyage, l'installation des mises à jour.
+- L'assistant du Réglage GPU garde son propre écran.
+
 ## Mon PC et Diagnostic
 
 **Mon PC** montre une rubrique par composant : processeur, carte graphique, mémoire, carte mère, stockage, écrans,
@@ -902,6 +910,8 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 
 ## Limites à connaître
 
+- **Pendant une opération longue, les boutons réduire et fermer de la fenêtre sont derrière la carte.** Échap, ou
+  « Continuer en arrière-plan », les rend ; la fenêtre se déplace toujours par le haut.
 - **L'exe n'est pas signé.** Windows SmartScreen peut afficher un avertissement au premier lancement. La signature par
   la SignPath Foundation est prévue ([docs/POLITIQUE-SIGNATURE.md](docs/POLITIQUE-SIGNATURE.md)) ; tant qu'elle n'est
   pas active, l'exe reste non signé.

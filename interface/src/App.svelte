@@ -16,6 +16,8 @@
   } from 'aria-interface';
   import { etat } from './analyse.svelte';
   import { carte } from './carte.svelte';
+  import EcranEnCours from './composants/EcranEnCours.svelte';
+  import { enCours } from './en-cours.svelte';
   import { ANALYSE_A_L_OUVERTURE, analyseALOuverture, espace } from './espace.svelte';
   import logo from './logo.svg';
   import Diagnostic from './pages/Diagnostic.svelte';
@@ -70,6 +72,8 @@
     etat.analyse?.constats.filter((c) => c.gravite === 'attention' || c.gravite === 'critique').length ?? null,
   );
   $effect(() => carte.suivre());
+  $effect(() => enCours.noter());
+  $effect(() => enCours.suivre());
   // Dès l'ouverture : un assistant interrompu doit se voir sans aller le chercher.
   $effect(() => {
     void interruption.lire();
@@ -110,24 +114,37 @@
   </Panneau>
 {/snippet}
 
-<Fenetre {logo} {familles} {pastilles} {motif} {parametres}>
-  {#snippet contenu(page, outils)}
-    {#if page === 'monpc'}
-      <MonPc signaler={outils.signaler} ouvrir={outils.ouvrir} />
-    {:else if page === 'diagnostic'}
-      <Diagnostic signaler={outils.signaler} />
-    {:else if page === 'optimisation'}
-      <Optimisation signaler={outils.signaler} />
-    {:else if page === 'reglagegpu'}
-      <ReglageGpu signaler={outils.signaler} />
-    {:else if page === 'misesajour'}
-      <MisesAJour />
-    {:else if page === 'nettoyage'}
-      <Nettoyage />
-    {:else if page === 'espace'}
-      <EspaceDisque reglages={outils.reglages} signaler={outils.signaler} />
-    {:else if page === 'restauration'}
-      <Restauration signaler={outils.signaler} />
-    {/if}
-  {/snippet}
-</Fenetre>
+<!-- Derrière l'écran « en cours », la page ne reçoit ni clic ni touche. -->
+<div class="appli" inert={enCours.tache !== undefined}>
+  <Fenetre {logo} {familles} {pastilles} {motif} {parametres}>
+    {#snippet contenu(page, outils)}
+      {#if page === 'monpc'}
+        <MonPc signaler={outils.signaler} ouvrir={outils.ouvrir} />
+      {:else if page === 'diagnostic'}
+        <Diagnostic signaler={outils.signaler} />
+      {:else if page === 'optimisation'}
+        <Optimisation signaler={outils.signaler} />
+      {:else if page === 'reglagegpu'}
+        <ReglageGpu signaler={outils.signaler} />
+      {:else if page === 'misesajour'}
+        <MisesAJour />
+      {:else if page === 'nettoyage'}
+        <Nettoyage />
+      {:else if page === 'espace'}
+        <EspaceDisque reglages={outils.reglages} signaler={outils.signaler} />
+      {:else if page === 'restauration'}
+        <Restauration signaler={outils.signaler} />
+      {/if}
+    {/snippet}
+  </Fenetre>
+</div>
+
+{#if enCours.tache}
+  <EcranEnCours tache={enCours.tache} />
+{/if}
+
+<style>
+  .appli {
+    height: 100%;
+  }
+</style>

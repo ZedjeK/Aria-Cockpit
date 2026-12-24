@@ -18,6 +18,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::droits::{BIOS, demander, lancer_pour_la_limite, limite_elevee};
+use crate::suivi;
 
 /// Un inventaire et ce qu'on en montre.
 #[derive(Serialize)]
@@ -47,8 +48,12 @@ pub(crate) fn analyse(app: &AppHandle, etat: &Etat, relancer: bool) -> Result<Ar
         return Ok(analyse);
     }
     let tache = taches::commencer(app, "Analyse du PC");
-    tache.avancer(None, "lecture du matériel et de Windows");
-    let mut profil = match aria_pc::inventaire::collecter() {
+    let lu = suivi::rappeler(
+        &tache,
+        "lecture du matériel et de Windows",
+        aria_pc::inventaire::collecter,
+    );
+    let mut profil = match lu {
         Ok(profil) => profil,
         Err(raison) => {
             tache.finir(Err(raison.clone()));

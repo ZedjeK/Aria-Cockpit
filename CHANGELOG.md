@@ -19,6 +19,9 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 - Espace disque : des filtres laissent de côté des noms, des petits fichiers ou des fichiers récents.
 - Espace disque : une recherche de fichiers et de dossiers par nom, taille, date de modification et type, dans toute
   l'analyse ou dans un dossier, avec des résultats triables.
+- Un écran « en cours » : pendant une analyse, une recherche, un nettoyage ou une autre opération longue, l'appli
+  s'assombrit derrière une carte qui dit ce qui se fait et depuis combien de temps. « Continuer en arrière-plan », ou
+  Échap, rend l'appli sans rien arrêter.
 
 ### Modifié
 

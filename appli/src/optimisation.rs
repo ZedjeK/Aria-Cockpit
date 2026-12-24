@@ -18,6 +18,7 @@ use tauri::{AppHandle, State};
 
 use crate::droits::DeLInterface;
 use crate::mon_pc;
+use crate::suivi::suivre;
 
 /// Une seule modification du PC à la fois.
 pub(crate) static EN_COURS: Mutex<()> = Mutex::new(());
@@ -51,10 +52,17 @@ fn reglages_de(app: &AppHandle, etat: &Etat) -> Result<(Vec<Box<dyn Reglage>>, P
 #[tauri::command(async)]
 pub fn plan_des_reglages(app: AppHandle, etat: State<'_, Etat>) -> Result<Vec<Resume>, String> {
     let (reglages, _) = reglages_de(&app, &etat)?;
-    Ok(moteur::planifier(&reglages, &DeLInterface::nouveau(&app))
-        .iter()
-        .map(Ligne::resume)
-        .collect())
+    suivre(
+        &app,
+        "Lecture des réglages",
+        "comparaison avec ce qui est conseillé",
+        || {
+            Ok(moteur::planifier(&reglages, &DeLInterface::nouveau(&app))
+                .iter()
+                .map(Ligne::resume)
+                .collect())
+        },
+    )
 }
 
 /// Fait une modification : seule, suivie dans une tâche, notée au journal.
@@ -197,7 +205,10 @@ pub fn restaurer_la_sauvegarde(
 #[tauri::command(async)]
 pub fn creer_un_point_de_restauration(app: AppHandle, etat: State<'_, Etat>) -> Result<String, String> {
     let _seule = EN_COURS.lock().unwrap_or_else(PoisonError::into_inner);
-    let (cree, message) = DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - à la demande");
-    journal::consigner(&etat.dossier, "restauration", &message);
-    if cree { Ok(message) } else { Err(message) }
+    suivre(&app, "Point de restauration", "Windows crée le point", || {
+        let (cree, message) =
+            DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - à la demande");
+        journal::consigner(&etat.dossier, "restauration", &message);
+        if cree { Ok(message) } else { Err(message) }
+    })
 }

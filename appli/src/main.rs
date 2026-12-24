@@ -17,6 +17,7 @@ mod nettoyage;
 mod optimisation;
 mod reglage_gpu;
 mod reprise;
+mod suivi;
 mod transition;
 mod travaux;
 mod ventilation;

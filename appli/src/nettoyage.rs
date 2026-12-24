@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
+use crate::suivi::suivre;
 use crate::travaux::{self, mener};
 
 /// Le plus d'éléments qu'une demande peut porter : il n'y en a que huit.
@@ -43,8 +44,14 @@ pub struct Analyse {
 
 /// L'espace récupérable de chaque élément. Lecture seule, sans les droits.
 #[tauri::command(async)]
-pub fn analyser_le_nettoyage() -> Result<Analyse, String> {
-    let mut elements = analyser(&chemins()?, SystemTime::now());
+pub fn analyser_le_nettoyage(app: AppHandle) -> Result<Analyse, String> {
+    let chemins = chemins()?;
+    let mut elements = suivre(
+        &app,
+        "Analyse du nettoyage",
+        "mesure de la place récupérable",
+        || Ok(analyser(&chemins, SystemTime::now())),
+    )?;
     for e in &mut elements {
         // Les dossiers de Windows ne se mesurent pas sans droits : « rien » n'y veut pas dire vide.
         if matches!(e.genre, Genre::Distribution | Genre::Plantages) && e.octets == Some(0) {

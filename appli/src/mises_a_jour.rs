@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
+use crate::suivi::suivre;
 use crate::travaux::{self, mener};
 
 const TABLE_DISTANTE: &str = "https://raw.githubusercontent.com/ZenitH-AT/nvidia-data/main/gpu-data.json";
@@ -172,7 +173,13 @@ pub fn verifier_le_pilote_nvidia(app: AppHandle, etat: State<'_, Etat>) -> Resul
         plus_recent: false,
         erreur: None,
     };
-    match chercher_le_dernier(&carte.nom, profil.portable(), profil.systeme.build) {
+    let cherche = suivre(
+        &app,
+        "Vérification du pilote NVIDIA",
+        "interrogation du site de NVIDIA",
+        || chercher_le_dernier(&carte.nom, profil.portable(), profil.systeme.build),
+    );
+    match cherche {
         Ok(dernier) => {
             vue.plus_recent = installe
                 .as_deref()
