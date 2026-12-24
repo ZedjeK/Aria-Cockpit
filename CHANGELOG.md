@@ -21,16 +21,18 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
   l'analyse ou dans un dossier, avec des résultats triables.
 - Un écran « en cours » : pendant une analyse, une recherche, un nettoyage ou une autre opération longue, l'appli
   s'assombrit derrière une carte qui dit ce qui se fait et depuis combien de temps. « Continuer en arrière-plan », ou
-  Échap, rend l'appli sans rien arrêter.
+  Échap, rend l'appli sans rien arrêter. Un échec reste affiché avec sa raison jusqu'à « Fermer ».
 
 ### Modifié
 
-- Le socle commun des applis Aria passe à la 2.20.0 :
+- Le socle commun des applis Aria passe à la 2.21.0 :
   - un antivirus ou une sauvegarde qui tient le fichier des réglages un instant ne les fait plus revenir à leur valeur
     d'usine ;
   - la fenêtre s'ouvre en entier dans l'écran, même agrandi ;
   - relancer l'exe d'une appli déjà ouverte ramène seulement sa fenêtre ;
-  - au clavier, l'élément actif se voit et le menu de l'icône se parcourt.
+  - au clavier, l'élément actif se voit et le menu de l'icône se parcourt ;
+  - dans une petite fenêtre, le titre et les boutons d'un dialogue restent en vue ;
+  - un fichier restauré depuis le Journal n'y laisse plus son nom ni son dossier.
 
 ## 0.32.0
 

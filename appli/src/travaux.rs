@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use aria_coeur::canal::Client;
 use aria_coeur::fenetre::droits::interroger_eleve;
+use aria_coeur::fenetre::taches::Tache;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -120,6 +121,21 @@ pub(crate) fn mener<T: DeserializeOwned>(
         if let Some(fini) = suivi.fini {
             return fini
                 .and_then(|v| serde_json::from_value(v).map_err(|e| format!("Résultat illisible : {e}")));
+        }
+    }
+}
+
+/// Rend la tâche et ce qu'a donné son travail. En échec, la termine d'abord avec sa raison : lâchée par un simple `?`,
+/// elle se montrerait « interrompue avant la fin ».
+///
+/// # Errors
+/// Celle de `issue`.
+pub(crate) fn aboutir<T>(tache: Tache, issue: Result<T, String>) -> Result<(Tache, T), String> {
+    match issue {
+        Ok(fait) => Ok((tache, fait)),
+        Err(raison) => {
+            tache.finir(Err(raison.clone()));
+            Err(raison)
         }
     }
 }

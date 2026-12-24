@@ -52,6 +52,10 @@ describe('tacheEnCours', () => {
     progression: null,
     detail: '',
     etape,
+    debut: 0,
+    annulable: true,
+    lectureSeule: true,
+    enGrand: true,
   });
 
   it('trouve l’analyse qui tourne parmi les autres tâches', () => {

@@ -28,6 +28,8 @@ use aria_reglages::nettoyage::taille;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
+use crate::travaux::aboutir;
+
 /// Le plus de lignes qu'un dossier montre ; le reste est réuni en une seule.
 const LIGNES_MAX: usize = 500;
 
@@ -205,11 +207,16 @@ pub fn analyser_l_espace(
     // L'ancienne libère sa mémoire avant que la nouvelle ne prenne la sienne.
     *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
     let tache = taches::commencer(&app, TACHE);
+    tache.en_grand();
+    tache.lecture_seule();
     let debut = Instant::now();
-    let (arbre, releve, arretee) = suivre(&travail, &filtre, &tache)?;
-    let racine = arbre
-        .ligne(RACINE)
-        .ok_or_else(|| "L'analyse n'a rien rendu.".to_owned())?;
+    let lue = suivre(&travail, &filtre, &tache).and_then(|(arbre, releve, arretee)| {
+        let racine = arbre
+            .ligne(RACINE)
+            .ok_or_else(|| "L'analyse n'a rien rendu.".to_owned())?;
+        Ok((arbre, releve, arretee, racine))
+    });
+    let (tache, (arbre, releve, arretee, racine)) = aboutir(tache, lue)?;
     let bilan = Bilan {
         numero: NUMERO.fetch_add(1, Ordering::SeqCst) + 1,
         arretee,
@@ -454,12 +461,15 @@ pub fn chercher_dans_l_espace(
     }
     let _seule = reserver()?;
     let tache = taches::commencer(&app, TACHE_RECHERCHE);
+    tache.en_grand();
+    tache.lecture_seule();
     let suivi = Suivi::default();
-    let (lu, arretee) = mener(
+    let lue = mener(
         &tache,
         || progres(&suivi),
         |arret| chercher(arbre, dossier, &analyse.filtre, &recherche, &suivi, arret),
-    )?;
+    );
+    let (tache, (lu, arretee)) = aboutir(tache, lue)?;
     let trouves = lu.trouves.into_iter().map(|t| {
         let (genre, parent) = if t.fichier {
             (GenreDeLigne::Fichier, Some(t.dossier))
@@ -544,7 +554,10 @@ pub fn types_et_ages(
     };
     let _seule = reserver()?;
     let tache = taches::commencer(&app, TACHE_TYPES);
-    let (_, releve, arretee) = suivre(&travail, &analyse.filtre, &tache)?;
+    tache.en_grand();
+    tache.lecture_seule();
+    let lue = suivre(&travail, &analyse.filtre, &tache);
+    let (tache, (_, releve, arretee)) = aboutir(tache, lue)?;
     if arretee {
         let annulee = "Lecture annulée.".to_owned();
         tache.finir(Err(annulee.clone()));

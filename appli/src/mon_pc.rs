@@ -18,7 +18,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::droits::{BIOS, demander, lancer_pour_la_limite, limite_elevee};
-use crate::suivi;
+use crate::travaux::aboutir;
 
 /// Un inventaire et ce qu'on en montre.
 #[derive(Serialize)]
@@ -48,18 +48,11 @@ pub(crate) fn analyse(app: &AppHandle, etat: &Etat, relancer: bool) -> Result<Ar
         return Ok(analyse);
     }
     let tache = taches::commencer(app, "Analyse du PC");
-    let lu = suivi::rappeler(
-        &tache,
-        "lecture du matériel et de Windows",
-        aria_pc::inventaire::collecter,
-    );
-    let mut profil = match lu {
-        Ok(profil) => profil,
-        Err(raison) => {
-            tache.finir(Err(raison.clone()));
-            return Err(raison);
-        }
-    };
+    tache.en_grand();
+    tache.lecture_seule();
+    tache.sans_annulation();
+    tache.avancer(None, "lecture du matériel et de Windows");
+    let (tache, mut profil) = aboutir(tache, aria_pc::inventaire::collecter())?;
     // Chez Dell et HP, la limite de charge ne se lit qu'avec les droits : on la demande au processus élevé s'il tourne
     // déjà, sans jamais le lancer depuis une lecture.
     if let Some(fabricant) = aria_pc::charge::a_lire(&profil)
