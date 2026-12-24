@@ -72,6 +72,7 @@
     etat.analyse?.constats.filter((c) => c.gravite === 'attention' || c.gravite === 'critique').length ?? null,
   );
   $effect(() => carte.suivre());
+  $effect(() => enCours.noter());
   $effect(() => enCours.suivre());
   // Dès l'ouverture : un assistant interrompu doit se voir sans aller le chercher.
   $effect(() => {

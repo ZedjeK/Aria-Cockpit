@@ -38,7 +38,7 @@
 
   const pourcent = $derived(tache.progression === null ? null : Math.round(tache.progression * 100));
   const remplis = $derived(segmentsRemplis(tache.progression, SEGMENTS));
-  const duree = $derived(dureeLisible(maintenant - enCours.depuis));
+  const duree = $derived(dureeLisible(maintenant - enCours.debut(tache.id)));
   const demandee = $derived(annulee === tache.id);
   const detail = $derived(demandee ? 'Annulation demandée…' : tache.detail || 'en cours');
 
@@ -109,10 +109,10 @@
       <p class="detail code">{detail}{pourcent === null ? '' : ` · depuis ${duree}`}</p>
       {#if erreur}<p class="refus" role="alert">{erreur}</p>{/if}
       <div class="pied">
-        <Bouton genre="discret" onclick={() => enCours.mettreEnArrierePlan()}>Continuer en arrière-plan</Bouton>
         {#if ANNULABLES.includes(tache.libelle)}
-          <Bouton desactive={demandee} onclick={() => void annuler()}>Annuler</Bouton>
+          <Bouton genre="discret" desactive={demandee} onclick={() => void annuler()}>Annuler</Bouton>
         {/if}
+        <Bouton onclick={() => enCours.mettreEnArrierePlan()}>Continuer en arrière-plan</Bouton>
       </div>
     </div>
   </div>
@@ -127,6 +127,14 @@
     place-items: center;
     padding: 24px;
     background: color-mix(in srgb, var(--fond) 72%, transparent);
+    animation: parait 0.2s ease-out;
+  }
+
+  /* En douceur : une opération finie juste après ne fait pas un éclair. */
+  @keyframes parait {
+    from {
+      opacity: 0;
+    }
   }
 
   .bande {
