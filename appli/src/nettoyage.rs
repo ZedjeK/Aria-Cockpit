@@ -81,21 +81,23 @@ pub fn nettoyer_le_pc(app: AppHandle, etat: State<'_, Etat>, genres: Vec<Genre>)
         return Err("Demande refusée.".to_owned());
     }
     let chemins = chemins()?;
+    let _seule = crate::optimisation::EN_COURS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let tache = taches::commencer(&app, "Nettoyage");
+    tache.en_grand();
+    tache.avancer(None, "relecture de ce qui est coché");
     let maintenant = SystemTime::now();
     // Dans l'ordre de la liste, chaque élément une fois, quel que soit l'ordre ou les doublons de la demande.
     let choisis: Vec<Element> = analyser(&chemins, maintenant)
         .into_iter()
         .filter(|e| genres.contains(&e.genre))
         .collect();
-    if choisis.is_empty() {
-        return Err("Rien à nettoyer parmi ce qui est coché.".to_owned());
-    }
-    let _seule = crate::optimisation::EN_COURS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    let tache = taches::commencer(&app, "Nettoyage");
-    tache.en_grand();
-    let issue = nettoyer_les_deux_parts(&app, &chemins, &choisis, maintenant, &tache);
+    let issue = if choisis.is_empty() {
+        Err("Rien à nettoyer parmi ce qui est coché.".to_owned())
+    } else {
+        nettoyer_les_deux_parts(&app, &chemins, &choisis, maintenant, &tache)
+    };
     let (tache, resultats) = aboutir(tache, issue)?;
     let liberes: u64 = resultats.iter().map(|r| r.liberes).sum();
     for r in &resultats {
