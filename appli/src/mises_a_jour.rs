@@ -19,7 +19,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::suivi::suivre;
 use crate::travaux::{self, mener};
 
 const TABLE_DISTANTE: &str = "https://raw.githubusercontent.com/ZenitH-AT/nvidia-data/main/gpu-data.json";
@@ -173,12 +172,13 @@ pub fn verifier_le_pilote_nvidia(app: AppHandle, etat: State<'_, Etat>) -> Resul
         plus_recent: false,
         erreur: None,
     };
-    let cherche = suivre(
-        &app,
-        "Vérification du pilote NVIDIA",
-        "interrogation du site de NVIDIA",
-        || chercher_le_dernier(&carte.nom, profil.portable(), profil.systeme.build),
-    );
+    let cherche = taches::suivre(&app, "Vérification du pilote NVIDIA", |tache| {
+        tache.en_grand();
+        tache.lecture_seule();
+        tache.sans_annulation();
+        tache.avancer(None, "interrogation du site de NVIDIA");
+        chercher_le_dernier(&carte.nom, profil.portable(), profil.systeme.build)
+    });
     match cherche {
         Ok(dernier) => {
             vue.plus_recent = installe
@@ -241,6 +241,9 @@ pub fn chercher_les_mises_a_jour_windows(
     etat: State<'_, Etat>,
 ) -> Result<Vec<MiseAJour>, String> {
     let tache = taches::commencer(&app, "Recherche des mises à jour Windows");
+    tache.en_grand();
+    tache.lecture_seule();
+    tache.sans_annulation();
     tache.avancer(None, "interrogation de Windows Update");
     let issue = windows_update::chercher();
     let ligne = match &issue {
@@ -301,6 +304,7 @@ pub fn installer_les_mises_a_jour_windows(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let tache = taches::commencer(&app, "Mises à jour Windows");
+    tache.en_grand();
     let issue = mener::<FaitWindows>(
         &app,
         MAJ_WINDOWS,
@@ -347,6 +351,9 @@ pub fn chercher_les_mises_a_jour_applis(
     etat: State<'_, Etat>,
 ) -> Result<winget::Recherche, String> {
     let tache = taches::commencer(&app, "Recherche des mises à jour d'applications");
+    tache.en_grand();
+    tache.lecture_seule();
+    tache.sans_annulation();
     tache.avancer(None, "interrogation de winget");
     let issue = winget::chercher();
     let ligne = match &issue {
@@ -392,6 +399,7 @@ pub fn installer_les_mises_a_jour_applis(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let tache = taches::commencer(&app, "Mises à jour d'applications");
+    tache.en_grand();
     let issue = mener::<FaitApplis>(
         &app,
         MAJ_APPLIS,

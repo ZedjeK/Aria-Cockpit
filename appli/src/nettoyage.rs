@@ -18,8 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::suivi::suivre;
-use crate::travaux::{self, mener};
+use crate::travaux::{self, aboutir, mener};
 
 /// Le plus d'éléments qu'une demande peut porter : il n'y en a que huit.
 const GENRES_MAX: usize = 16;
@@ -46,12 +45,13 @@ pub struct Analyse {
 #[tauri::command(async)]
 pub fn analyser_le_nettoyage(app: AppHandle) -> Result<Analyse, String> {
     let chemins = chemins()?;
-    let mut elements = suivre(
-        &app,
-        "Analyse du nettoyage",
-        "mesure de la place récupérable",
-        || Ok(analyser(&chemins, SystemTime::now())),
-    )?;
+    let mut elements = taches::suivre(&app, "Analyse du nettoyage", |tache| {
+        tache.en_grand();
+        tache.lecture_seule();
+        tache.sans_annulation();
+        tache.avancer(None, "mesure de la place récupérable");
+        Ok(analyser(&chemins, SystemTime::now()))
+    })?;
     for e in &mut elements {
         // Les dossiers de Windows ne se mesurent pas sans droits : « rien » n'y veut pas dire vide.
         if matches!(e.genre, Genre::Distribution | Genre::Plantages) && e.octets == Some(0) {
@@ -94,7 +94,9 @@ pub fn nettoyer_le_pc(app: AppHandle, etat: State<'_, Etat>, genres: Vec<Genre>)
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     let tache = taches::commencer(&app, "Nettoyage");
-    let resultats = nettoyer_les_deux_parts(&app, &chemins, &choisis, maintenant, &tache)?;
+    tache.en_grand();
+    let issue = nettoyer_les_deux_parts(&app, &chemins, &choisis, maintenant, &tache);
+    let (tache, resultats) = aboutir(tache, issue)?;
     let liberes: u64 = resultats.iter().map(|r| r.liberes).sum();
     for r in &resultats {
         let issue = r.erreur.as_deref().unwrap_or("fait");

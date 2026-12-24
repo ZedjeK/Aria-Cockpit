@@ -123,7 +123,8 @@ Si Windows ou ton antivirus bloque l'exe, voir « Si ça ne marche pas ».
 
 Pour signaler un problème : dans l'appli, page « Journal », bouton « Exporter le diagnostic ». Le texte copié (version,
 Windows, réglages, dernières lignes du journal) ne contient aucun secret, et le chemin de ton profil Windows y devient
-`%USERPROFILE%`. Relis-le avant de le coller dans le formulaire de bug du dépôt. L'appli n'envoie rien elle-même.
+`%USERPROFILE%`. Relis-le avant de le coller dans le formulaire de bug du dépôt : le journal ne nomme pas tes
+fichiers, mais un réglage ou un message d'erreur peut en citer un. L'appli n'envoie rien elle-même.
 
 ## Premiers pas
 
@@ -141,11 +142,13 @@ Ensuite, dans l'ordre :
    en une quarantaine de minutes sur une RTX 4080 SUPER.
 
 **Pendant une analyse ou une autre opération**, l'appli s'assombrit derrière une carte qui dit ce qui se fait, depuis
-combien de temps, et où elle en est quand elle le sait. Une opération de moins d'une seconde ne montre rien.
+combien de temps, et où elle en est quand elle le sait. Une opération de moins d'une seconde ne montre rien. La fenêtre
+se réduit et se déplace toujours ; la croix la range dans son icône, et l'opération continue.
 
 - **« Continuer en arrière-plan »**, ou Échap, rend l'appli sans rien arrêter.
 - **« Annuler »** n'apparaît que là où l'opération sait s'arrêter en route : les analyses et la recherche de la page
   Espace disque, le nettoyage, l'installation des mises à jour.
+- **Un échec** reste affiché en rouge, avec sa raison, jusqu'à « Fermer ».
 - L'assistant du Réglage GPU garde son propre écran.
 
 ## Mon PC et Diagnostic
@@ -910,8 +913,8 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 
 ## Limites à connaître
 
-- **Pendant une opération longue, les boutons réduire et fermer de la fenêtre sont derrière la carte.** Échap, ou
-  « Continuer en arrière-plan », les rend ; la fenêtre se déplace toujours par le haut.
+- **« Quitter Aria Cockpit » pendant une opération longue l'interrompt.** La carte conseille de garder l'appli ouverte,
+  sans empêcher de la quitter.
 - **L'exe n'est pas signé.** Windows SmartScreen peut afficher un avertissement au premier lancement. La signature par
   la SignPath Foundation est prévue ([docs/POLITIQUE-SIGNATURE.md](docs/POLITIQUE-SIGNATURE.md)) ; tant qu'elle n'est
   pas active, l'exe reste non signé.

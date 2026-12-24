@@ -18,7 +18,6 @@ use tauri::{AppHandle, State};
 
 use crate::droits::DeLInterface;
 use crate::mon_pc;
-use crate::suivi::suivre;
 
 /// Une seule modification du PC à la fois.
 pub(crate) static EN_COURS: Mutex<()> = Mutex::new(());
@@ -52,17 +51,16 @@ fn reglages_de(app: &AppHandle, etat: &Etat) -> Result<(Vec<Box<dyn Reglage>>, P
 #[tauri::command(async)]
 pub fn plan_des_reglages(app: AppHandle, etat: State<'_, Etat>) -> Result<Vec<Resume>, String> {
     let (reglages, _) = reglages_de(&app, &etat)?;
-    suivre(
-        &app,
-        "Lecture des réglages",
-        "comparaison avec ce qui est conseillé",
-        || {
-            Ok(moteur::planifier(&reglages, &DeLInterface::nouveau(&app))
-                .iter()
-                .map(Ligne::resume)
-                .collect())
-        },
-    )
+    taches::suivre(&app, "Lecture des réglages", |tache| {
+        tache.en_grand();
+        tache.lecture_seule();
+        tache.sans_annulation();
+        tache.avancer(None, "comparaison avec ce qui est conseillé");
+        Ok(moteur::planifier(&reglages, &DeLInterface::nouveau(&app))
+            .iter()
+            .map(Ligne::resume)
+            .collect())
+    })
 }
 
 /// Fait une modification : seule, suivie dans une tâche, notée au journal.
@@ -74,6 +72,8 @@ fn modifier(
 ) -> Bilan {
     let _seule = EN_COURS.lock().unwrap_or_else(PoisonError::into_inner);
     let tache = taches::commencer(app, libelle);
+    tache.en_grand();
+    tache.sans_annulation();
     let dossier = dossier(etat);
     let ordinateur = std::env::var("COMPUTERNAME").unwrap_or_default();
     let contexte = Contexte {
@@ -205,7 +205,10 @@ pub fn restaurer_la_sauvegarde(
 #[tauri::command(async)]
 pub fn creer_un_point_de_restauration(app: AppHandle, etat: State<'_, Etat>) -> Result<String, String> {
     let _seule = EN_COURS.lock().unwrap_or_else(PoisonError::into_inner);
-    suivre(&app, "Point de restauration", "Windows crée le point", || {
+    taches::suivre(&app, "Point de restauration", |tache| {
+        tache.en_grand();
+        tache.sans_annulation();
+        tache.avancer(None, "Windows crée le point");
         let (cree, message) =
             DeLInterface::nouveau(&app).point_de_restauration("Aria Cockpit - à la demande");
         journal::consigner(&etat.dossier, "restauration", &message);
