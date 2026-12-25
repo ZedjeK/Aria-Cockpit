@@ -25,7 +25,7 @@ aria-disque = { path = "../disque" }
 aria-pc = { path = "../pc" }
 # Les réglages : la seule partie qui modifie le PC.
 aria-reglages = { path = "../reglages" }
-aria-coeur = { git = "https://github.com/ZedjeK/Aria-Modele", tag = "v2.21.0", features = ["fenetre", "droits", "fichiers", "liens"] }
+aria-coeur = { git = "https://github.com/ZedjeK/Aria-Modele", tag = "v2.23.0", features = ["fenetre", "droits", "fichiers", "liens"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.12.7", features = ["tray-icon"] }
