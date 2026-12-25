@@ -34,6 +34,20 @@ pub fn plantage(incidents: &[Incident], dernier_releve: OffsetDateTime) -> bool 
         .any(|i| i.le <= dernier_releve || i.genre > Genre::ErreurDuPilote)
 }
 
+/// Le temps que le banc se montre et prenne le premier plan de lui-même.
+const PRISE_DU_PREMIER_PLAN: Duration = Duration::from_millis(1500);
+/// Ensuite, l'attente d'un clic de la personne ; sans clic, la mesure part et dira qu'elle était en arrière-plan.
+const ATTENTE_DU_CLIC: Duration = Duration::from_secs(30);
+
+/// Ce que l'appli peut dire à la personne pendant qu'une passe se prépare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Annonce {
+    /// Windows a refusé le premier plan au banc : un clic sur sa fenêtre le lui donne.
+    CliqueSurLeBanc,
+    /// La passe part, sa durée court.
+    Depart,
+}
+
 /// Ce qu'on demande au banc et combien de temps on relève.
 pub struct Mesure<'a> {
     /// Les options de la passe, sans `--banc`.
@@ -44,6 +58,8 @@ pub struct Mesure<'a> {
     pub avance: Duration,
     /// Durée relevée.
     pub duree: Duration,
+    /// Reçoit ce qu'il faut dire à la personne avant la passe.
+    pub annoncer: &'a dyn Fn(Annonce),
 }
 
 /// Ce qu'une passe a donné.
@@ -79,6 +95,10 @@ pub struct Banc {
     arguments: Vec<String>,
     session: Option<Session>,
     cache: bool,
+    /// Ce processus tient-il le premier plan ?
+    est_devant: fn(u32) -> bool,
+    prise: Duration,
+    attente: Duration,
 }
 
 impl Banc {
@@ -90,6 +110,9 @@ impl Banc {
             arguments,
             session: None,
             cache: false,
+            est_devant,
+            prise: PRISE_DU_PREMIER_PLAN,
+            attente: ATTENTE_DU_CLIC,
         }
     }
 
@@ -155,7 +178,7 @@ impl Banc {
         arret: &AtomicBool,
         progres: &mut dyn FnMut(u64),
     ) -> Mesuree {
-        if let Err(e) = self.demander(mesure) {
+        if let Err(e) = self.demander(mesure, arret) {
             self.arreter();
             return Mesuree {
                 rapport: Rapport::manquant(&format!("Le banc d'essai n'a pas pu démarrer : {e}")),
@@ -206,7 +229,7 @@ impl Banc {
         }
     }
 
-    fn demander(&mut self, mesure: &Mesure<'_>) -> std::io::Result<()> {
+    fn demander(&mut self, mesure: &Mesure<'_>, arret: &AtomicBool) -> std::io::Result<()> {
         // Un banc mort depuis la passe précédente est relancé.
         let mort = self
             .session
@@ -236,6 +259,23 @@ impl Banc {
             session.envoyer(&serde_json::json!({ "cacher": std::process::id() }))?;
             self.cache = true;
         }
+        if mesure.fenetre {
+            let prete = Instant::now();
+            let mut demande = false;
+            // Un rendu ne vaut qu'au premier plan : on l'attend avant de partir, on ne le reprend pas après.
+            while !(self.est_devant)(session.enfant.id())
+                && !arret.load(Ordering::Relaxed)
+                && matches!(session.enfant.try_wait(), Ok(None))
+                && prete.elapsed() < self.prise + self.attente
+            {
+                if !demande && prete.elapsed() >= self.prise {
+                    (mesure.annoncer)(Annonce::CliqueSurLeBanc);
+                    demande = true;
+                }
+                std::thread::sleep(PAS);
+            }
+        }
+        (mesure.annoncer)(Annonce::Depart);
         session.envoyer(&serde_json::json!({ "passe": mesure.options }))
     }
 }
@@ -257,6 +297,24 @@ impl Drop for Banc {
         let _ = enfant.kill();
         let _ = enfant.wait();
     }
+}
+
+/// La fenêtre au premier plan est-elle à ce processus ?
+#[cfg(windows)]
+fn est_devant(processus: u32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut devant = 0_u32;
+    // SAFETY : une variable locale à remplir ; une fenêtre disparue entre-temps la laisse à zéro.
+    #[allow(unsafe_code)]
+    unsafe {
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&raw mut devant))
+    };
+    devant == processus
+}
+
+#[cfg(not(windows))]
+fn est_devant(_processus: u32) -> bool {
+    true
 }
 
 /// Le banc peut prendre le premier plan : en arrière-plan, le pilote le bride et la mesure est faussée.
@@ -297,7 +355,10 @@ mod tests {
         let arguments = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
         let mut arguments: Vec<String> = arguments.map(str::to_owned).to_vec();
         arguments.push(script.to_string_lossy().into_owned());
-        Ok(Banc::nouveau(PathBuf::from("powershell.exe"), arguments))
+        let mut banc = Banc::nouveau(PathBuf::from("powershell.exe"), arguments);
+        // Il n'a pas de fenêtre : on le dit devant.
+        banc.est_devant = |_| true;
+        Ok(banc)
     }
 
     fn passe(banc: &mut Banc, arret: bool) -> Mesuree {
@@ -310,6 +371,7 @@ mod tests {
             fenetre,
             avance: Duration::ZERO,
             duree: Duration::from_secs(30),
+            annoncer: &|_| {},
         };
         let mut relever = || Echantillon {
             charge: Some(99),
@@ -353,6 +415,52 @@ mod tests {
             })
             .collect();
         assert_eq!(ordres, ["passe", "montrer", "passe", "passe", "cacher", "passe"]);
+    }
+
+    /// Joue une passe et rend ce qu'elle a annoncé, avec son rapport et sa durée.
+    fn annonces(banc: &mut Banc, fenetre: bool, arret: bool) -> (Vec<Annonce>, Rapport, Duration) {
+        let dites = std::cell::RefCell::new(Vec::new());
+        let mesure = Mesure {
+            options: &[],
+            fenetre,
+            avance: Duration::ZERO,
+            duree: Duration::from_secs(30),
+            annoncer: &|a| dites.borrow_mut().push(a),
+        };
+        let depart = Instant::now();
+        let vue = banc.mesurer(
+            &mesure,
+            &mut Echantillon::default,
+            &AtomicBool::new(arret),
+            &mut |_| {},
+        );
+        (dites.into_inner(), vue.rapport, depart.elapsed())
+    }
+
+    #[test]
+    fn un_rendu_refuse_au_premier_plan_demande_un_clic_puis_part_quand_meme() {
+        let dossier = tempfile::tempdir().unwrap();
+        let mut banc = faux_banc(dossier.path(), 0, "{\"statut\":\"terminé\"}").unwrap();
+        banc.est_devant = |_| false;
+        banc.prise = Duration::from_millis(200);
+        banc.attente = Duration::from_millis(600);
+        let (dites, rapport, duree) = annonces(&mut banc, true, false);
+        assert_eq!(dites, [Annonce::CliqueSurLeBanc, Annonce::Depart]);
+        assert!(rapport.termine() && duree >= Duration::from_millis(800));
+        // Un contrôle calcule sans fenêtre : rien à demander.
+        assert_eq!(annonces(&mut banc, false, false).0, [Annonce::Depart]);
+        // Au premier plan de lui-même : rien à demander non plus.
+        banc.est_devant = |_| true;
+        assert_eq!(annonces(&mut banc, true, false).0, [Annonce::Depart]);
+    }
+
+    #[test]
+    fn l_attente_du_clic_s_annule() {
+        let dossier = tempfile::tempdir().unwrap();
+        let mut banc = faux_banc(dossier.path(), 0, "{\"statut\":\"terminé\"}").unwrap();
+        banc.est_devant = |_| false;
+        let (_, rapport, duree) = annonces(&mut banc, true, true);
+        assert!(rapport.interrompu() && duree < Duration::from_secs(10));
     }
 
     #[test]
@@ -404,6 +512,7 @@ mod tests {
             fenetre: false,
             avance: Duration::from_secs(2),
             duree: Duration::from_secs(8),
+            annoncer: &|_| {},
         };
         let carte = aria_pc::carte_gpu::Carte::ouvrir().unwrap();
         for _ in 0..2 {

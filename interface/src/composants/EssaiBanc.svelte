@@ -38,7 +38,7 @@
   </p>
   <p class="discret">
     Ferme tes jeux et ton IA locale, puis ne touche à rien. Le dernier contrôle prend tout l’écran une vingtaine de
-    secondes ; Échap l’arrête.
+    secondes ; Échap l’arrête. Si tu étais sur une autre fenêtre, il te demande d’abord un clic.
     {#if surBatterie}Le PC est sur batterie : branche-le, sinon la carte est bridée.{/if}
   </p>
   <div class="actions">

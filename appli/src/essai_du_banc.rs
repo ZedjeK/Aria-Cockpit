@@ -12,7 +12,7 @@ use aria_pc::carte_gpu::Carte;
 use aria_reglages::assistant::deroule::{Execution, Passe};
 use aria_reglages::assistant::essai::{self, Bilan, Entete, Etape, Ligne, duree_totale};
 use aria_reglages::assistant::mesure::Echantillon;
-use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Banc, Mesure};
+use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Annonce, Banc, Mesure};
 use aria_reglages::gpu::{Gpu, Reglages};
 use aria_reglages::windows_gpu::CarteReelle;
 use serde::Serialize;
@@ -44,7 +44,8 @@ impl Drop for Bandeau {
     }
 }
 
-/// Joue une étape et relève la carte pendant ce temps. `faites` : les secondes des étapes d'avant.
+/// Joue une étape et relève la carte pendant ce temps. `faites` : les secondes des étapes d'avant ; `reprise` : un second
+/// passage, qui ne fait pas avancer la barre.
 fn jouer(
     app: &AppHandle,
     tache: &Tache,
@@ -52,19 +53,29 @@ fn jouer(
     carte: &Carte,
     (etape, passe): (Etape, Passe),
     faites: u32,
+    reprise: bool,
 ) -> Execution {
     let montrer = |secondes: u64| {
+        let secondes = if reprise { 0 } else { secondes };
         let part = (f64::from(faites) + secondes as f64) / f64::from(duree_totale());
-        tache.avancer(Some(part), etape.nom());
+        if reprise {
+            tache.avancer(Some(part), &format!("{} : second passage", etape.nom()));
+        } else {
+            tache.avancer(Some(part), etape.nom());
+        }
     };
     montrer(0);
     let secondes = u64::from(passe.secondes());
     let rendu = matches!(passe, Passe::Rendu { .. });
     let avance = if rendu { AVANCE_DU_BANC } else { Duration::ZERO };
-    let _bandeau = rendu.then(|| {
-        bandeau::mesure(bandeau::ESSAI, etape.nom(), avance.as_secs() + secondes, true);
-        Bandeau
-    });
+    let _bandeau = rendu.then_some(Bandeau);
+    let annoncer = |annonce: Annonce| match annonce {
+        _ if !rendu => {}
+        Annonce::CliqueSurLeBanc => bandeau::clic(),
+        Annonce::Depart => {
+            bandeau::mesure(bandeau::ESSAI, etape.nom(), avance.as_secs() + secondes, true);
+        }
+    };
     let options = passe.options();
     let debut = aria_pc::diagnostic::maintenant();
     let arret = AtomicBool::new(false);
@@ -86,6 +97,7 @@ fn jouer(
                 fenetre: rendu,
                 avance,
                 duree: Duration::from_secs(secondes),
+                annoncer: &annoncer,
             },
             &mut || Echantillon::de(carte.relever()),
             &arret,
@@ -128,16 +140,25 @@ fn parcourir(
             continue;
         }
         let passe = etape.passe(definition);
-        let execution = jouer(app, tache, &mut banc, carte, (etape, passe), faites);
+        let mut une_passe = |faites, reprise| {
+            let execution = jouer(app, tache, &mut banc, carte, (etape, passe), faites, reprise);
+            journal::consigner(
+                &etat.dossier,
+                "banc d'essai",
+                &assistant::resume_de_la_passe(&passe, &execution.rapport),
+            );
+            execution
+        };
+        let mut execution = une_passe(faites, false);
         faites += passe.secondes();
-        journal::consigner(
-            &etat.dossier,
-            "banc d'essai",
-            &assistant::resume_de_la_passe(&passe, &execution.rapport),
-        );
+        let mut ligne = essai::juger(etape, &execution);
+        if !tache.annulee() && essai::a_refaire(etape, &execution) {
+            let seconde = une_passe(faites, true);
+            ligne = essai::rejuger(&execution, &seconde);
+            execution = seconde;
+        }
         // « Annuler », ou Échap dans la fenêtre du banc.
         arrete = tache.annulee() || execution.rapport.interrompu();
-        let ligne = essai::juger(etape, &execution);
         if ligne.arrete_le_test() {
             coupe = Some("Pas fait : le pilote venait de s'arrêter.");
         } else if arrete {

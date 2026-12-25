@@ -20,7 +20,7 @@ use aria_reglages::assistant::ecran::{Choix, Ecran, Vue};
 use aria_reglages::assistant::equilibre::Equilibre;
 use aria_reglages::assistant::interruption::{self, Interruption};
 use aria_reglages::assistant::mesure::Echantillon;
-use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Banc, Mesure, plantage};
+use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Annonce, Banc, Mesure, plantage};
 use aria_reglages::assistant::paliers::Objectif;
 use aria_reglages::assistant::rapport::{Passage, nom_du_mode};
 use aria_reglages::fichiers;
@@ -265,7 +265,6 @@ impl Poste for PosteReel {
             Passe::Controle { .. } => Duration::ZERO,
         };
         let rendu = matches!(passe, Passe::Rendu { .. });
-        bandeau::mesure(bandeau::ASSISTANT, &etape, avance.as_secs() + secondes, rendu);
         let options = passe.options();
         let debut = aria_pc::diagnostic::maintenant();
         let releve = &self.releve;
@@ -275,6 +274,12 @@ impl Poste for PosteReel {
                 fenetre: rendu,
                 avance,
                 duree: Duration::from_secs(secondes),
+                annoncer: &|annonce| match annonce {
+                    Annonce::CliqueSurLeBanc => bandeau::clic(),
+                    Annonce::Depart => {
+                        bandeau::mesure(bandeau::ASSISTANT, &etape, avance.as_secs() + secondes, rendu);
+                    }
+                },
             },
             &mut || {
                 let echantillon = Echantillon::de(releve.relever());

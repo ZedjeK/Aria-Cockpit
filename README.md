@@ -447,11 +447,13 @@ mesures s'il travaille, et un réglage en cours d'essai pourrait le faire plante
 Sur un portable, branche-le sur secteur : sur batterie, la carte est bridée, et la page le signale.
 
 **Mesure faussée = mesure refaite.** Hors du premier plan, le pilote bride le banc (souvent à 30 FPS) : la carte tourne
-au ralenti, et tout ce qui en découle (plafond d'Équilibre, paliers, validation) serait faux. Le banc reprend le premier
-plan pendant sa chauffe, garde l'écran allumé, et note le temps passé en arrière-plan. Au-delà de 5 secondes ou de 2 %
-de la mesure (le plus grand des deux), ou si ses FPS restent collés à une limite alors que la carte n'est pas chargée à
-90 %, l'assistant ne juge rien et propose de recommencer la même mesure. Si le banc d'essai bute sur une limite d'images
-(V-Sync, limite du pilote), l'assistant refait la mesure à la définition supérieure pour charger la carte à fond.
+au ralenti, et tout ce qui en découle (plafond d'Équilibre, paliers, validation) serait faux. Windows refuse le premier
+plan au banc si tu te sers d'une autre fenêtre quand le rendu commence : le banc se montre alors par-dessus et te
+demande de cliquer, 30 secondes au plus, avant de mesurer. Il garde l'écran allumé, et note le temps passé en
+arrière-plan. Au-delà de 5 secondes ou de 2 % de la mesure (le plus grand des deux), ou si ses FPS restent collés à une
+limite alors que la carte n'est pas chargée à 90 %, l'assistant ne juge rien et propose de recommencer la même mesure.
+Si le banc d'essai bute sur une limite d'images (V-Sync, limite du pilote), l'assistant refait la mesure à la définition
+supérieure pour charger la carte à fond.
 
 Chaque mesure se fait **sur le banc d'essai** (voir plus bas), et seulement sur lui : même scène, même définition et
 mêmes contrôles d'un palier à l'autre et d'un mode à l'autre, donc des FPS qui se comparent et des verdicts qui ne
@@ -509,7 +511,9 @@ aucun écart. Les contrôles du banc s'ajoutent donc au rendu :
 par contrôle, et donne un rapport à copier, sans rien d'identifiant. Il ne change aucun réglage de la carte : il marche
 donc sans les droits administrateur, et même quand l'appli n'est pas installée. Il ne remplace pas la validation : un
 réglage qui passe ce test court peut encore planter en jeu. Il n'essaie pas non plus l'écriture des réglages, que seul
-l'assistant éprouve.
+l'assistant éprouve. Si le débit de la mémoire vidéo baisse, le contrôle se refait aussitôt : retrouvé, il écarte la
+chauffe de la carte ; resté bas, il est « à surveiller ». Un autre programme qui se sert de la carte peut suffire :
+ferme-le et refais le test avant de soupçonner la carte.
 
 Les trois modes :
 

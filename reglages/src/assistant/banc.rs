@@ -30,6 +30,8 @@ pub struct Stabilite {
     pub raisons: Vec<String>,
     pub pas_plus_rapide: bool,
     pub bande_passante_lecture_mediane_go_s: Option<f64>,
+    /// La même au début du contrôle, avant que la carte chauffe.
+    pub bande_passante_debut_go_s: Option<f64>,
     pub executions_calcul: u64,
     pub ecarts_calcul: u64,
     pub executions_tenseurs: u64,

@@ -5,8 +5,12 @@
 // dit ce qui le rend sûr.
 #![allow(unsafe_code)]
 
+use std::cell::Cell;
+
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
+use windows::Win32::Graphics::Gdi::{
+    BLACK_BRUSH, DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetStockObject, HBRUSH,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{
     ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, GetSystemPowerStatus, SYSTEM_POWER_STATUS,
@@ -16,10 +20,10 @@ use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetP
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    GetClientRect, GetForegroundWindow, GetSystemMetrics, IDC_ARROW, LoadCursorW, MSG, PM_REMOVE,
-    PeekMessageW, PostQuitMessage, RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SW_HIDE, SW_SHOW,
-    SetForegroundWindow, ShowWindow, TranslateMessage, WM_CLOSE, WM_KEYDOWN, WM_QUIT, WNDCLASSW,
-    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    GetClientRect, GetForegroundWindow, GetSystemMetrics, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW,
+    LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, RegisterClassW, SM_CXSCREEN, SM_CYSCREEN,
+    SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos, ShowWindow,
+    TranslateMessage, WM_CLOSE, WM_KEYDOWN, WM_QUIT, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, w};
 
@@ -35,6 +39,8 @@ pub struct Fenetre {
     pub largeur: u32,
     pub hauteur: u32,
     pub plein_ecran: bool,
+    /// Tenue par-dessus toutes les autres, le temps qu'un clic la mette au premier plan.
+    par_dessus: Cell<bool>,
 }
 
 /// L'état du PC qui peut fausser une mesure.
@@ -109,6 +115,9 @@ impl Fenetre {
             hInstance: module.into(),
             lpszClassName: CLASSE,
             hCursor: curseur,
+            // Noire tant que rien n'y est dessiné : elle peut attendre un clic avant la première image.
+            // SAFETY : un pinceau du système, qui ne se rend pas.
+            hbrBackground: HBRUSH(unsafe { GetStockObject(BLACK_BRUSH) }.0),
             ..Default::default()
         };
         // SAFETY : structure complète, nom de classe constant. Une classe déjà enregistrée n'empêche rien.
@@ -152,12 +161,17 @@ impl Fenetre {
                 .unwrap_or(0)
                 .max(1),
             plein_ecran,
+            par_dessus: Cell::new(false),
         })
     }
 
     /// Traite les messages en attente ; `false` si l'utilisateur demande l'arrêt.
     #[must_use]
     pub fn traiter_les_messages(&self) -> bool {
+        // Au premier plan, elle n'a plus à couvrir les autres : la personne garde la main sur ses fenêtres.
+        if self.par_dessus.get() && self.devant() {
+            self.tenir_par_dessus(false);
+        }
         let mut message = MSG::default();
         // SAFETY : boucle de messages du fil qui a créé la fenêtre.
         unsafe {
@@ -186,16 +200,41 @@ impl Fenetre {
 
     /// Retire la fenêtre, en laissant au processus `devant` le droit de passer devant.
     pub fn cacher(&self, devant: u32) {
+        if self.par_dessus.get() {
+            self.tenir_par_dessus(false);
+        }
         // SAFETY : un identifiant de processus ; Windows peut refuser, sans conséquence.
         let _ = unsafe { AllowSetForegroundWindow(devant) };
         // SAFETY : fenêtre valide.
         let _ = unsafe { ShowWindow(self.poignee, SW_HIDE) };
     }
 
+    /// Montre la fenêtre et la met devant. Windows le refuse quand la personne se sert d'une autre fenêtre : celle-ci
+    /// reste alors par-dessus, et un clic lui donne le premier plan.
     pub fn montrer(&self) {
         // SAFETY : fenêtre valide.
         let _ = unsafe { ShowWindow(self.poignee, SW_SHOW) };
         self.passer_devant();
+        if !self.devant() {
+            self.tenir_par_dessus(true);
+        }
+    }
+
+    fn tenir_par_dessus(&self, oui: bool) {
+        let rang = if oui { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        // SAFETY : fenêtre valide ; son rang seul change, sans prendre la main.
+        let _ = unsafe {
+            SetWindowPos(
+                self.poignee,
+                Some(rang),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )
+        };
+        self.par_dessus.set(oui);
     }
 }
 
