@@ -379,7 +379,7 @@ fn juger_le_rendu(execution: &Execution) -> Ligne {
             Etape::Rendu,
             Verdict::ASurveiller,
             format!(
-                "{images}, mais une autre fenêtre est restée devant : le pilote a pu brider le banc. Refais le test et \
+                "{images}, mais le banc n'était pas au premier plan : le pilote a pu le brider. Refais le test et \
                  clique sur l'écran si le banc te le demande."
             ),
         );

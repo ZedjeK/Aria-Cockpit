@@ -20,7 +20,7 @@ use aria_reglages::assistant::ecran::{Choix, Ecran, Vue};
 use aria_reglages::assistant::equilibre::Equilibre;
 use aria_reglages::assistant::interruption::{self, Interruption};
 use aria_reglages::assistant::mesure::Echantillon;
-use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Annonce, Banc, Mesure, plantage};
+use aria_reglages::assistant::mesurer::{AVANCE_DU_BANC, Annonce, Banc, Mesure, PREMIER_PLAN, plantage};
 use aria_reglages::assistant::paliers::Objectif;
 use aria_reglages::assistant::rapport::{Passage, nom_du_mode};
 use aria_reglages::fichiers;
@@ -152,6 +152,9 @@ pub(crate) fn resume_de_la_passe(passe: &Passe, rapport: &Rapport) -> String {
         if rendu.plafond.is_some() {
             ligne.push_str(", images plafonnées");
         }
+    }
+    if let Some(premier_plan) = rapport.remarques.iter().find(|r| r.starts_with(PREMIER_PLAN)) {
+        ligne.push_str(&format!(" ; {premier_plan}"));
     }
     if let Some(erreur) = rapport.erreurs.first() {
         ligne.push_str(&format!(" ({erreur})"));
@@ -793,6 +796,10 @@ mod tests {
                 plafond: Some("G-SYNC".to_owned()),
                 ..PasseDuBanc::default()
             }],
+            remarques: vec![
+                "Autre remarque.".to_owned(),
+                "Premier plan : pris par le banc.".to_owned(),
+            ],
             ..Rapport::default()
         };
         let rendu = Passe::Rendu {
@@ -801,7 +808,8 @@ mod tests {
         };
         assert_eq!(
             resume_de_la_passe(&rendu, &rapport),
-            "banc --qualite ultra --def 1440 --duree 185 : terminé, 136.9 FPS, 42 s en arrière-plan, images plafonnées"
+            "banc --qualite ultra --def 1440 --duree 185 : terminé, 136.9 FPS, 42 s en arrière-plan, images plafonnées \
+             ; Premier plan : pris par le banc."
         );
         let controle = Passe::Controle {
             controle: Controle::Calcul,
