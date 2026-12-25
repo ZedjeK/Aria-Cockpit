@@ -33,6 +33,7 @@
     "allow-interruption-de-l-assistant",
     "allow-reprendre-apres-interruption",
     "allow-repondre-a-l-assistant",
+    "allow-tester-le-banc",
     "allow-exporter-la-fiche",
     "allow-mesurer-la-carte",
     "allow-redemarrer-dans-le-bios",

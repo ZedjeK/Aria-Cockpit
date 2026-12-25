@@ -11,6 +11,7 @@ mod console;
 mod deverrouillage;
 mod droits;
 mod espace;
+mod essai_du_banc;
 mod mises_a_jour;
 mod mon_pc;
 mod nettoyage;
@@ -138,6 +139,7 @@ fn main() -> ExitCode {
             assistant::interruption_de_l_assistant,
             assistant::reprendre_apres_interruption,
             assistant::repondre_a_l_assistant,
+            essai_du_banc::tester_le_banc,
             espace::analyser_l_espace,
             espace::contenu_du_dossier,
             espace::derniere_analyse_de_l_espace,
@@ -198,7 +200,7 @@ fn main() -> ExitCode {
     // Les pages que l'appli ouvre dans le navigateur, sur clic (docs/FICHE.md, « Connexions sortantes »).
     .liens(mises_a_jour::HOTES_DES_LIENS)
     .menu_icone(MENU_ICONE)
-    .empecher_mise_a_jour(|_| assistant::en_cours().then(|| "l'assistant travaille sur la carte".to_owned()))
+    .empecher_mise_a_jour(|_| assistant::occupation())
     .elevee_en_permanence()
     // À la désinstallation : la tâche planifiée que l'appli a posée pour le réglage GPU (le socle retire le reste).
     .a_la_desinstallation("Tâche « Profil GPU »", droits::retirer_la_tache_gpu)
