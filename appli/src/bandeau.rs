@@ -34,6 +34,16 @@ fn montrer(nouveau: Affichage) {
 pub const ASSISTANT: &str = "Assistant en cours : ne touche à rien";
 pub const ESSAI: &str = "Test du banc d'essai : ne touche à rien";
 
+/// Windows a refusé le premier plan au banc : un clic le lui donne, et la mesure part.
+pub fn clic() {
+    montrer(Affichage {
+        titre: "Clique sur cet écran pour lancer la mesure",
+        detail: "Tu te servais d'une autre fenêtre : le banc doit passer devant elle".to_owned(),
+        fin: None,
+        sauf_devant_l_appli: false,
+    });
+}
+
 /// Une mesure commence : l'étape et sa durée. Hors rendu, la page de l'appli dit déjà tout : le bandeau ne sert qu'à
 /// qui regarde ailleurs.
 pub fn mesure(titre: &'static str, etape: &str, secondes: u64, rendu: bool) {

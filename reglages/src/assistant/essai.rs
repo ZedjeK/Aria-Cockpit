@@ -213,6 +213,61 @@ pub fn juger(etape: Etape, execution: &Execution) -> Ligne {
     ligne
 }
 
+/// Sous cette part du débit de départ, la mémoire vidéo n'a pas retrouvé sa vitesse : le seuil du banc.
+const DEBIT_RETROUVE: f64 = 0.97;
+
+/// Un débit en baisse vient de la chauffe, ou d'un autre programme qui se sert de la carte : un second passage, joué
+/// aussitôt, les départage.
+#[must_use]
+pub fn a_refaire(etape: Etape, execution: &Execution) -> bool {
+    etape == Etape::Memoire
+        && juger(etape, execution).verdict == Verdict::ASurveiller
+        && debit_au_depart(execution).is_some()
+}
+
+fn debit_au_depart(execution: &Execution) -> Option<f64> {
+    execution.rapport.stabilite.as_ref()?.bande_passante_debut_go_s
+}
+
+/// Juge la mémoire vidéo sur ses deux passages. Une carte encore chaude qui retrouve son débit de départ n'a pas de
+/// défaut ; un débit qui reste bas se signale, même s'il ne baisse plus.
+#[must_use]
+pub fn rejuger(premiere: &Execution, seconde: &Execution) -> Ligne {
+    let avant = juger(Etape::Memoire, premiere);
+    let mut ligne = juger(Etape::Memoire, seconde);
+    if ligne.verdict == Verdict::NonTeste {
+        return avant;
+    }
+    let maintenant = seconde
+        .rapport
+        .stabilite
+        .as_ref()
+        .and_then(|s| s.bande_passante_lecture_mediane_go_s);
+    if ligne.verdict == Verdict::Reussi
+        && let (Some(depart), Some(maintenant)) = (debit_au_depart(premiere), maintenant)
+    {
+        if maintenant >= depart * DEBIT_RETROUVE {
+            ligne.detail.push_str(
+                " Une baisse au premier passage a disparu au second : un autre programme a pu se servir de la carte.",
+            );
+        } else {
+            let mots = format!(
+                "Débit resté plus bas qu'au départ au second passage : {depart:.0} Go/s, puis {maintenant:.0} Go/s. Un \
+                 autre programme qui se sert de la carte peut suffire ; sinon, signe possible d'erreurs corrigées par \
+                 renvoi (GDDR6X)."
+            );
+            ligne = Ligne {
+                complements: ligne.complements,
+                ..Ligne::nouvelle(Etape::Memoire, Verdict::ASurveiller, mots)
+            };
+        }
+    }
+    ligne
+        .complements
+        .push(format!("Premier passage : {}", avant.detail));
+    ligne
+}
+
 fn juger_le_rapport(etape: Etape, execution: &Execution) -> Ligne {
     let rapport = &execution.rapport;
     let premiere_erreur = rapport.erreurs.first().cloned();
@@ -323,7 +378,10 @@ fn juger_le_rendu(execution: &Execution) -> Ligne {
         return Ligne::nouvelle(
             Etape::Rendu,
             Verdict::ASurveiller,
-            format!("{images}, mais une autre fenêtre est passée devant : le pilote a pu brider le banc."),
+            format!(
+                "{images}, mais une autre fenêtre est restée devant : le pilote a pu brider le banc. Refais le test et \
+                 clique sur l'écran si le banc te le demande."
+            ),
         );
     }
     Ligne::nouvelle(
@@ -681,6 +739,45 @@ mod tests {
         );
         assert_eq!(ligne.verdict, Verdict::NonTeste);
         assert_eq!(Bilan::de(vec![ligne], false).conclusion, Conclusion::Reussi);
+    }
+
+    #[test]
+    fn une_baisse_de_la_memoire_se_confirme_par_un_second_passage() {
+        let passage = |statut: &str, depart: f64, debit: f64| {
+            controle(Stabilite {
+                avertissements: vec!["Bande passante en baisse".to_owned()],
+                bande_passante_debut_go_s: Some(depart),
+                bande_passante_lecture_mediane_go_s: Some(debit),
+                ..stabilite(statut)
+            })
+        };
+        // Les débits relevés au bac le 25 décembre 2026, un autre programme occupant la carte.
+        let premier = passage("attention", 597.0, 520.0);
+        assert!(a_refaire(Etape::Memoire, &premier));
+        assert!(!a_refaire(Etape::Calcul, &premier));
+        assert!(!a_refaire(Etape::Memoire, &passage("reussi", 597.0, 597.0)));
+
+        let retrouve = rejuger(&premier, &passage("reussi", 611.0, 611.0));
+        assert_eq!(retrouve.verdict, Verdict::Reussi);
+        assert!(retrouve.detail.contains("a disparu au second"));
+        assert!(
+            retrouve
+                .complements
+                .iter()
+                .any(|c| c.starts_with("Premier passage : "))
+        );
+
+        // Chaude dès le départ, la carte ne baisse plus, mais reste lente : cela ne passe pas pour un succès.
+        let reste_lent = rejuger(&premier, &passage("reussi", 460.0, 455.0));
+        assert_eq!(reste_lent.verdict, Verdict::ASurveiller);
+        assert!(reste_lent.detail.contains("597 Go/s, puis 455 Go/s"));
+
+        let encore = rejuger(&premier, &passage("attention", 600.0, 540.0));
+        assert_eq!(encore.verdict, Verdict::ASurveiller);
+
+        let mut arrete = passage("reussi", 611.0, 611.0);
+        "interrompu".clone_into(&mut arrete.rapport.statut);
+        assert_eq!(rejuger(&premier, &arrete).verdict, Verdict::ASurveiller);
     }
 
     #[test]

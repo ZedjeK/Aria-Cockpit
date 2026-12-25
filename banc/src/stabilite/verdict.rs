@@ -319,7 +319,7 @@ impl Stabilite {
                 && fin < debut * 0.97
             {
                 avertissements.push(format!(
-                    "Bande passante en baisse en chauffant : {debut:.0} Go/s au début, {fin:.0} Go/s à la fin (−{:.0} %). Signe possible d'erreurs corrigées par renvoi (GDDR6X).",
+                    "Bande passante en baisse pendant le contrôle : {debut:.0} Go/s au début, {fin:.0} Go/s à la fin (−{:.0} %). Un autre programme qui se sert de la carte peut suffire ; sinon, signe possible d'erreurs corrigées par renvoi (GDDR6X).",
                     (1.0 - fin / debut) * 100.0
                 ));
             }

@@ -37,6 +37,11 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
   - dans une petite fenêtre, le titre et les boutons d'un dialogue restent en vue ;
   - un fichier restauré depuis le Journal n'y laisse plus son nom ni son dossier.
 
+### Corrigé
+
+- Réglage GPU : si tu te sers d'une autre fenêtre quand le rendu 3D commence, le banc d'essai se montre par-dessus et te
+  demande un clic avant de mesurer. Il mesurait jusqu'ici derrière elle, et l'assistant refusait la mesure.
+
 ## 0.32.0
 
 ### Modifié
