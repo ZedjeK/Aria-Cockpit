@@ -22,6 +22,9 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 - Un écran « en cours » : pendant une analyse, une recherche, un nettoyage ou une autre opération longue, l'appli
   s'assombrit derrière une carte qui dit ce qui se fait et depuis combien de temps. « Continuer en arrière-plan », ou
   Échap, rend l'appli sans rien arrêter. Un échec reste affiché avec sa raison jusqu'à « Fermer ».
+- Réglage GPU : « Tester le banc d'essai », sur l'onglet Assistant, joue en environ deux minutes les contrôles de
+  l'assistant sans changer aucun réglage de la carte, même quand l'appli n'est pas installée. Il dit si un problème vient
+  du banc, du pilote ou du réglage de la carte, et donne un rapport à copier.
 
 ### Modifié
 

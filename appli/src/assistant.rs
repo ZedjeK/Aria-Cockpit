@@ -37,6 +37,8 @@ use crate::bandeau;
 /// Ce que la page et le fil du déroulé se partagent.
 struct Partage {
     en_cours: bool,
+    /// Le banc sert à son test (`essai_du_banc`) : l'assistant ne peut pas le prendre.
+    essai: bool,
     /// Change à chaque écran : une réponse à un écran dépassé ne compte pas.
     numero: u64,
     ecran: Option<Ecran>,
@@ -59,6 +61,7 @@ pub struct Direct {
 
 static PARTAGE: Mutex<Partage> = Mutex::new(Partage {
     en_cours: false,
+    essai: false,
     numero: 0,
     ecran: None,
     progres: None,
@@ -78,16 +81,56 @@ pub fn en_cours() -> bool {
     partage().en_cours
 }
 
-/// Pendant l'assistant, rien d'autre ne règle le PC.
+const ESSAI_EN_COURS: &str = "Le banc d'essai est en cours de test : attends la fin, ou annule-le.";
+
+/// Pendant l'assistant ou le test du banc d'essai, rien d'autre ne règle le PC.
 ///
 /// # Errors
-/// L'assistant travaille.
+/// L'assistant travaille, ou le banc d'essai se teste.
 pub fn libre() -> Result<(), String> {
-    if en_cours() {
+    let p = partage();
+    if p.en_cours {
         Err("L'assistant travaille sur la carte : termine-le ou abandonne-le d'abord.".to_owned())
+    } else if p.essai {
+        Err(ESSAI_EN_COURS.to_owned())
     } else {
         Ok(())
     }
+}
+
+/// Ce qui empêche une mise à jour de l'appli, en quelques mots.
+pub fn occupation() -> Option<String> {
+    let p = partage();
+    if p.en_cours {
+        Some("l'assistant travaille sur la carte".to_owned())
+    } else {
+        p.essai.then(|| "le banc d'essai se teste".to_owned())
+    }
+}
+
+/// Le banc d'essai est gardé pour son test, tant que ceci vit.
+pub(crate) struct Essai(());
+
+impl Drop for Essai {
+    fn drop(&mut self) {
+        partage().essai = false;
+    }
+}
+
+/// Garde le banc d'essai pour son test.
+///
+/// # Errors
+/// L'assistant travaille, ou un test tourne déjà.
+pub(crate) fn garder_pour_un_essai() -> Result<Essai, String> {
+    let mut p = partage();
+    if p.en_cours {
+        return Err("L'assistant travaille sur la carte : termine-le ou abandonne-le d'abord.".to_owned());
+    }
+    if p.essai {
+        return Err(ESSAI_EN_COURS.to_owned());
+    }
+    p.essai = true;
+    Ok(Essai(()))
 }
 
 fn montrer_l_ecran(ecran: Ecran, progres: Option<(u64, u64)>) -> u64 {
@@ -99,7 +142,7 @@ fn montrer_l_ecran(ecran: Ecran, progres: Option<(u64, u64)>) -> u64 {
 }
 
 /// Ce que le journal garde d'une passe du banc, pour comprendre après coup ce que l'assistant a vu.
-fn resume_de_la_passe(passe: &Passe, rapport: &Rapport) -> String {
+pub(crate) fn resume_de_la_passe(passe: &Passe, rapport: &Rapport) -> String {
     let mut ligne = format!("banc {} : {}", passe.options().join(" "), rapport.statut);
     if let Some(rendu) = rapport.passe() {
         ligne.push_str(&format!(
@@ -114,6 +157,40 @@ fn resume_de_la_passe(passe: &Passe, rapport: &Rapport) -> String {
         ligne.push_str(&format!(" ({erreur})"));
     }
     ligne
+}
+
+/// Le banc d'essai du même exe, en attente de ses passes.
+pub(crate) fn banc() -> Result<Banc, String> {
+    Ok(Banc::nouveau(
+        std::env::current_exe().map_err(|e| e.to_string())?,
+        ["--banc", "--serveur"].map(str::to_owned).to_vec(),
+    ))
+}
+
+/// Retire la fenêtre du banc et remet celle de l'appli devant.
+pub(crate) fn rendre_l_ecran(app: &AppHandle, banc: &mut Banc) {
+    banc.cacher(std::process::id());
+    // Le temps que le banc se retire et nous laisse la main.
+    std::thread::sleep(Duration::from_millis(200));
+    if let Some(fenetre) = app.get_webview_window("principale") {
+        // Sans le droit de passer devant, le signal fait clignoter la barre des tâches.
+        let _ = fenetre.set_focus();
+    }
+}
+
+/// La définition du rendu, d'après l'écran principal.
+pub(crate) fn definition_de_l_ecran(app: &AppHandle) -> u32 {
+    let hauteur = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map_or(1080, |m| m.size().height);
+    definition_pour(hauteur)
+}
+
+/// Les incidents du pilote que Windows a notés depuis `debut`.
+pub(crate) fn incidents_notes_depuis(debut: OffsetDateTime) -> Vec<Incident> {
+    incidents::lire(1).into_iter().filter(|i| i.le >= debut).collect()
 }
 
 struct PosteReel {
@@ -135,13 +212,7 @@ impl PosteReel {
     /// est souvent ailleurs, le banc d'essai venant de lui prendre l'écran.
     /// La page de l'assistant repasse devant, après un rendu ou avant une question.
     fn montrer_la_page(&mut self) {
-        self.banc.cacher(std::process::id());
-        // Le temps que le banc se retire et nous laisse la main.
-        std::thread::sleep(Duration::from_millis(200));
-        if let Some(fenetre) = self.app.get_webview_window("principale") {
-            // Sans le droit de passer devant, le signal fait clignoter la barre des tâches.
-            let _ = fenetre.set_focus();
-        }
+        rendre_l_ecran(&self.app, &mut self.banc);
     }
 
     fn signaler(&self, ecran: &Ecran) {
@@ -194,7 +265,7 @@ impl Poste for PosteReel {
             Passe::Controle { .. } => Duration::ZERO,
         };
         let rendu = matches!(passe, Passe::Rendu { .. });
-        bandeau::mesure(&etape, avance.as_secs() + secondes, rendu);
+        bandeau::mesure(bandeau::ASSISTANT, &etape, avance.as_secs() + secondes, rendu);
         let options = passe.options();
         let debut = aria_pc::diagnostic::maintenant();
         let releve = &self.releve;
@@ -290,7 +361,7 @@ impl Poste for PosteReel {
     }
 
     fn incidents_depuis(&mut self, debut: OffsetDateTime) -> Vec<Incident> {
-        incidents::lire(1).into_iter().filter(|i| i.le >= debut).collect()
+        incidents_notes_depuis(debut)
     }
 
     fn garder_equilibre(&mut self, equilibre: &Equilibre) -> Result<(), String> {
@@ -481,13 +552,16 @@ pub struct VueAssistant {
     pub equilibre: Option<EquilibreVu>,
     pub carte: CarteVue,
     pub sur_batterie: bool,
+    /// Une carte NVIDIA répond : le banc d'essai peut se tester, même sans installer l'appli.
+    pub banc_possible: bool,
 }
 
 /// La carte, si l'assistant peut s'en servir.
 fn carte_utilisable() -> Result<CarteReelle, String> {
     let carte = CarteReelle::ouvrir()
         .ok_or("Aucune carte NVIDIA réglable : il faut une carte récente avec son pilote installé.")?;
-    // L'exe publié tourne en administrateur et se relance pour le banc d'essai : seulement depuis Program Files.
+    // Chaque palier s'écrit sur la carte par le processus élevé, qui ne travaille que depuis Program Files (socle,
+    // décision 0018) : ailleurs, un programme sans droits pourrait remplacer l'exe et prendre les siens.
     if !cfg!(debug_assertions) {
         carte
             .tache_possible()
@@ -543,12 +617,14 @@ pub fn etat_de_l_assistant(etat: State<'_, Etat>) -> VueAssistant {
             equilibre: None,
             carte: CarteVue::default(),
             sur_batterie: false,
+            banc_possible: false,
         }
     };
     if vue.en_cours {
         return vue;
     }
     vue.sur_batterie = aria_pc::inventaire::sur_batterie();
+    vue.banc_possible = Carte::ouvrir().is_some();
     match carte_utilisable() {
         Ok(carte) => {
             if let Some(limites) = carte.limites() {
@@ -587,26 +663,18 @@ fn preparer(app: &AppHandle, dossier: Dossier) -> Result<(Contexte, PosteReel), 
         );
     }
     let identite = carte.identite();
-    let hauteur = app
-        .primary_monitor()
-        .ok()
-        .flatten()
-        .map_or(1080, |m| m.size().height);
     let contexte = Contexte {
         limites,
         avant: reglages.lire()?,
         reglage_d_aria: reglages.origine().is_some(),
         equilibre: Equilibre::charger(&donnees, &identite),
-        definition: definition_pour(hauteur),
+        definition: definition_de_l_ecran(app),
         demarrage_possible: carte.tache_possible().is_ok(),
         identite,
     };
     let poste = PosteReel {
         app: app.clone(),
-        banc: Banc::nouveau(
-            std::env::current_exe().map_err(|e| e.to_string())?,
-            ["--banc", "--serveur"].map(str::to_owned).to_vec(),
-        ),
+        banc: banc()?,
         journal: dossier,
         donnees,
         carte,
@@ -628,6 +696,9 @@ pub fn commencer_l_assistant(app: AppHandle, etat: State<'_, Etat>, objectif: St
         let mut p = partage();
         if p.en_cours {
             return Err("L'assistant travaille déjà.".to_owned());
+        }
+        if p.essai {
+            return Err(ESSAI_EN_COURS.to_owned());
         }
         p.en_cours = true;
         p.ecran = None;
@@ -696,6 +767,16 @@ mod tests {
     use aria_reglages::assistant::banc::{Controle, Passe as PasseDuBanc};
 
     use super::*;
+
+    #[test]
+    fn le_banc_ne_sert_qu_a_un_test_a_la_fois() {
+        let essai = garder_pour_un_essai().unwrap();
+        assert!(garder_pour_un_essai().is_err());
+        assert!(libre().unwrap_err().contains("banc d'essai"));
+        assert!(occupation().is_some());
+        drop(essai);
+        assert!(libre().is_ok() && occupation().is_none());
+    }
 
     #[test]
     fn le_journal_dit_ce_que_le_banc_a_vu() {

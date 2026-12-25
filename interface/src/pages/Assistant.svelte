@@ -16,6 +16,7 @@
     type VueAssistant,
   } from '../api';
   import Bulle, { type Case, type Ton } from '../composants/Bulle.svelte';
+  import EssaiBanc from '../composants/EssaiBanc.svelte';
   import { interruption } from '../interruption.svelte';
 
   /** Entre deux lectures pendant que l'assistant travaille, en millisecondes. */
@@ -337,6 +338,7 @@
   </div>
 {:else if vue.indisponible !== null}
   <Bulle ton="alerte" genre="Indisponible" titre={vue.indisponible} />
+  {#if vue.bancPossible}<EssaiBanc surBatterie={vue.surBatterie} />{/if}
 {:else}
   <Bulle ton="info" genre="Avant de commencer" cases={AVANT} />
   {#if vue.surBatterie}
@@ -364,6 +366,7 @@
       </div>
     </Panneau>
   {/each}
+  {#if vue.bancPossible}<EssaiBanc surBatterie={vue.surBatterie} />{/if}
 {/if}
 
 {#snippet choix(ecran: Ecran)}

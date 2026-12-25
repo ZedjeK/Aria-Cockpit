@@ -31,11 +31,14 @@ fn montrer(nouveau: Affichage) {
     }
 }
 
+pub const ASSISTANT: &str = "Assistant en cours : ne touche à rien";
+pub const ESSAI: &str = "Test du banc d'essai : ne touche à rien";
+
 /// Une mesure commence : l'étape et sa durée. Hors rendu, la page de l'appli dit déjà tout : le bandeau ne sert qu'à
 /// qui regarde ailleurs.
-pub fn mesure(etape: &str, secondes: u64, rendu: bool) {
+pub fn mesure(titre: &'static str, etape: &str, secondes: u64, rendu: bool) {
     montrer(Affichage {
-        titre: "Assistant en cours : ne touche à rien",
+        titre,
         detail: etape.to_owned(),
         fin: Some(Instant::now() + Duration::from_secs(secondes)),
         sauf_devant_l_appli: !rendu,

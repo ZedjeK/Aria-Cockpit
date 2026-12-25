@@ -250,6 +250,8 @@ export interface VueAssistant {
   equilibre: { debloque: boolean; texte: string } | null;
   carte: { sansPlafond: boolean; puissanceMaxW: number; puissanceUsineW: number };
   surBatterie: boolean;
+  /** Une carte NVIDIA répond : le banc d'essai peut se tester, même sans installer l'appli. */
+  bancPossible: boolean;
 }
 
 export const etatDeLAssistant = (): Promise<VueAssistant> => invoke<VueAssistant>('etat_de_l_assistant');
@@ -259,6 +261,27 @@ export const commencerLAssistant = (objectif: Objectif): Promise<void> =>
 
 export const repondreALAssistant = (numero: number, choix: Choix): Promise<void> =>
   invoke<void>('repondre_a_l_assistant', { numero, choix });
+
+/** Un contrôle du test du banc d'essai. */
+export interface LigneEssai {
+  nom: string;
+  verdict: 'reussi' | 'aSurveiller' | 'nonTeste' | 'carteInstable' | 'piloteArrete' | 'bancEnPanne';
+  /** Le verdict en toutes lettres. */
+  libelle: string;
+  detail: string;
+}
+
+export interface EssaiDuBanc {
+  conclusion: 'reussi' | 'aSurveiller' | 'arrete' | 'carte' | 'pilote' | 'banc';
+  titre: string;
+  explication: string;
+  lignes: LigneEssai[];
+  /** Le texte à copier, sans rien d'identifiant. */
+  rapport: string;
+}
+
+/** Joue les contrôles du banc d'essai, en court, sans toucher aux réglages de la carte. */
+export const testerLeBanc = (): Promise<EssaiDuBanc> => invoke<EssaiDuBanc>('tester_le_banc');
 
 export const arreterLaMesure = (): Promise<void> => invoke<void>('arreter_la_mesure');
 

@@ -147,7 +147,7 @@ se réduit et se déplace toujours ; la croix la range dans son icône, et l'op�
 
 - **« Continuer en arrière-plan »**, ou Échap, rend l'appli sans rien arrêter.
 - **« Annuler »** n'apparaît que là où l'opération sait s'arrêter en route : les analyses et la recherche de la page
-  Espace disque, le nettoyage, l'installation des mises à jour.
+  Espace disque, le nettoyage, l'installation des mises à jour, le test du banc d'essai.
 - **Un échec** reste affiché en rouge, avec sa raison, jusqu'à « Fermer ».
 - L'assistant du Réglage GPU garde son propre écran.
 
@@ -503,6 +503,13 @@ aucun écart. Les contrôles du banc s'ajoutent donc au rendu :
   (bande passante, passes, erreurs).
 
 Échap ou « Arrêter la mesure » pendant un contrôle : le palier n'est pas jugé, l'assistant propose de le refaire.
+
+**Tester le banc d'essai** : sur l'onglet Assistant, un bouton joue ces contrôles en court, puis un rendu 3D en plein
+écran, en environ deux minutes. Il dit si un problème vient du banc, du pilote ou du réglage actuel de ta carte, contrôle
+par contrôle, et donne un rapport à copier, sans rien d'identifiant. Il ne change aucun réglage de la carte : il marche
+donc sans les droits administrateur, et même quand l'appli n'est pas installée. Il ne remplace pas la validation : un
+réglage qui passe ce test court peut encore planter en jeu. Il n'essaie pas non plus l'écriture des réglages, que seul
+l'assistant éprouve.
 
 Les trois modes :
 
@@ -948,9 +955,9 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
   aucune empreinte n'est vérifiée (c'est la mise à jour intégrée qui contrôle le SHA-256). Les fichiers installés n'ont
   plus la marque « téléchargé depuis Internet », puisque tu as lancé l'exe et accepté l'installation.
 - **Les mises à jour d'Aria Cockpit ne s'installent jamais seules.** Il faut un clic pour télécharger, un second pour
-  installer. L'assistant du Réglage GPU en cours les refuse. La relance d'une mise à jour ferme l'appli : la courbe de
-  ventilation s'arrête et le pilote NVIDIA reprend la main ; elle ne repart seule que si « Relancer la courbe à chaque
-  ouverture » est cochée.
+  installer. L'assistant du Réglage GPU en cours, ou le test du banc d'essai, les refuse. La relance d'une mise à jour
+  ferme l'appli : la courbe de ventilation s'arrête et le pilote NVIDIA reprend la main ; elle ne repart seule que si
+  « Relancer la courbe à chaque ouverture » est cochée.
 - **La limite de charge de la batterie n'est écrite que sur les portables Dell et HP**, et ce réglage n'a pas été essayé
   sur un vrai portable. Pour ASUS, Lenovo et les autres, le diagnostic donne seulement une note : c'est toi qui
   l'actives chez le fabricant. Avec un mot de passe du BIOS, même Dell et HP ne sont pas réglés.

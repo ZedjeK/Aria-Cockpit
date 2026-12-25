@@ -41,6 +41,7 @@ const COMMANDES_APPLI: &[&str] = &[
     "interruption_de_l_assistant",
     "reprendre_apres_interruption",
     "repondre_a_l_assistant",
+    "tester_le_banc",
     "exporter_la_fiche",
     "mesurer_la_carte",
     "redemarrer_dans_le_bios",
