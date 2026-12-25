@@ -34,10 +34,15 @@ pub fn plantage(incidents: &[Incident], dernier_releve: OffsetDateTime) -> bool 
         .any(|i| i.le <= dernier_releve || i.genre > Genre::ErreurDuPilote)
 }
 
-/// Le temps que le banc se montre et prenne le premier plan de lui-même.
+/// Le temps que le banc se montre et prenne le premier plan de lui-même ; ensuite, l'appli le lui donne.
+const PRISE_PAR_LE_BANC: Duration = Duration::from_millis(600);
+/// Le temps, depuis la demande, que l'un des deux y arrive avant de demander un clic.
 const PRISE_DU_PREMIER_PLAN: Duration = Duration::from_millis(1500);
 /// Ensuite, l'attente d'un clic de la personne ; sans clic, la mesure part et dira qu'elle était en arrière-plan.
 const ATTENTE_DU_CLIC: Duration = Duration::from_secs(30);
+
+/// Le début de la remarque qui dit comment le banc a eu le premier plan.
+pub const PREMIER_PLAN: &str = "Premier plan : ";
 
 /// Ce que l'appli peut dire à la personne pendant qu'une passe se prépare.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +102,10 @@ pub struct Banc {
     cache: bool,
     /// Ce processus tient-il le premier plan ?
     est_devant: fn(u32) -> bool,
+    /// Laisse ce processus passer devant ; faux si Windows ne nous laisse pas céder ce droit.
+    ceder: fn(u32) -> bool,
+    /// Met la fenêtre de ce processus au premier plan, si l'appli l'occupe.
+    donner: fn(u32),
     prise: Duration,
     attente: Duration,
 }
@@ -111,6 +120,8 @@ impl Banc {
             session: None,
             cache: false,
             est_devant,
+            ceder: laisser_au_premier_plan,
+            donner: donner_le_premier_plan,
             prise: PRISE_DU_PREMIER_PLAN,
             attente: ATTENTE_DU_CLIC,
         }
@@ -178,21 +189,24 @@ impl Banc {
         arret: &AtomicBool,
         progres: &mut dyn FnMut(u64),
     ) -> Mesuree {
-        if let Err(e) = self.demander(mesure, arret) {
-            self.arreter();
-            return Mesuree {
-                rapport: Rapport::manquant(&format!("Le banc d'essai n'a pas pu démarrer : {e}")),
-                statistiques: Statistiques::default(),
-                dernier_releve: Duration::ZERO,
-            };
-        }
+        let premier_plan = match self.demander(mesure, arret) {
+            Ok(premier_plan) => premier_plan,
+            Err(e) => {
+                self.arreter();
+                return Mesuree {
+                    rapport: Rapport::manquant(&format!("Le banc d'essai n'a pas pu démarrer : {e}")),
+                    statistiques: Statistiques::default(),
+                    dernier_releve: Duration::ZERO,
+                };
+            }
+        };
         let depart = Instant::now();
         let limite = mesure.avance + mesure.duree + DELAI_DE_GRACE;
         let fin_des_releves = mesure.avance + mesure.duree;
         let mut prochain = mesure.avance;
         let mut echantillons = Vec::new();
         let mut dernier_releve = Duration::ZERO;
-        let rapport = loop {
+        let mut rapport = loop {
             if arret.load(Ordering::Relaxed) {
                 self.arreter();
                 break Rapport {
@@ -222,6 +236,7 @@ impl Banc {
                 progres(echantillons.len() as u64);
             }
         };
+        rapport.remarques.extend(premier_plan);
         Mesuree {
             rapport,
             statistiques: Statistiques::de(&echantillons),
@@ -229,7 +244,8 @@ impl Banc {
         }
     }
 
-    fn demander(&mut self, mesure: &Mesure<'_>, arret: &AtomicBool) -> std::io::Result<()> {
+    /// Demande la passe ; rend, pour un rendu, comment le banc a eu le premier plan.
+    fn demander(&mut self, mesure: &Mesure<'_>, arret: &AtomicBool) -> std::io::Result<Option<String>> {
         // Un banc mort depuis la passe précédente est relancé.
         let mort = self
             .session
@@ -251,7 +267,7 @@ impl Banc {
                 vide.insert(neuve)
             }
         };
-        laisser_au_premier_plan(&session.enfant);
+        let cede = (self.ceder)(session.enfant.id());
         if mesure.fenetre && self.cache {
             session.envoyer(&serde_json::json!({ "montrer": true }))?;
             self.cache = false;
@@ -259,24 +275,52 @@ impl Banc {
             session.envoyer(&serde_json::json!({ "cacher": std::process::id() }))?;
             self.cache = true;
         }
+        let mut premier_plan = None;
         if mesure.fenetre {
+            let banc = session.enfant.id();
             let prete = Instant::now();
+            let mut donne = false;
             let mut demande = false;
+            let mut appli_devant = false;
             // Un rendu ne vaut qu'au premier plan : on l'attend avant de partir, on ne le reprend pas après.
-            while !(self.est_devant)(session.enfant.id())
+            while !(self.est_devant)(banc)
                 && !arret.load(Ordering::Relaxed)
                 && matches!(session.enfant.try_wait(), Ok(None))
                 && prete.elapsed() < self.prise + self.attente
             {
+                if !donne && prete.elapsed() >= PRISE_PAR_LE_BANC.min(self.prise) {
+                    appli_devant = (self.est_devant)(std::process::id());
+                    (self.donner)(banc);
+                    donne = true;
+                }
                 if !demande && prete.elapsed() >= self.prise {
                     (mesure.annoncer)(Annonce::CliqueSurLeBanc);
                     demande = true;
                 }
                 std::thread::sleep(PAS);
             }
+            let devant = if appli_devant {
+                "l'appli"
+            } else {
+                "une autre fenêtre"
+            };
+            let comment = match ((self.est_devant)(banc), donne, demande) {
+                (true, _, true) => format!("pris après un clic, {devant} était devant."),
+                (true, true, false) => "refusé au banc, donné par l'appli.".to_owned(),
+                (true, false, false) => "pris par le banc.".to_owned(),
+                (false, ..) => format!("jamais obtenu, {devant} était devant."),
+            };
+            // Une autre fenêtre devant, l'appli n'a rien à céder : ce serait dit pour rien.
+            let droit = if cede || !appli_devant {
+                ""
+            } else {
+                " Windows a refusé que l'appli cède sa place."
+            };
+            premier_plan = Some(format!("{PREMIER_PLAN}{comment}{droit}"));
         }
         (mesure.annoncer)(Annonce::Depart);
-        session.envoyer(&serde_json::json!({ "passe": mesure.options }))
+        session.envoyer(&serde_json::json!({ "passe": mesure.options }))?;
+        Ok(premier_plan)
     }
 }
 
@@ -317,16 +361,54 @@ fn est_devant(_processus: u32) -> bool {
     true
 }
 
-/// Le banc peut prendre le premier plan : en arrière-plan, le pilote le bride et la mesure est faussée.
-fn laisser_au_premier_plan(enfant: &Child) {
-    #[cfg(windows)]
-    {
-        use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
-        // SAFETY : un identifiant de processus, aucun pointeur.
+/// Le banc peut prendre le premier plan : en arrière-plan, le pilote le bride et la mesure est faussée. Rend faux si
+/// Windows ne nous laisse pas céder ce droit.
+#[cfg(windows)]
+fn laisser_au_premier_plan(banc: u32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
+    // SAFETY : un identifiant de processus, aucun pointeur.
+    #[allow(unsafe_code)]
+    unsafe { AllowSetForegroundWindow(banc) }.is_ok()
+}
+
+#[cfg(not(windows))]
+fn laisser_au_premier_plan(_banc: u32) -> bool {
+    true
+}
+
+/// Met la fenêtre du banc devant à sa place : Windows peut le refuser au banc alors que l'appli occupe le premier plan
+/// (vu sous Windows 11 26H2). Si la personne est sur une autre fenêtre, on ne la lui prend pas.
+#[cfg(windows)]
+fn donner_le_premier_plan(banc: u32) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetWindowThreadProcessId, SetForegroundWindow,
+    };
+    use windows::core::{PCWSTR, w};
+    if !est_devant(std::process::id()) {
+        return;
+    }
+    let mut precedente = None;
+    // SAFETY : nom de classe constant ; la recherche s'arrête quand il n'y a plus de fenêtre de cette classe.
+    #[allow(unsafe_code)]
+    while let Ok(fenetre) = unsafe { FindWindowExW(None, precedente, w!("AriaBanc"), PCWSTR::null()) } {
+        let mut processus = 0_u32;
+        // SAFETY : une variable locale à remplir ; une fenêtre disparue entre-temps la laisse à zéro.
         #[allow(unsafe_code)]
-        let _ = unsafe { AllowSetForegroundWindow(enfant.id()) };
+        unsafe {
+            GetWindowThreadProcessId(fenetre, Some(&raw mut processus))
+        };
+        if processus == banc {
+            // SAFETY : une fenêtre trouvée à l'instant ; Windows peut refuser, et on demandera un clic.
+            #[allow(unsafe_code)]
+            let _ = unsafe { SetForegroundWindow(fenetre) };
+            return;
+        }
+        precedente = Some(fenetre);
     }
 }
+
+#[cfg(not(windows))]
+fn donner_le_premier_plan(_banc: u32) {}
 
 #[cfg(all(test, windows))]
 mod tests {
@@ -358,6 +440,8 @@ mod tests {
         let mut banc = Banc::nouveau(PathBuf::from("powershell.exe"), arguments);
         // Il n'a pas de fenêtre : on le dit devant.
         banc.est_devant = |_| true;
+        banc.ceder = |_| true;
+        banc.donner = |_| {};
         Ok(banc)
     }
 
@@ -447,11 +531,47 @@ mod tests {
         let (dites, rapport, duree) = annonces(&mut banc, true, false);
         assert_eq!(dites, [Annonce::CliqueSurLeBanc, Annonce::Depart]);
         assert!(rapport.termine() && duree >= Duration::from_millis(800));
+        assert_eq!(
+            rapport.remarques,
+            ["Premier plan : jamais obtenu, une autre fenêtre était devant."]
+        );
         // Un contrôle calcule sans fenêtre : rien à demander.
-        assert_eq!(annonces(&mut banc, false, false).0, [Annonce::Depart]);
+        let (dites, rapport, _) = annonces(&mut banc, false, false);
+        assert_eq!(dites, [Annonce::Depart]);
+        assert!(rapport.remarques.is_empty());
         // Au premier plan de lui-même : rien à demander non plus.
         banc.est_devant = |_| true;
-        assert_eq!(annonces(&mut banc, true, false).0, [Annonce::Depart]);
+        let (dites, rapport, _) = annonces(&mut banc, true, false);
+        assert_eq!(dites, [Annonce::Depart]);
+        assert_eq!(rapport.remarques, ["Premier plan : pris par le banc."]);
+    }
+
+    #[test]
+    fn refuse_au_banc_le_premier_plan_est_donne_par_l_appli_sans_clic() {
+        static DONNE: AtomicBool = AtomicBool::new(false);
+        let dossier = tempfile::tempdir().unwrap();
+        let mut banc = faux_banc(dossier.path(), 0, "{\"statut\":\"terminé\"}").unwrap();
+        banc.est_devant = |processus| processus == std::process::id() || DONNE.load(Ordering::SeqCst);
+        banc.donner = |_| DONNE.store(true, Ordering::SeqCst);
+        let (dites, rapport, _) = annonces(&mut banc, true, false);
+        assert_eq!(dites, [Annonce::Depart]);
+        assert_eq!(
+            rapport.remarques,
+            ["Premier plan : refusé au banc, donné par l'appli."]
+        );
+
+        // Windows le refuse aux deux : le clic reste, et le rapport dit que l'appli était devant.
+        banc.est_devant = |processus| processus == std::process::id();
+        banc.ceder = |_| false;
+        banc.attente = Duration::from_millis(300);
+        let (dites, rapport, _) = annonces(&mut banc, true, false);
+        assert_eq!(dites, [Annonce::CliqueSurLeBanc, Annonce::Depart]);
+        assert_eq!(
+            rapport.remarques,
+            [
+                "Premier plan : jamais obtenu, l'appli était devant. Windows a refusé que l'appli cède sa place."
+            ]
+        );
     }
 
     #[test]

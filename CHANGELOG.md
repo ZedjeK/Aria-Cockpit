@@ -39,8 +39,9 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ### Corrigé
 
-- Réglage GPU : si tu te sers d'une autre fenêtre quand le rendu 3D commence, le banc d'essai se montre par-dessus et te
-  demande un clic avant de mesurer. Il mesurait jusqu'ici derrière elle, et l'assistant refusait la mesure.
+- Réglage GPU : quand Windows refuse de mettre le banc d'essai devant pour le rendu 3D, l'appli l'y met elle-même ;
+  sinon, il se montre par-dessus et te demande un clic avant de mesurer. Il mesurait jusqu'ici derrière une autre
+  fenêtre, et l'assistant refusait la mesure.
 
 ## 0.32.0
 

@@ -209,8 +209,8 @@ impl Fenetre {
         let _ = unsafe { ShowWindow(self.poignee, SW_HIDE) };
     }
 
-    /// Montre la fenêtre et la met devant. Windows le refuse quand la personne se sert d'une autre fenêtre : celle-ci
-    /// reste alors par-dessus, et un clic lui donne le premier plan.
+    /// Montre la fenêtre et la met devant. Windows peut le refuser, quand la personne se sert d'une autre fenêtre surtout :
+    /// la nôtre reste alors par-dessus, et l'appli ou un clic lui donne le premier plan.
     pub fn montrer(&self) {
         // SAFETY : fenêtre valide.
         let _ = unsafe { ShowWindow(self.poignee, SW_SHOW) };

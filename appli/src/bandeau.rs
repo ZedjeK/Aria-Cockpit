@@ -38,7 +38,7 @@ pub const ESSAI: &str = "Test du banc d'essai : ne touche à rien";
 pub fn clic() {
     montrer(Affichage {
         titre: "Clique sur cet écran pour lancer la mesure",
-        detail: "Tu te servais d'une autre fenêtre : le banc doit passer devant elle".to_owned(),
+        detail: "Windows n'a pas laissé le banc passer devant tout seul".to_owned(),
         fin: None,
         sauf_devant_l_appli: false,
     });
