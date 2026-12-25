@@ -53,6 +53,7 @@ const COMMANDES_APPLI: &[&str] = &[
     "restaurer_la_sauvegarde",
     "appliquer_le_reglage_gpu",
     "enregistrer_un_profil_gpu",
+    "enregistrer_l_equilibre_gpu",
     "etat_du_reglage_gpu",
     "oublier_le_reglage_gpu",
     "reparer_la_tache_gpu",

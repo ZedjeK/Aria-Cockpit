@@ -9,7 +9,7 @@ use super::banc::{
     Controle, Rapport, Stabilite, arguments_de_controle, arguments_de_rendu, definition_suivante,
 };
 use super::ecran::{Alerte, Avancement, Choix, Ecran, Tuile, Vue};
-use super::equilibre::Equilibre;
+use super::equilibre::{Equilibre, note_de_profil};
 use super::mesure::{ACTIF_MIN, Statistiques};
 use super::paliers::{self, CRAN, Objectif, PAS_MEMOIRE, Recherche};
 use super::rapport::{Chiffres, Etape, Moment, Passage, Verdict, ecart, nom_du_mode};
@@ -1876,7 +1876,13 @@ impl<P: Poste> Deroule<'_, P> {
                     Choix::EnregistrerProfil => {
                         let profil = self.poste.garder_profil(self.stable, &self.note_de_profil());
                         ecran.detail = match profil {
-                            Ok(nom) => format!("Profil « {nom} » enregistré."),
+                            Ok(nom) => {
+                                ecran.boutons.retain(|b| b.choix != Choix::EnregistrerProfil);
+                                format!(
+                                    "Enregistré dans « Mes profils » sous le nom « {nom} ». Choisis maintenant si la \
+                                     carte garde ce réglage."
+                                )
+                            }
                             Err(e) => format!("Profil non enregistré : {e}"),
                         };
                     }
@@ -1912,15 +1918,7 @@ impl<P: Poste> Deroule<'_, P> {
     }
 
     fn note_de_profil(&self) -> String {
-        let mut parts = vec![format!("Assistant {}", nom_du_mode(self.objectif))];
-        if let Some(f) = self.stable_fps {
-            let images = format!("{f:.1}").replace('.', ",");
-            parts.push(format!("{images} FPS au banc ({}p)", self.definition));
-        }
-        if self.valide {
-            parts.push("validé 15 min".to_owned());
-        }
-        parts.join(" · ")
+        note_de_profil(self.objectif, self.stable_fps, Some(self.definition), self.valide)
     }
 
     fn ecran_de_fin(&mut self, note: Option<&str>, change: bool) -> (Ecran, String) {
@@ -1984,14 +1982,18 @@ impl<P: Poste> Deroule<'_, P> {
         if retour && !deconseille {
             choix.push(Choix::RetourEquilibre);
         }
-        choix.push(Choix::VoirLeRapport);
         if change {
-            choix.extend([Choix::EnregistrerProfil, Choix::ToutAnnuler]);
+            choix.extend([Choix::EnregistrerProfil, Choix::VoirLeRapport, Choix::ToutAnnuler]);
         } else {
+            choix.push(Choix::VoirLeRapport);
             choix.push(Choix::Fermer);
         }
         let mut ecran = Ecran::nouveau(Vue::Termine, "TERMINÉ", texte.clone()).boutons(&choix);
         ecran.avis.clone_from(&self.avis);
+        if change {
+            "« Enregistrer dans Mes profils » le note sous un nom, pour le retrouver plus tard, quel que soit ton choix."
+                .clone_into(&mut ecran.detail);
+        }
         if let Some(stats) = self.stable_stats.filter(|_| change) {
             ecran.tuiles = self.tuiles(
                 stats,

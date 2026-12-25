@@ -50,7 +50,7 @@ impl Choix {
             Self::GarderAuDemarrage => "Garder au démarrage",
             Self::GarderJusquAuRedemarrage => "Garder jusqu'au redémarrage",
             Self::VoirLeRapport => "Voir le rapport",
-            Self::EnregistrerProfil => "Enregistrer comme profil",
+            Self::EnregistrerProfil => "Enregistrer dans Mes profils",
             Self::ToutAnnuler => "Tout annuler",
         }
     }

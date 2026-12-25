@@ -314,6 +314,25 @@ fn equilibre_va_jusqu_a_la_validation_et_garde_son_resultat() {
 }
 
 #[test]
+fn le_resultat_s_enregistre_une_fois_et_l_ecran_le_dit() {
+    let mut poste = Faux::avec(Box::new(tout_tient)).repond(&[Choix::EnregistrerProfil]);
+    derouler(&mut poste, &contexte(None), Objectif::Equilibre);
+    let [.., avant, apres] = poste.ecrans.as_slice() else {
+        panic!("deux écrans attendus");
+    };
+    assert!(avant.propose(Choix::EnregistrerProfil) && avant.detail.contains("Mes profils"));
+    assert!(
+        apres.detail.contains("Enregistré dans « Mes profils »")
+            && apres.detail.contains("Équilibre du 11/12"),
+        "{}",
+        apres.detail
+    );
+    // Enregistrer ne décide pas du reste : les autres choix sont toujours là.
+    assert!(!apres.propose(Choix::EnregistrerProfil));
+    assert!(apres.propose(Choix::GarderJusquAuRedemarrage) && apres.propose(Choix::ToutAnnuler));
+}
+
+#[test]
 fn un_calcul_faux_rejette_le_palier_sans_rendu() {
     let mut poste = Faux::avec(instable_des(200));
     derouler(&mut poste, &contexte(None), Objectif::Equilibre);

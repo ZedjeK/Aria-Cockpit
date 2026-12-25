@@ -5,6 +5,16 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Ajouté
+
+- Réglage GPU : « Mes profils » propose le dernier résultat d'Équilibre tant qu'il n'y est pas. « Enregistrer ce
+  résultat » le garde avec ses images par seconde et sa validation de 15 minutes, même après avoir quitté l'assistant.
+
+### Modifié
+
+- Réglage GPU : à la fin de l'assistant, « Enregistrer dans Mes profils » vient juste après les choix pour garder le
+  réglage, et l'écran confirme le nom du profil enregistré.
+
 ## 0.33.0
 
 ### Ajouté
