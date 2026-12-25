@@ -88,6 +88,15 @@ pub struct ProfilVu {
     pub details: String,
 }
 
+/// Le dernier résultat d'Équilibre, tant qu'il n'est pas dans les profils.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultatVu {
+    pub nom: String,
+    pub texte: String,
+    pub details: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VueReglage {
@@ -99,6 +108,7 @@ pub struct VueReglage {
     pub origine_texte: Option<String>,
     pub autre_carte: Option<String>,
     pub profils: Vec<ProfilVu>,
+    pub resultat_a_enregistrer: Option<ResultatVu>,
     pub incidents: Vec<IncidentVu>,
     pub conseil: Option<String>,
     /// La tâche de démarrage manque ou lance un autre exe.
@@ -135,8 +145,16 @@ pub fn etat_du_reglage_gpu(app: AppHandle, etat: State<'_, Etat>) -> Result<VueR
         let actuel = r.lire()?;
         let pose = r.pose();
         let identite = r.gpu.identite();
-        let profils = r
-            .profils()
+        let enregistres = r.profils();
+        let resultat_a_enregistrer = Equilibre::charger(r.donnees, &identite)
+            .and_then(|e| e.a_enregistrer(&enregistres))
+            .filter(|p| bornes.permet(&p.etat).is_ok())
+            .map(|p| ResultatVu {
+                nom: p.nom,
+                texte: p.etat.decrire(),
+                details: p.note,
+            });
+        let profils = enregistres
             .into_iter()
             .filter_map(|p| {
                 let etat = EtatGpu::depuis_brut(&p.state)?;
@@ -196,6 +214,7 @@ pub fn etat_du_reglage_gpu(app: AppHandle, etat: State<'_, Etat>) -> Result<VueR
             bornes,
             identite,
             profils,
+            resultat_a_enregistrer,
         })
     })
 }
@@ -298,6 +317,29 @@ pub fn enregistrer_un_profil_gpu(
             .prudentes()
             .permet(&cible)?;
         r.enregistrer_profil(aria_pc::diagnostic::maintenant(), &nom, &cible, "Réglage manuel")
+    })
+}
+
+/// Range le dernier résultat d'Équilibre dans les profils, avec sa mesure et sa validation. Rien n'est posé sur la carte.
+#[tauri::command(async)]
+pub fn enregistrer_l_equilibre_gpu(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
+    avec(&app, &etat, |r| {
+        let resultat = Equilibre::charger(r.donnees, &r.gpu.identite())
+            .and_then(|e| e.a_enregistrer(&r.profils()))
+            .ok_or(
+                "Aucun résultat d'Équilibre à enregistrer : il est déjà dans tes profils, ou illisible.",
+            )?;
+        r.gpu
+            .limites()
+            .ok_or("Les plages de la carte ne se lisent pas.")?
+            .prudentes()
+            .permet(&resultat.etat)?;
+        r.enregistrer_profil(
+            aria_pc::diagnostic::maintenant(),
+            &resultat.nom,
+            &resultat.etat,
+            &resultat.note,
+        )
     })
 }
 

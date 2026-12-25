@@ -147,6 +147,8 @@ export interface VueReglage {
   origineTexte: string | null;
   autreCarte: string | null;
   profils: { nom: string; etat: EtatGpu; texte: string; details: string }[];
+  /** Le dernier résultat d'Équilibre, tant qu'il n'est pas dans les profils. */
+  resultatAEnregistrer: { nom: string; texte: string; details: string } | null;
   incidents: IncidentGpu[];
   conseil: string | null;
   tacheAReparer: string | null;
@@ -174,6 +176,7 @@ export const revenirAuReglageDOrigine = (): Promise<void> => invoke<void>('reven
 export const oublierLeReglageGpu = (): Promise<void> => invoke<void>('oublier_le_reglage_gpu');
 export const enregistrerUnProfilGpu = (nom: string, cible: EtatGpu): Promise<void> =>
   invoke<void>('enregistrer_un_profil_gpu', { nom, cible });
+export const enregistrerLEquilibreGpu = (): Promise<void> => invoke<void>('enregistrer_l_equilibre_gpu');
 export const supprimerUnProfilGpu = (nom: string): Promise<void> => invoke<void>('supprimer_un_profil_gpu', { nom });
 export const noterUnIncident = (cle: string, note: string): Promise<void> => invoke<void>('noter_un_incident', { cle, note });
 export const rapportDesIncidents = (): Promise<string> => invoke<string>('rapport_des_incidents');

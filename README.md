@@ -381,10 +381,12 @@ atteinte avec moins de tension, donc moins de watts, de chaleur et de bruit.
 ### Mes profils
 
 Enregistre le réglage des curseurs sous un nom (« Jeu », « Silence »…), ou un résultat de l'assistant avec « Enregistrer
-comme profil ». « Dans les curseurs » l'affiche dans l'onglet Curseurs sans rien poser, pour le retoucher ou
-l'appliquer. Seuls les profils de la carte en place sont listés, avec la date, le pilote d'alors (« changé depuis » s'il
-n'est plus le même : à revalider) et la note du profil. Tes courbes de ventilation enregistrées sont listées sous les
-profils.
+comme profil ». À partir de la version qui suivra la 0.33.0, ce bouton s'appelle « Enregistrer dans Mes profils » ; si
+tu as quitté l'assistant sans t'en servir, le dernier résultat d'Équilibre reste proposé en haut de l'onglet, et
+« Enregistrer ce résultat » le range avec ses FPS et sa validation, sans rien poser sur la carte. « Dans les curseurs »
+l'affiche dans l'onglet Curseurs sans rien poser, pour le retoucher ou l'appliquer. Seuls les profils de la carte en
+place sont listés, avec la date, le pilote d'alors (« changé depuis » s'il n'est plus le même : à revalider) et la note
+du profil. Tes courbes de ventilation enregistrées sont listées sous les profils.
 
 ### Garde-fou
 

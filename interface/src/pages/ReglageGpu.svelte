@@ -9,6 +9,7 @@
   import Ventilation from './Ventilation.svelte';
   import {
     appliquerLeReglageGpu,
+    enregistrerLEquilibreGpu,
     enregistrerUnProfilGpu,
     etatDuReglageGpu,
     noterUnIncident,
@@ -325,6 +326,21 @@
     </fieldset>
   </Panneau>
   {:else if onglet === 'profils'}
+  {#if vue.resultatAEnregistrer !== null}
+    {@const resultat = vue.resultatAEnregistrer}
+    <Panneau titre="Résultat de l’assistant à enregistrer" accentue>
+      <div class="resultat">
+        <span class="nom"><strong>{resultat.nom}</strong><small>{resultat.texte}</small><small>{resultat.details}</small></span>
+        <Bouton
+          genre="principal"
+          desactive={enCours}
+          onclick={() => void agir(enregistrerLEquilibreGpu, `« ${resultat.nom} » est dans tes profils.`)}
+        >
+          Enregistrer ce résultat
+        </Bouton>
+      </div>
+    </Panneau>
+  {/if}
   <Panneau titre="Mes profils">
     <div class="nommer">
       <label>
@@ -508,6 +524,14 @@
     display: block;
     color: var(--texte-2);
     font-size: 12px;
+  }
+
+  .resultat {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
   }
 
   .valeurs {

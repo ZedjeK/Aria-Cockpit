@@ -175,6 +175,7 @@ fn main() -> ExitCode {
             optimisation::restaurer_la_sauvegarde,
             reglage_gpu::appliquer_le_reglage_gpu,
             reglage_gpu::enregistrer_un_profil_gpu,
+            reglage_gpu::enregistrer_l_equilibre_gpu,
             reglage_gpu::etat_du_reglage_gpu,
             reglage_gpu::noter_un_incident,
             reglage_gpu::oublier_le_reglage_gpu,

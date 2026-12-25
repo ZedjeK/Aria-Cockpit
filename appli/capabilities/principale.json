@@ -45,6 +45,7 @@
     "allow-restaurer-la-sauvegarde",
     "allow-appliquer-le-reglage-gpu",
     "allow-enregistrer-un-profil-gpu",
+    "allow-enregistrer-l-equilibre-gpu",
     "allow-etat-du-reglage-gpu",
     "allow-oublier-le-reglage-gpu",
     "allow-reparer-la-tache-gpu",
