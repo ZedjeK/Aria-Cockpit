@@ -5,6 +5,8 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+## 0.33.1
+
 ### Ajouté
 
 - Réglage GPU : « Mes profils » propose le dernier résultat d'Équilibre tant qu'il n'y est pas. « Enregistrer ce
@@ -14,6 +16,10 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 - Réglage GPU : à la fin de l'assistant, « Enregistrer dans Mes profils » vient juste après les choix pour garder le
   réglage, et l'écran confirme le nom du profil enregistré.
+- Le socle commun des applis Aria passe à la 2.23.0 :
+  - une page qui ne peut pas s'afficher le dit et se recharge, au lieu de rester vide ;
+  - les Paramètres montrent le chemin du dossier des données et l'ouvrent dans l'Explorateur ;
+  - le journal ne perd plus de ligne quand une mise à jour relance l'appli.
 
 ### Corrigé
 

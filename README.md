@@ -381,12 +381,11 @@ atteinte avec moins de tension, donc moins de watts, de chaleur et de bruit.
 ### Mes profils
 
 Enregistre le réglage des curseurs sous un nom (« Jeu », « Silence »…), ou un résultat de l'assistant avec « Enregistrer
-comme profil ». À partir de la version qui suivra la 0.33.0, ce bouton s'appelle « Enregistrer dans Mes profils » ; si
-tu as quitté l'assistant sans t'en servir, le dernier résultat d'Équilibre reste proposé en haut de l'onglet, et
-« Enregistrer ce résultat » le range avec ses FPS et sa validation, sans rien poser sur la carte. « Dans les curseurs »
-l'affiche dans l'onglet Curseurs sans rien poser, pour le retoucher ou l'appliquer. Seuls les profils de la carte en
-place sont listés, avec la date, le pilote d'alors (« changé depuis » s'il n'est plus le même : à revalider) et la note
-du profil. Tes courbes de ventilation enregistrées sont listées sous les profils.
+dans Mes profils ». Si tu as quitté l'assistant sans t'en servir, le dernier résultat d'Équilibre reste proposé en haut
+de l'onglet, et « Enregistrer ce résultat » le range avec ses FPS et sa validation, sans rien poser sur la carte. « Dans
+les curseurs » l'affiche dans l'onglet Curseurs sans rien poser, pour le retoucher ou l'appliquer. Seuls les profils de
+la carte en place sont listés, avec la date, le pilote d'alors (« changé depuis » s'il n'est plus le même : à revalider)
+et la note du profil. Tes courbes de ventilation enregistrées sont listées sous les profils.
 
 ### Garde-fou
 
@@ -829,7 +828,8 @@ Elle écrit un rapport `console_<date>.txt` dans `Rapports`.
 
 ## Où sont tes données
 
-Tout est dans `%USERPROFILE%\.Aria-Cockpit`, sauf l'appli elle-même, qui est dans `C:\Program Files\Aria-Cockpit` :
+Tout est dans `%USERPROFILE%\.Aria-Cockpit`, que les Paramètres ouvrent avec « Ouvrir le dossier des données », sauf
+l'appli elle-même, qui est dans `C:\Program Files\Aria-Cockpit` :
 
 - `reglages.json` : tes réglages ;
 - `journal.json` : les 500 dernières opérations ;
@@ -978,6 +978,9 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
   combien n'ont pas pu être lus. Les raccourcis entre dossiers (jonctions, liens symboliques) ne sont pas suivis, et un
   fichier qui porte plusieurs noms compte une fois par nom : le total peut différer un peu de la place prise que Windows
   annonce.
+- **Avec le Narrateur de Windows, Entrée peut ne plus répondre après un dialogue fermé par Échap**, et une touche peut
+  plus rarement se perdre. Un clic dans la page rétablit le clavier. C'est mesuré sur d'autres applis Aria, qui ont la
+  même fenêtre.
 - **Pas de ray tracing ni de DLSS dans le banc d'essai.** Il ne sollicite ni les cœurs de ray tracing ni, par son rendu,
   les cœurs Tensor : un jeu qui s'en sert peut révéler un réglage que le banc n'a pas vu. Ses contrôles de stabilité
   réduisent le risque sans le supprimer (voir « L'assistant guidé »).
@@ -1047,9 +1050,9 @@ build.ps1     construction de l'exe
 ```
 
 Le dépôt est un espace de travail Cargo (`Cargo.toml`) : `appli` dépend de `pc`, de `disque`, de `reglages` et de
-`banc` ; `reglages` dépend de `pc`. Les règles communes à toutes les applis Aria (données, réseau, installation, mises à jour, interface)
-sont dans [docs/CONTRAT.md](docs/CONTRAT.md), et le guide commun (installer, mettre à jour, revenir en arrière,
-désinstaller) dans [docs/GUIDE.md](docs/GUIDE.md). Le socle partagé qui les tient (crate `aria-coeur` et paquet
+`banc` ; `reglages` dépend de `pc`. Les règles communes à toutes les applis Aria (données, réseau, installation, mises à
+jour, interface) sont dans [docs/CONTRAT.md](docs/CONTRAT.md), et le guide commun (installer, mettre à jour, revenir en
+arrière, désinstaller) dans [docs/GUIDE.md](docs/GUIDE.md). Le socle partagé qui les tient (crate `aria-coeur` et paquet
 `aria-interface`) vient du dépôt [Aria-Modele](https://github.com/ZedjeK/Aria-Modele), à la version épinglée dans
 `appli/Cargo.toml` et `interface/package.json`.
 
