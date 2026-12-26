@@ -856,8 +856,8 @@ démarrage (Windows demande ton accord si elle existe), le raccourci du Bureau s
 `C:\Program Files\Aria-Cockpit` en entier, une fois l'appli fermée.
 
 Tes données restent dans `%USERPROFILE%\.Aria-Cockpit`, et l'appli te dit où elles sont. La case « Supprimer aussi mes
-données », décochée d'office, les efface une fois l'appli fermée (réglages, journal, sauvegardes et rapports compris,
-sans retour possible).
+données », décochée d'office, les efface une fois l'appli fermée (profils GPU, courbes de ventilation, notes sur les
+incidents du pilote, rapports, réglages, journal et sauvegardes compris, sans retour possible).
 
 Une chose ne part pas toute seule, si tu venais de la 0.30 : la tâche « Aria Cockpit\Limite de charge ». Tant qu'elle
 est active, elle lance une copie de la 0.30, gardée dans `C:\Program Files\Aria Cockpit`, qui repose l'ancienne limite

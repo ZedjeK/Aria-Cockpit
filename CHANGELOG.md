@@ -21,6 +21,11 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
   - les Paramètres montrent le chemin du dossier des données et l'ouvrent dans l'Explorateur ;
   - le journal ne perd plus de ligne quand une mise à jour relance l'appli.
 
+### Corrigé
+
+- Désinstaller : le dialogue nomme aussi les profils GPU, les courbes de ventilation, les notes sur les incidents et les
+  rapports parmi ce que « Supprimer aussi mes données » efface.
+
 ## 0.33.0
 
 ### Ajouté
