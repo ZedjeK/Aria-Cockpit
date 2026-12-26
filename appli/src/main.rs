@@ -203,6 +203,13 @@ fn main() -> ExitCode {
     .menu_icone(MENU_ICONE)
     .empecher_mise_a_jour(|_| assistant::occupation())
     .elevee_en_permanence()
+    // Ce que l'appli range à elle dans le dossier de données : « Désinstaller » le nomme avant d'effacer.
+    .contenu_des_donnees(&[
+        "profils GPU",
+        "courbes de ventilation",
+        "notes sur les incidents du pilote",
+        "rapports",
+    ])
     // À la désinstallation : la tâche planifiée que l'appli a posée pour le réglage GPU (le socle retire le reste).
     .a_la_desinstallation("Tâche « Profil GPU »", droits::retirer_la_tache_gpu)
     // Ce qui exige les droits, fait par un processus élevé qui vit avec l'interface.

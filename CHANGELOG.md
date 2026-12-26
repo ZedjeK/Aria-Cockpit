@@ -15,6 +15,11 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 - Réglage GPU : à la fin de l'assistant, « Enregistrer dans Mes profils » vient juste après les choix pour garder le
   réglage, et l'écran confirme le nom du profil enregistré.
 
+### Corrigé
+
+- Désinstaller : le dialogue nomme aussi les profils GPU, les courbes de ventilation, les notes sur les incidents et les
+  rapports parmi ce que « Supprimer aussi mes données » efface.
+
 ## 0.33.0
 
 ### Ajouté
