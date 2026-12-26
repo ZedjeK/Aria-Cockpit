@@ -843,10 +843,10 @@ l'appli elle-même, qui est dans `C:\Program Files\Aria-Cockpit` :
 - `ventilateur.json` : la courbe de ventilation choisie ; `ventilateur-profils.json` : tes courbes enregistrées ;
 - `cache\` : ce que l'appli recrée au besoin.
 
-Aria Cockpit ne garde aucun secret : il n'y a pas de dossier `secrets\`. Aucune sauvegarde ni aucun rapport n'est
-supprimé automatiquement : c'est à toi de faire le ménage dans `Sauvegardes\` et `Rapports\`. Supprimer le dossier
-entier efface tes réglages et tes données : l'appli repart à neuf. Pour retirer l'appli elle-même, passe d'abord par
-« Désinstaller ».
+Aria Cockpit ne garde aucun secret : le dossier `secrets\`, créé par le socle commun aux applis Aria, reste vide.
+Aucune sauvegarde ni aucun rapport n'est supprimé automatiquement : c'est à toi de faire le ménage dans
+`Sauvegardes\` et `Rapports\`. Supprimer le dossier entier efface tes réglages et tes données : l'appli repart à
+neuf. Pour retirer l'appli elle-même, passe d'abord par « Désinstaller ».
 
 ## Désinstaller
 
