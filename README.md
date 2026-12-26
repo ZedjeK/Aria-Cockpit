@@ -1051,8 +1051,8 @@ build.ps1     construction de l'exe
 
 Le dépôt est un espace de travail Cargo (`Cargo.toml`) : `appli` dépend de `pc`, de `disque`, de `reglages` et de
 `banc` ; `reglages` dépend de `pc`. Les règles communes à toutes les applis Aria (données, réseau, installation, mises à
-jour, interface) sont dans [docs/CONTRAT.md](docs/CONTRAT.md), et le guide commun (installer, mettre à jour, revenir en arrière,
-désinstaller) dans [docs/GUIDE.md](docs/GUIDE.md). Le socle partagé qui les tient (crate `aria-coeur` et paquet
+jour, interface) sont dans [docs/CONTRAT.md](docs/CONTRAT.md), et le guide commun (installer, mettre à jour, revenir en
+arrière, désinstaller) dans [docs/GUIDE.md](docs/GUIDE.md). Le socle partagé qui les tient (crate `aria-coeur` et paquet
 `aria-interface`) vient du dépôt [Aria-Modele](https://github.com/ZedjeK/Aria-Modele), à la version épinglée dans
 `appli/Cargo.toml` et `interface/package.json`.
 
