@@ -49,7 +49,8 @@ de confidentialité, jusqu'à l'undervolt guidé par un assistant. Rien n'est mo
   (winget). Rien ne part vers Internet avant un clic.
 - **Nettoyage** : huit éléments, avec l'espace récupérable de chacun, supprimés après confirmation.
 - **Espace disque** : ce qui prend la place sur tes disques, en carte, en anneau et dossier par dossier, avec les plus
-  gros fichiers, leurs types, leur âge et une recherche. Lecture seule.
+  gros fichiers, leurs types, leur âge et une recherche. L'analyse est en lecture seule.
+  À partir de la version qui suivra la 0.33.1, ce que tu coches peut partir à la corbeille de Windows, après ton accord.
 - **Restauration** : le choix d'une sauvegarde, puis le retour aux valeurs enregistrées (lui-même annulable).
 - **Journal** : ce que l'appli a fait, dans l'ordre, et l'export du diagnostic pour signaler un problème.
 - **Paramètres** : ce qui règle Aria Cockpit elle-même : démarrage avec Windows, recherche de mise à jour,
@@ -728,8 +729,8 @@ officielle.
 
 ## Espace disque
 
-La page montre tes disques et ce qui prend la place, du plus gros au plus petit, dans plusieurs vues. Elle ne modifie et
-ne supprime rien, et n'a pas besoin des droits administrateur.
+La page montre tes disques et ce qui prend la place, du plus gros au plus petit, dans plusieurs vues. L'analyse ne modifie
+et ne supprime rien, et la page n'a pas besoin des droits administrateur.
 
 - **« Analyser tout le PC »**, un seul disque, ou un dossier que tu choisis. La première fois que tu ouvres la page
   après avoir lancé Aria Cockpit, l'analyse de tout le PC part seule ; la case se décoche dans Paramètres. Elle ne part
@@ -760,6 +761,32 @@ ne supprime rien, et n'a pas besoin des droits administrateur.
 
 Le résultat reste en mémoire, jamais sur le disque : il disparaît quand tu quittes l'appli, ou quand la fenêtre est
 restée cachée un quart d'heure.
+
+### Mettre à la corbeille
+
+À partir de la version qui suivra la 0.33.1, tu peux aussi faire de la place depuis cette page :
+
+1. **Coche** des fichiers ou des dossiers dans le tableau, dans les plus gros fichiers ou dans les résultats d'une
+   recherche. Sur la carte ou l'anneau, choisis l'élément, puis « Cocher pour la corbeille ». Une barre en bas de la page
+   dit combien d'éléments sont cochés et ce qu'ils pèsent.
+2. **« Mettre à la corbeille… »** montre d'abord ce qui va partir, les cent éléments les plus lourds nommés, et ce qui
+   restera à sa place, avec la raison. Rien ne bouge avant ton accord.
+3. **Après**, un bilan dit ce qui est parti et ce qui est resté. Les vues suivent, sans nouvelle analyse.
+
+Un dossier part avec tout ce qu'il contient, y compris ce qu'un filtre avait laissé de côté : l'aperçu le rappelle.
+« Annuler » s'arrête entre deux lots d'éléments ; ce qui est déjà dans la corbeille y reste.
+
+**Rien n'est effacé pour de bon.** Tout se remet en place depuis la corbeille de Windows, et la place n'est rendue qu'une
+fois que tu l'as vidée. Ce qu'elle ne garderait pas reste à sa place : un élément trop gros pour elle ou qui la ferait
+déborder, une clé USB, un dossier réseau, un fichier resté en ligne dans OneDrive, un disque où elle est coupée.
+
+**Ce qui ne part jamais d'ici** :
+
+- Windows, les programmes, leurs données communes et les fichiers de démarrage, avec tout leur contenu ;
+- les dossiers des autres comptes, et les données des applis Aria ;
+- ton dossier personnel, `AppData`, le Bureau, Documents, Téléchargements, Images, Musique, Vidéos et OneDrive eux-mêmes
+  (ce qu'ils contiennent se choisit) ;
+- un dossier qui contient l'un d'eux, et un disque entier.
 
 ## Restauration
 
@@ -974,6 +1001,9 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
 - **Le nettoyage n'a pas de retour arrière.** Les fichiers et les caches supprimés ne passent pas par la corbeille, et
   la page Restauration ne les ramène pas : elle restaure les réglages, pas les fichiers. Un nettoyage ne crée pas de
   point de restauration Windows.
+- **La corbeille ne rend pas la place tout de suite**, et un fichier qui porte plusieurs noms n'en rend pas tant qu'un
+  autre nom reste. À partir de la version qui suivra la 0.33.1, la page Espace disque peut y mettre tes fichiers : elle ne
+  sait pas lesquels comptent pour toi ni lesquels servent à une application, regarde l'aperçu avant d'accepter.
 - **L'espace disque ne compte que ce que ton compte peut lire.** Windows réserve certains dossiers : la page dit
   combien n'ont pas pu être lus. Les raccourcis entre dossiers (jonctions, liens symboliques) ne sont pas suivis, et un
   fichier qui porte plusieurs noms compte une fois par nom : le total peut différer un peu de la place prise que Windows

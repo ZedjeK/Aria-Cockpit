@@ -2,6 +2,7 @@
 import { choisirDossier, messageErreur } from 'aria-interface';
 import {
   analyserLEspace,
+  apercuDuMenage,
   carteDuDossier,
   chercherDansLEspace,
   contenuDuDossier,
@@ -9,10 +10,13 @@ import {
   disquesDuPc,
   fichiersDuDossier,
   filDuDossier,
+  mettreALaCorbeille,
   oublierLEspace,
   plusGrosFichiers,
   typesEtAges,
+  type ApercuMenage,
   type BilanEspace,
+  type BilanMenage,
   type BlocEspace,
   type DemandeEspace,
   type DisqueDuPc,
@@ -28,16 +32,22 @@ import {
   AUCUN_FILTRE,
   aOuvrirPour,
   aplatir,
+  cheminLisible,
   choisiSous,
   choixDe,
   cleDuContenu,
+  dernierPresent,
+  estParti,
   estSurLaCarte,
   lireLaRecherche,
   lireLaSaisie,
   memeChoix,
   mesureDe,
+  recolteRestante,
+  totalDesCoches,
   triSuivant,
   type Choix,
+  type Coche,
   type SaisieFiltres,
   type SaisieRecherche,
 } from './espace';
@@ -78,6 +88,14 @@ class Espace {
   recolte = $state.raw<(RecolteEspace & { dans: EtapeEspace | null }) | null>(null);
   rechercheEnCours = $state(false);
   erreurRecherche = $state('');
+  /** Ce qui est coché pour la corbeille, dans toutes les vues, par sa clé. */
+  coches = $state.raw<ReadonlyMap<string, Coche>>(new Map());
+  apercuEnCours = $state(false);
+  /** Ce qui partirait : la page le montre et attend l'accord. */
+  apercu = $state.raw<ApercuMenage | null>(null);
+  menageEnCours = $state(false);
+  bilanDuMenage = $state.raw<BilanMenage | null>(null);
+  erreurDuMenage = $state('');
   private contenus = $state.raw<ReadonlyMap<string, readonly LigneEspace[]>>(new Map());
   private ouvertes = $state.raw<ReadonlySet<string>>(new Set());
   private dejaOuverte = false;
@@ -89,6 +107,8 @@ class Espace {
   readonly rangees = $derived(
     this.bilan ? aplatir(this.bilan.racine, this.contenus, this.ouvertes, this.mesure) : [],
   );
+
+  readonly totalCoche = $derived(totalDesCoches(this.coches.values(), this.mesure));
 
   /** La page s'ouvre : les disques se relisent, et la première fois l'analyse de tout le PC part si elle est voulue. */
   async ouvrir(analyserAussitot: boolean): Promise<void> {
@@ -108,7 +128,7 @@ class Espace {
   }
 
   async analyser(demande: DemandeEspace): Promise<void> {
-    if (this.enCours) return;
+    if (this.enCours || this.menageEnCours) return;
     this.enCours = true;
     this.erreur = '';
     this.oubliee = false;
@@ -158,6 +178,10 @@ class Espace {
     this.familles = null;
     this.recolte = null;
     this.erreurRecherche = '';
+    this.coches = new Map();
+    this.apercu = null;
+    this.bilanDuMenage = null;
+    this.erreurDuMenage = '';
   }
 
   private async montrer(bilan: BilanEspace): Promise<void> {
@@ -262,6 +286,94 @@ class Espace {
     }
   }
 
+  /** Coche ou décoche ces éléments pour la corbeille. Rien ne bouge sur le disque. */
+  cocher(elements: readonly Coche[], oui: boolean): void {
+    const coches = new Map(this.coches);
+    for (const e of elements) {
+      if (oui) coches.set(e.cle, e);
+      else coches.delete(e.cle);
+    }
+    this.coches = coches;
+    this.erreurDuMenage = '';
+  }
+
+  toutDecocher(): void {
+    this.coches = new Map();
+    this.erreurDuMenage = '';
+  }
+
+  /** Demande ce qui partirait, pour le montrer avant l'accord. */
+  async preparerLeMenage(): Promise<void> {
+    const { bilan } = this;
+    if (!bilan || this.apercuEnCours || this.menageEnCours || this.coches.size === 0) return;
+    this.apercuEnCours = true;
+    this.erreurDuMenage = '';
+    this.bilanDuMenage = null;
+    try {
+      const apercu = await apercuDuMenage(
+        bilan.numero,
+        [...this.coches.values()].map((c) => c.cible),
+      );
+      if (this.bilan === bilan) this.apercu = apercu;
+    } catch (e) {
+      if (this.bilan === bilan) this.erreurDuMenage = messageErreur(e);
+    } finally {
+      this.apercuEnCours = false;
+    }
+  }
+
+  /** L'accord est donné : ce que l'aperçu a montré part, et toutes les vues suivent. */
+  async mettreALaCorbeille(): Promise<void> {
+    const { apercu } = this;
+    if (!apercu || this.menageEnCours) return;
+    this.apercu = null;
+    this.menageEnCours = true;
+    try {
+      const fait = await mettreALaCorbeille(apercu.numero);
+      this.bilanDuMenage = fait;
+      await this.corriger(fait);
+    } catch (e) {
+      this.erreurDuMenage = messageErreur(e);
+    } finally {
+      this.menageEnCours = false;
+    }
+  }
+
+  /** Retire de toutes les vues ce qui est parti, sans relancer l'analyse. */
+  private async corriger(fait: BilanMenage): Promise<void> {
+    if (!this.bilan) return;
+    const parti = estParti(fait.partis);
+    // Annulé, ce qui n'est pas parti reste coché ; sinon le bilan dit déjà pourquoi c'est resté.
+    this.coches = new Map(fait.annule ? [...this.coches].filter(([, c]) => !parti(c.chemin)) : []);
+    if (fait.partis.length === 0) return;
+    const ouvertes = this.rangees.filter((r) => r.ouverte && !parti(r.chemin)).map((r) => cleDuContenu(r.ligne));
+    const surLaCarte = dernierPresent(this.filDeLaCarte, parti);
+    if (this.choix && parti(cheminLisible(this.filDuChoix, this.choix.nom))) {
+      this.choix = null;
+      this.filDuChoix = [];
+    }
+    this.gros = null;
+    this.repartition = null;
+    this.familles = null;
+    if (this.recolte) this.recolte = recolteRestante(this.recolte, parti);
+    const bilan = { ...this.bilan, racine: fait.racine };
+    this.bilan = bilan;
+    this.ouvertes = new Set(ouvertes);
+    this.contenus = new Map([...this.contenus].filter(([cle]) => this.ouvertes.has(cle)));
+    await Promise.all([this.lire(ouvertes), this.voir(surLaCarte?.id ?? 0), this.garderOuChercher(bilan)]);
+  }
+
+  /** Le dossier où chercher est peut-être parti, avec celui qui le contenait. */
+  private async garderOuChercher(bilan: BilanEspace): Promise<void> {
+    const dans = this.chercherDans;
+    if (!dans) return;
+    try {
+      await filDuDossier(bilan.numero, dans.id);
+    } catch {
+      if (this.chercherDans === dans) this.chercherDans = null;
+    }
+  }
+
   /** Ouvre ou referme une ligne. */
   async basculer(ligne: LigneEspace): Promise<void> {
     const cle = cleDuContenu(ligne);
@@ -316,7 +428,7 @@ class Espace {
 
   /** Rend la mémoire de l'analyse. */
   async oublier(): Promise<void> {
-    if (this.enCours || this.rechercheEnCours || !this.bilan) return;
+    if (this.enCours || this.rechercheEnCours || this.menageEnCours || !this.bilan) return;
     this.vider();
     this.oubliee = true;
     try {

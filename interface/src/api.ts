@@ -715,5 +715,64 @@ export const chercherDansLEspace = (
   dossier: number,
   criteres: CriteresEspace,
 ): Promise<RecolteEspace> => invoke<RecolteEspace>('chercher_dans_l_espace', { analyse, dossier, criteres });
+/** Ce qui se met à la corbeille : un dossier par son numéro, un fichier par son nom dans ce dossier (appli/src/menage.rs). */
+export type CibleMenage =
+  | { readonly genre: 'dossier'; readonly id: number }
+  | { readonly genre: 'fichier'; readonly id: number; readonly nom: string };
+
+/** Un élément qui reste à sa place, et pourquoi. */
+export interface ResteMenage {
+  chemin: string;
+  raison: string;
+}
+
+/** Ce qui partirait à la corbeille, à montrer avant de demander l'accord. */
+export interface ApercuMenage {
+  /** À renvoyer pour donner l'accord ; il ne sert qu'une fois. */
+  numero: number;
+  /** Les plus lourds d'abord, cent au plus. */
+  elements: { genre: 'dossier' | 'fichier'; chemin: string; taille: number; place: number }[];
+  nombre: number;
+  dossiers: number;
+  fichiers: number;
+  taille: number;
+  place: number;
+  /** Cochés, mais qui partent déjà avec un dossier coché. */
+  compris: number;
+  /** Ce qui ne partira pas, cent au plus, et combien en tout. */
+  ecartes: ResteMenage[];
+  nombreEcartes: number;
+  /** Un dossier contient peut-être plus que ce qui est compté. */
+  incomplet: boolean;
+}
+
+export interface PartiMenage {
+  genre: 'dossier' | 'fichier';
+  dossier: number;
+  /** Le nom d'un fichier ; vide pour un dossier. */
+  nom: string;
+  chemin: string;
+  /** Windows ne dit pas l'avoir gardé dans la corbeille. */
+  perdu: boolean;
+}
+
+export interface BilanMenage {
+  partis: PartiMenage[];
+  taille: number;
+  place: number;
+  /** Ce qui est resté à sa place, cent au plus, et combien en tout. */
+  restes: ResteMenage[];
+  nombreRestes: number;
+  annule: boolean;
+  /** La racine de l'analyse, corrigée. */
+  racine: LigneEspace;
+}
+
+/** Rien ne bouge : l'appli dit ce qui partirait. */
+export const apercuDuMenage = (analyse: number, choisis: readonly CibleMenage[]): Promise<ApercuMenage> =>
+  invoke<ApercuMenage>('apercu_du_menage', { analyse, choisis });
+/** Met à la corbeille ce que cet aperçu a montré : c'est une tâche, qui s'annule entre deux lots. */
+export const mettreALaCorbeille = (apercu: number): Promise<BilanMenage> =>
+  invoke<BilanMenage>('mettre_a_la_corbeille', { apercu });
 export const montrerDansLExplorateur = (analyse: number, dossier: number, fichier: string | null): Promise<void> =>
   invoke<void>('montrer_dans_l_explorateur', { analyse, dossier, fichier });

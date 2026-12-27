@@ -5,6 +5,15 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+### Ajouté
+
+- Espace disque : coche des fichiers et des dossiers dans le tableau, les plus gros fichiers ou une recherche, puis
+  mets-les à la corbeille de Windows. Un aperçu montre d'abord ce qui part et ce qui reste, avec la raison ; rien ne bouge
+  avant ton accord. Les vues suivent sans nouvelle analyse.
+- Espace disque : ce que la corbeille ne garderait pas (trop gros, clé USB, dossier réseau, fichier en ligne) reste à sa
+  place au lieu d'être effacé. Windows, les programmes, les autres comptes, les données d'Aria et tes dossiers personnels
+  eux-mêmes sont protégés.
+
 ## 0.33.1
 
 ### Ajouté

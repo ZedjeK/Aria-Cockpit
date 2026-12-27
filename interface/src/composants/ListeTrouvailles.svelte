@@ -1,20 +1,32 @@
 <!--
   Des éléments sortis de l'arborescence, triables : les plus gros fichiers, ou les résultats d'une recherche. Un clic sur
-  un nom le choisit : le tableau et la carte le suivent.
+  un nom le choisit : le tableau et la carte le suivent. Une case le coche pour la corbeille.
 -->
 <script lang="ts">
   import { octetsLisibles } from 'aria-interface';
   import type { TrouvailleEspace } from '../api';
-  import { choixDeLaTrouvaille, memeChoix, trierLesTrouvailles, type Choix, type ColonneTrouvaille } from '../espace';
+  import {
+    choixDeLaTrouvaille,
+    cocheDeLaTrouvaille,
+    memeChoix,
+    trierLesTrouvailles,
+    type Choix,
+    type Coche,
+    type ColonneTrouvaille,
+  } from '../espace';
 
   interface Props {
     trouvailles: readonly TrouvailleEspace[];
     choix: Choix | null;
     surChoix: (choix: Choix) => void;
     surMontrer: (trouvaille: TrouvailleEspace) => void;
+    /** Ce qui est coché pour la corbeille, par sa clé. */
+    coches: ReadonlyMap<string, Coche>;
+    desactive: boolean;
+    surCocher: (elements: readonly Coche[], oui: boolean) => void;
   }
 
-  let { trouvailles, choix, surChoix, surMontrer }: Props = $props();
+  let { trouvailles, choix, surChoix, surMontrer, coches, desactive, surCocher }: Props = $props();
 
   /** Combien de lignes s'ajoutent à la fois : des milliers d'un coup ralentiraient la page. */
   const PAS = 200;
@@ -31,6 +43,8 @@
 
   const tries = $derived(trierLesTrouvailles(trouvailles, tri));
   const visibles = $derived(tries.slice(0, montrees));
+  const cochables = $derived(visibles.map(cocheDeLaTrouvaille).filter((c) => c !== null));
+  const cochees = $derived(cochables.filter((c) => coches.has(c.cle)).length);
   const nombre = new Intl.NumberFormat('fr-FR');
 
   function sens(c: (typeof COLONNES)[number]): 'ascending' | 'descending' | 'none' {
@@ -44,6 +58,17 @@
 <table>
   <thead>
     <tr>
+      <th scope="col" class="cocher">
+        <input
+          type="checkbox"
+          aria-label="Cocher toutes les lignes montrées"
+          title="Cocher toutes les lignes montrées"
+          checked={cochables.length > 0 && cochees === cochables.length}
+          indeterminate={cochees > 0 && cochees < cochables.length}
+          disabled={desactive || cochables.length === 0}
+          onchange={(e) => surCocher(cochables, e.currentTarget.checked)}
+        />
+      </th>
       {#each COLONNES as c (c.id)}
         <th scope="col" aria-sort={sens(c)} class:nombre={c.nombre} class:dossier={c.id === 'chemin'}>
           <button type="button" onclick={() => (tri = { colonne: c.id, inverse: tri.colonne === c.id && !tri.inverse })}>
@@ -57,7 +82,19 @@
   <tbody>
     {#each visibles as f (f)}
       {@const choisi = memeChoix(choix, choixDeLaTrouvaille(f))}
+      {@const coche = cocheDeLaTrouvaille(f)}
       <tr class:choisi aria-current={choisi ? 'true' : undefined}>
+        <td class="cocher">
+          {#if coche}
+            <input
+              type="checkbox"
+              aria-label={`Cocher ${f.nom}`}
+              checked={coches.has(coche.cle)}
+              disabled={desactive}
+              onchange={(e) => surCocher([coche], e.currentTarget.checked)}
+            />
+          {/if}
+        </td>
         <td class="nom"><button type="button" title={f.nom} onclick={() => surChoix(choixDeLaTrouvaille(f))}>{#if f.genre === 'dossier'}<small>Dossier</small>{/if}{f.nom}</button></td>
         <td class="nombre forte">{octetsLisibles(f.taille)}</td>
         <td class="nombre">{octetsLisibles(f.place)}</td>
@@ -104,6 +141,14 @@
 
   th:last-child {
     width: 36px;
+  }
+
+  th.cocher {
+    width: 28px;
+  }
+
+  .cocher {
+    text-overflow: clip;
   }
 
   th button {
