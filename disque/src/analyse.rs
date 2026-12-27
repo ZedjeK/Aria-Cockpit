@@ -74,6 +74,19 @@ pub fn analyser(
     compteurs: &Compteurs,
     arret: &AtomicBool,
 ) -> (Arbre, Releve) {
+    analyser_au(cible, filtre, maintenant(), compteurs, arret)
+}
+
+/// Comme [`analyser`], l'âge des fichiers compté depuis `depart` : la date d'une autre analyse, dont celle-ci relit un
+/// morceau.
+#[must_use]
+pub fn analyser_au(
+    cible: Cible<'_>,
+    filtre: &Filtre,
+    depart: i64,
+    compteurs: &Compteurs,
+    arret: &AtomicBool,
+) -> (Arbre, Releve) {
     let (arbre, piles) = match cible {
         Cible::Dossier(chemin) => (Arbre::nouveau(chemin, false), vec![vec![RACINE]]),
         Cible::Disques { nom, racines } => {
@@ -92,7 +105,6 @@ pub fn analyser(
         piles,
     });
     let du_travail = Condvar::new();
-    let depart = maintenant();
     let mut releve = Releve::nouveau(depart);
     std::thread::scope(|fils| {
         let ouvriers: Vec<_> = (0..OUVRIERS)
@@ -162,6 +174,18 @@ fn travailler(
             du_travail.notify_all();
         }
     }
+}
+
+/// Relit ce qu'un dossier contient directement, comme l'analyse l'avait lu.
+#[must_use]
+pub fn relire(chemin: &[u16], filtre: &Filtre) -> Directs {
+    lire(
+        &mut Lecteur::default(),
+        chemin,
+        filtre,
+        &mut Noms::default(),
+        &mut |_| {},
+    )
 }
 
 /// Lit un dossier : ses fichiers sont additionnés et donnés à `compter`, ses sous-dossiers nommés dans `noms`.
@@ -399,6 +423,54 @@ mod tests {
         assert_eq!(arbre.chemin(gros[0].dossier), Some(utf16(&r.path().join("gros"))));
         assert_eq!(releve.familles(Mesure::Taille)[0].part.cumul.taille, 8000);
         assert_eq!(releve.ages()[0].cumul.fichiers, 2);
+    }
+
+    /// Un dossier et un fichier partent : l'analyse corrigée dit la même chose qu'une analyse refaite.
+    #[test]
+    fn retirer_ce_qui_est_parti_vaut_une_nouvelle_analyse() {
+        let r = exemple();
+        let filtre = Filtre::default();
+        let lue = |dossier: &Path, depart| {
+            analyser_au(
+                Cible::Dossier(&utf16(dossier)),
+                &filtre,
+                depart,
+                &Compteurs::default(),
+                &AtomicBool::new(false),
+            )
+        };
+        let (mut arbre, mut releve) = lue(r.path(), maintenant());
+        let id_de = |arbre: &Arbre, nom: &str| {
+            let lignes = arbre
+                .contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None)
+                .unwrap();
+            lignes.iter().find(|l| l.nom == nom).unwrap().id
+        };
+        let (gros, petit) = (id_de(&arbre, "gros"), id_de(&arbre, "petit"));
+
+        let (_, parti) = lue(&r.path().join("gros"), releve.date());
+        fs::remove_dir_all(r.path().join("gros")).unwrap();
+        releve.retirer(&parti, |g| arbre.est_dans(g.dossier, gros));
+        arbre.retirer(gros);
+        let (_, parti) = lue(&r.path().join("petit"), releve.date());
+        fs::remove_file(r.path().join("petit").join("p")).unwrap();
+        releve.retirer(&parti, |g| g.dossier == petit);
+        arbre.relire(petit, relire(&utf16(&r.path().join("petit")), &filtre));
+
+        let (refaite, releve_refait) = lue(r.path(), releve.date());
+        let lignes = |a: &Arbre| {
+            let mut lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None).unwrap();
+            lignes.push(a.ligne(RACINE).unwrap());
+            lignes.iter_mut().for_each(|l| l.id = 0);
+            lignes
+        };
+        assert_eq!(lignes(&arbre), lignes(&refaite));
+        assert_eq!(
+            releve.familles(Mesure::Taille),
+            releve_refait.familles(Mesure::Taille)
+        );
+        assert_eq!(releve.ages(), releve_refait.ages());
+        assert_eq!(releve.gros().count(), releve_refait.gros().count());
     }
 
     #[test]

@@ -42,6 +42,12 @@ impl Cumul {
         self.fichiers = self.fichiers.saturating_add(autre.fichiers);
     }
 
+    fn retirer(&mut self, parti: Self) {
+        self.taille = self.taille.saturating_sub(parti.taille);
+        self.place = self.place.saturating_sub(parti.place);
+        self.fichiers = self.fichiers.saturating_sub(parti.fichiers);
+    }
+
     fn poids(&self, mesure: Mesure) -> u64 {
         match mesure {
             Mesure::Taille => self.taille,
@@ -194,6 +200,28 @@ impl Releve {
         for g in autre.gros {
             self.retenir(g.0);
         }
+    }
+
+    /// Retire ce qui est parti du disque : `parti` en est le relevé, fait à la même date que celui-ci, et `est_parti`
+    /// dit si un des plus gros fichiers en faisait partie. Les plus gros qui restent sont toujours les plus gros ; la
+    /// liste est seulement plus courte.
+    pub fn retirer(&mut self, parti: &Self, est_parti: impl Fn(&Gros) -> bool) {
+        for (ext, cumul) in &parti.extensions {
+            if let Some(ici) = self.extensions.get_mut(ext) {
+                ici.retirer(*cumul);
+            }
+        }
+        self.extensions.retain(|_, cumul| cumul.fichiers > 0);
+        for (ici, la) in self.ages.iter_mut().zip(parti.ages) {
+            ici.retirer(la);
+        }
+        self.gros.retain(|g| !est_parti(&g.0));
+    }
+
+    /// La date dont ce relevé compte l'âge des fichiers.
+    #[must_use]
+    pub fn date(&self) -> i64 {
+        self.maintenant
     }
 
     /// Les plus gros fichiers, dans un ordre quelconque.
@@ -404,6 +432,24 @@ mod tests {
             (ages[6].nom.as_str(), ages[6].cumul.taille),
             ("Date inconnue", 201)
         );
+    }
+
+    #[test]
+    fn ce_qui_est_parti_ne_compte_plus() {
+        let mut tout = Releve::nouveau(MAINTENANT);
+        let mut parti = Releve::nouveau(tout.date());
+        for (nom, taille) in [("a.mkv", 50), ("b.mkv", 60), ("c.iso", 200)] {
+            compter(&mut tout, nom, taille, MAINTENANT);
+        }
+        compter(&mut parti, "c.iso", 200, MAINTENANT);
+        // Grossi depuis l'analyse : rien ne passe sous zéro.
+        compter(&mut parti, "b.mkv", 70, MAINTENANT);
+        tout.retirer(&parti, |g| g.taille >= 60);
+        let familles = tout.familles(Mesure::Taille);
+        assert_eq!(familles.len(), 1, "une extension sans fichier ne se montre plus");
+        assert_eq!(familles[0].part.cumul.taille, 40);
+        assert_eq!(tout.ages()[0].cumul.fichiers, 1);
+        assert_eq!(tout.gros().map(|g| g.taille).collect::<Vec<_>>(), [50]);
     }
 
     #[test]
