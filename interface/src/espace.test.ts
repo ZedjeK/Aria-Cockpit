@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BlocEspace, LigneEspace, TrouvailleEspace } from './api';
+import type { BilanMenage, BlocEspace, LigneEspace, TrouvailleEspace } from './api';
 import {
   AUCUNE_RECHERCHE,
   AUCUN_FILTRE,
@@ -9,14 +9,20 @@ import {
   cheminLisible,
   choisiSous,
   choixDe,
+  cocheDeLaRangee,
+  cocheDeLaTrouvaille,
+  dernierPresent,
+  estParti,
   estSurLaCarte,
   lireLaRecherche,
   lireLaSaisie,
   memeChoix,
   mesureDe,
   pourcentage,
+  recolteRestante,
   resumeDesFiltres,
   tacheEnCours,
+  totalDesCoches,
   triSuivant,
   trierLesTrouvailles,
   type SaisieRecherche,
@@ -259,5 +265,97 @@ describe('la recherche', () => {
     expect(choisiSous('f9', choix, fil).fichier).toBe('x.txt');
     expect(choisiSous('f4', choix, fil).fichier).toBeNull();
     expect(choisiSous('f9', null, []).fichier).toBeNull();
+  });
+});
+
+describe('ce qui se coche pour la corbeille', () => {
+  const pc = ligne('dossier', 0, 'Ce PC', 100);
+  const lignes = aplatir(
+    pc,
+    new Map([
+      ['d0', [ligne('dossier', 1, 'C:\\', 100)]],
+      ['d1', [ligne('dossier', 2, 'Jeux', 75), ligne('fichiers', 1, '', 20), ligne('reste', 1, '', 5)]],
+      ['d2', [ligne('dossier', 3, 'vieux', 70)]],
+      ['f1', [ligne('fichier', 1, 'a.iso', 20)]],
+    ]),
+    new Set(['d0', 'd1', 'd2', 'f1']),
+    'taille',
+  );
+  const coches = lignes.map(cocheDeLaRangee).filter((c) => c !== null);
+  const trouvaille = (genre: 'dossier' | 'fichier', dossier: number, chemin: string, nom: string, taille = 1): TrouvailleEspace => ({
+    genre,
+    dossier,
+    chemin,
+    nom,
+    taille,
+    place: taille * 2,
+    modifie: 0,
+  });
+  const parti = (genre: 'dossier' | 'fichier', chemin: string): BilanMenage['partis'][number] => ({
+    genre,
+    dossier: 0,
+    nom: '',
+    chemin,
+    perdu: false,
+  });
+
+  it('un dossier ou un fichier, jamais la racine, un disque ou des éléments réunis', () => {
+    expect(lignes.map((r) => r.chemin)).toEqual(['', 'C:\\', 'C:\\Jeux', 'C:\\Jeux\\vieux', '', 'C:\\a.iso', '']);
+    expect(coches.map((c) => [c.cible, c.chemin])).toEqual([
+      [{ genre: 'dossier', id: 2 }, 'C:\\Jeux'],
+      [{ genre: 'dossier', id: 3 }, 'C:\\Jeux\\vieux'],
+      [{ genre: 'fichier', id: 1, nom: 'a.iso' }, 'C:\\a.iso'],
+    ]);
+    // Un dossier analysé seul ne part pas non plus : c'est la racine.
+    expect(aplatir(ligne('dossier', 0, 'D:\\Films', 1), new Map(), new Set(), 'taille').map(cocheDeLaRangee)).toEqual([null]);
+    expect(cocheDeLaTrouvaille(trouvaille('dossier', 1, '', 'C:\\'))).toBeNull();
+    expect(cocheDeLaTrouvaille(trouvaille('dossier', 0, 'D:\\', 'Films'))).toBeNull();
+  });
+
+  it('porte la même clé dans le tableau et dans les listes', () => {
+    expect(cocheDeLaTrouvaille(trouvaille('fichier', 1, 'C:\\', 'a.iso'))?.cle).toBe(coches[2]?.cle);
+    expect(cocheDeLaTrouvaille(trouvaille('dossier', 2, 'C:\\', 'Jeux'))?.cle).toBe(coches[0]?.cle);
+  });
+
+  it('ne pèse pas deux fois ce qui est déjà dans un dossier coché', () => {
+    expect(totalDesCoches(coches, 'taille')).toEqual({ nombre: 2, poids: 95 });
+    expect(totalDesCoches(coches.slice(1), 'place')).toEqual({ nombre: 2, poids: 180 });
+    expect(totalDesCoches([], 'taille')).toEqual({ nombre: 0, poids: 0 });
+  });
+
+  it('reconnaît ce qui est parti, avec son contenu et rien de plus', () => {
+    const est = estParti([parti('dossier', 'C:\\Jeux'), parti('fichier', 'C:\\a.iso')]);
+    for (const chemin of ['C:\\Jeux', 'C:\\Jeux\\vieux\\b', 'C:\\a.iso']) expect(est(chemin)).toBe(true);
+    for (const chemin of ['', 'C:\\', 'C:\\Jeux 2', 'C:\\a.iso.bak', 'D:\\Jeux']) expect(est(chemin)).toBe(false);
+  });
+
+  it('laisse la carte sur le dernier dossier encore là', () => {
+    const fil = [
+      { id: 0, nom: 'Ce PC' },
+      { id: 1, nom: 'C:\\' },
+      { id: 2, nom: 'Jeux' },
+      { id: 3, nom: 'vieux' },
+    ];
+    expect(dernierPresent(fil, estParti([parti('dossier', 'C:\\Jeux')]))?.id).toBe(1);
+    expect(dernierPresent(fil, estParti([]))?.id).toBe(3);
+  });
+
+  it('retire des résultats ce qui est parti, sans soustraire deux fois', () => {
+    const recolte = {
+      trouves: [
+        trouvaille('dossier', 2, 'C:\\', 'Jeux', 75),
+        trouvaille('fichier', 2, 'C:\\Jeux', 'j.exe', 5),
+        trouvaille('fichier', 1, 'C:\\', 'a.iso', 20),
+      ],
+      nombre: 12,
+      taille: 100,
+      place: 200,
+      illisibles: 0,
+      arretee: false,
+    };
+    const reste = recolteRestante(recolte, estParti([parti('dossier', 'C:\\Jeux')]));
+    expect(reste.trouves.map((t) => t.nom)).toEqual(['a.iso']);
+    expect([reste.nombre, reste.taille, reste.place]).toEqual([10, 25, 50]);
+    expect(recolteRestante(recolte, estParti([]))).toBe(recolte);
   });
 });

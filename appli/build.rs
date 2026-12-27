@@ -35,6 +35,8 @@ const COMMANDES_APPLI: &[&str] = &[
     "plus_gros_fichiers",
     "types_et_ages",
     "chercher_dans_l_espace",
+    "apercu_du_menage",
+    "mettre_a_la_corbeille",
     "arreter_la_mesure",
     "commencer_l_assistant",
     "etat_de_l_assistant",

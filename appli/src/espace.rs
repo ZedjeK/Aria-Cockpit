@@ -1,5 +1,5 @@
-//! L'espace disque côté appli : lance l'analyse, garde son arbre en mémoire et répond à la page. Lecture seule, sans les
-//! droits administrateur.
+//! L'espace disque côté appli : lance l'analyse, garde son arbre en mémoire et répond à la page, sans les droits
+//! administrateur. Rien ici ne modifie un fichier : la mise à la corbeille est dans menage.rs.
 //!
 //! La page ne désigne un dossier de l'analyse que par son numéro : son chemin se recompose ici. Un dossier à analyser
 //! est un disque du PC, ou un dossier que la personne a choisi dans la fenêtre de Windows.
@@ -9,7 +9,9 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::{
+    Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError,
+};
 use std::time::{Duration, Instant};
 
 use aria_coeur::fenetre::taches::Tache;
@@ -28,6 +30,7 @@ use aria_reglages::nettoyage::taille;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
+use crate::menage::dans;
 use crate::travaux::aboutir;
 
 /// Le plus de lignes qu'un dossier montre ; le reste est réuni en une seule.
@@ -45,7 +48,7 @@ const TACHE_TYPES: &str = "Types et âge d'un dossier";
 /// Une recherche dans l'analyse (`TACHE_RECHERCHE`, dans espace.ts).
 const TACHE_RECHERCHE: &str = "Recherche dans l'espace disque";
 
-/// Une seule lecture du disque à la fois : analyse, relecture d'un dossier ou recherche.
+/// Une seule opération à la fois : analyse, relecture d'un dossier, recherche ou mise à la corbeille.
 static EN_COURS: Mutex<()> = Mutex::new(());
 
 /// La dernière analyse, que la page consulte.
@@ -54,14 +57,87 @@ static DERNIERE: Mutex<Option<Arc<Analyse>>> = Mutex::new(None);
 /// Le numéro de la dernière analyse lancée : une page restée sur une ancienne ne lit pas la nouvelle.
 static NUMERO: AtomicU32 = AtomicU32::new(0);
 
-struct Analyse {
-    arbre: Arbre,
+pub(crate) struct Analyse {
+    /// Ce qui part à la corbeille en est retiré.
+    arbre: RwLock<Arbre>,
     /// Les plus gros fichiers, les types et l'âge de toute l'analyse.
-    releve: Releve,
+    releve: RwLock<Releve>,
     /// Le dernier dossier dont les types ont été demandés : il ne se relit pas à chaque clic.
     branche: Mutex<Option<(Id, Releve)>>,
     filtre: Filtre,
     bilan: Bilan,
+}
+
+impl Analyse {
+    pub(crate) fn arbre(&self) -> RwLockReadGuard<'_, Arbre> {
+        self.arbre.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn arbre_mut(&self) -> RwLockWriteGuard<'_, Arbre> {
+        self.arbre.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn releve(&self) -> RwLockReadGuard<'_, Releve> {
+        self.releve.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn releve_mut(&self) -> RwLockWriteGuard<'_, Releve> {
+        self.releve.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn filtre(&self) -> &Filtre {
+        &self.filtre
+    }
+
+    /// L'analyse d'un dossier d'essai.
+    #[cfg(test)]
+    pub(crate) fn d_essai(dossier: &std::path::Path, filtres: Filtres) -> Self {
+        let filtre = filtres.preparer(maintenant()).unwrap();
+        let chemin: Vec<u16> = dossier.as_os_str().encode_wide().collect();
+        let (arbre, releve) = analyser(
+            Cible::Dossier(&chemin),
+            &filtre,
+            &Compteurs::default(),
+            &AtomicBool::new(false),
+        );
+        let bilan = Bilan {
+            numero: 0,
+            arretee: false,
+            duree_ms: 0,
+            racine: arbre.ligne(RACINE).unwrap(),
+            filtres,
+        };
+        Self {
+            arbre: RwLock::new(arbre),
+            releve: RwLock::new(releve),
+            branche: Mutex::new(None),
+            filtre,
+            bilan,
+        }
+    }
+
+    /// Filtrée ou arrêtée : un dossier contient peut-être plus que ce qu'elle en dit.
+    pub(crate) fn partielle(&self) -> bool {
+        self.bilan.arretee || !self.filtre.inactif()
+    }
+
+    /// Le dossier dont les types sont gardés a peut-être changé.
+    pub(crate) fn oublier_la_branche(&self) {
+        *self.branche.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    pub(crate) fn chemin(&self, dossier: Id) -> Result<Vec<u16>, String> {
+        self.arbre().chemin(dossier).ok_or_else(|| INCONNU.to_owned())
+    }
+
+    /// Le bilan, sa racine telle qu'elle est maintenant.
+    fn bilan(&self) -> Bilan {
+        let mut bilan = self.bilan.clone();
+        if let Some(racine) = self.arbre().ligne(RACINE) {
+            bilan.racine = racine;
+        }
+        bilan
+    }
 }
 
 /// Ce que la personne demande d'analyser.
@@ -100,7 +176,7 @@ pub fn disques_du_pc() -> Vec<Disque> {
 /// La dernière analyse, si l'appli en garde une.
 #[tauri::command]
 pub fn derniere_analyse_de_l_espace() -> Option<Bilan> {
-    derniere().map(|a| a.bilan.clone())
+    derniere().map(|a| a.bilan())
 }
 
 /// Oublie la dernière analyse : la page le demande quand la fenêtre reste cachée, l'arbre d'un gros disque pesant des
@@ -115,13 +191,13 @@ fn derniere() -> Option<Arc<Analyse>> {
 }
 
 /// L'analyse que la page consulte ; une autre l'a peut-être remplacée depuis.
-fn consulter(numero: u32) -> Result<Arc<Analyse>, String> {
+pub(crate) fn consulter(numero: u32) -> Result<Arc<Analyse>, String> {
     derniere()
         .filter(|a| a.bilan.numero == numero)
         .ok_or_else(|| "Cette analyse n'est plus en mémoire : relance-la.".to_owned())
 }
 
-const INCONNU: &str = "Ce dossier ne fait pas partie de l'analyse.";
+const INCONNU: &str = "Ce dossier ne fait pas, ou plus, partie de l'analyse.";
 
 /// Ce qui sera analysé, une fois la demande vérifiée.
 struct Travail {
@@ -179,12 +255,14 @@ fn preparer(
     }
 }
 
-/// Réserve la lecture du disque jusqu'à la fin de la garde.
-fn reserver() -> Result<MutexGuard<'static, ()>, String> {
+/// Réserve le disque jusqu'à la fin de la garde.
+pub(crate) fn reserver() -> Result<MutexGuard<'static, ()>, String> {
     match EN_COURS.try_lock() {
         Ok(garde) => Ok(garde),
         Err(TryLockError::Poisoned(e)) => Ok(e.into_inner()),
-        Err(TryLockError::WouldBlock) => Err("Une analyse ou une recherche tourne déjà.".to_owned()),
+        Err(TryLockError::WouldBlock) => {
+            Err("Une analyse, une recherche ou une mise à la corbeille tourne déjà.".to_owned())
+        }
     }
 }
 
@@ -234,8 +312,8 @@ pub fn analyser_l_espace(
         if arretee { " (arrêtée avant la fin)" } else { "" },
     );
     *DERNIERE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(Analyse {
-        arbre,
-        releve,
+        arbre: RwLock::new(arbre),
+        releve: RwLock::new(releve),
         branche: Mutex::new(None),
         filtre,
         bilan: bilan.clone(),
@@ -313,7 +391,7 @@ fn detail(compteurs: &Compteurs) -> String {
 }
 
 /// Un nombre, ses milliers séparés par une espace insécable.
-fn milliers(nombre: u64) -> String {
+pub(crate) fn milliers(nombre: u64) -> String {
     let chiffres = nombre.to_string();
     let mut texte = String::with_capacity(chiffres.len() + chiffres.len() / 3);
     for (rang, chiffre) in chiffres.chars().enumerate() {
@@ -336,7 +414,7 @@ pub fn contenu_du_dossier(
     choisi: Option<Id>,
 ) -> Result<Vec<Ligne>, String> {
     consulter(analyse)?
-        .arbre
+        .arbre()
         .contenu(dossier, mesure, tri, LIGNES_MAX, choisi)
         .ok_or_else(|| INCONNU.to_owned())
 }
@@ -352,7 +430,7 @@ pub fn fichiers_du_dossier(
     choisi: Option<String>,
 ) -> Result<Vec<Ligne>, String> {
     let analyse = consulter(analyse)?;
-    let chemin = chemin_de(&analyse, dossier)?;
+    let chemin = analyse.chemin(dossier)?;
     let mut lignes = Vec::new();
     lire_les_fichiers(&chemin, &mut |e| {
         if !analyse.filtre.garde_le_fichier(&e) {
@@ -377,7 +455,7 @@ pub fn fichiers_du_dossier(
 #[tauri::command(async)]
 pub fn carte_du_dossier(analyse: u32, dossier: Id, mesure: Mesure) -> Result<Bloc, String> {
     consulter(analyse)?
-        .arbre
+        .arbre()
         .carte(dossier, mesure)
         .ok_or_else(|| INCONNU.to_owned())
 }
@@ -386,7 +464,7 @@ pub fn carte_du_dossier(analyse: u32, dossier: Id, mesure: Mesure) -> Result<Blo
 #[tauri::command(async)]
 pub fn fil_du_dossier(analyse: u32, dossier: Id) -> Result<Vec<Etape>, String> {
     consulter(analyse)?
-        .arbre
+        .arbre()
         .fil(dossier)
         .ok_or_else(|| INCONNU.to_owned())
 }
@@ -411,7 +489,8 @@ pub struct Trouvaille {
 #[tauri::command(async)]
 pub fn plus_gros_fichiers(analyse: u32) -> Result<Vec<Trouvaille>, String> {
     let analyse = consulter(analyse)?;
-    let mut gros: Vec<_> = analyse.releve.gros().collect();
+    let (arbre, releve) = (analyse.arbre(), analyse.releve());
+    let mut gros: Vec<_> = releve.gros().collect();
     gros.sort_unstable_by(|a, b| b.cmp(a));
     Ok(gros
         .into_iter()
@@ -419,7 +498,7 @@ pub fn plus_gros_fichiers(analyse: u32) -> Result<Vec<Trouvaille>, String> {
             Some(Trouvaille {
                 genre: GenreDeLigne::Fichier,
                 dossier: g.dossier,
-                chemin: String::from_utf16_lossy(&analyse.arbre.chemin(g.dossier)?),
+                chemin: String::from_utf16_lossy(&arbre.chemin(g.dossier)?),
                 nom: String::from_utf16_lossy(&g.nom),
                 taille: g.taille,
                 place: g.place,
@@ -455,11 +534,11 @@ pub fn chercher_dans_l_espace(
 ) -> Result<Recolte, String> {
     let recherche = criteres.preparer()?;
     let analyse = consulter(analyse)?;
-    let arbre = &analyse.arbre;
+    let _seule = reserver()?;
+    let arbre = &*analyse.arbre();
     if arbre.ligne(dossier).is_none() {
         return Err(INCONNU.to_owned());
     }
-    let _seule = reserver()?;
     let tache = taches::commencer(&app, TACHE_RECHERCHE);
     tache.en_grand();
     tache.lecture_seule();
@@ -540,17 +619,17 @@ pub fn types_et_ages(
 ) -> Result<Repartition, String> {
     let analyse = consulter(analyse)?;
     if dossier == RACINE {
-        return Ok(repartir(&analyse.releve, mesure));
+        return Ok(repartir(&analyse.releve(), mesure));
     }
     let gardee = || analyse.branche.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((_, releve)) = gardee().as_ref().filter(|(id, _)| *id == dossier) {
         return Ok(repartir(releve, mesure));
     }
     let travail = Travail {
-        racines: vec![chemin_de(&analyse, dossier)?],
+        racines: vec![analyse.chemin(dossier)?],
         groupe: false,
         nom: String::new(),
-        a_lire: analyse.arbre.ligne(dossier).map(|l| l.place),
+        a_lire: analyse.arbre().ligne(dossier).map(|l| l.place),
     };
     let _seule = reserver()?;
     let tache = taches::commencer(&app, TACHE_TYPES);
@@ -569,11 +648,7 @@ pub fn types_et_ages(
     Ok(repartition)
 }
 
-fn chemin_de(analyse: &Analyse, dossier: Id) -> Result<Vec<u16>, String> {
-    analyse.arbre.chemin(dossier).ok_or_else(|| INCONNU.to_owned())
-}
-
-fn lire_les_fichiers(chemin: &[u16], recevoir: &mut dyn FnMut(Element<'_>)) -> Result<(), String> {
+pub(crate) fn lire_les_fichiers(chemin: &[u16], recevoir: &mut dyn FnMut(Element<'_>)) -> Result<(), String> {
     Lecteur::default()
         .lire(chemin, &mut |e| {
             if e.genre == Genre::Fichier {
@@ -589,7 +664,7 @@ fn lire_les_fichiers(chemin: &[u16], recevoir: &mut dyn FnMut(Element<'_>)) -> R
 #[tauri::command(async)]
 pub fn montrer_dans_l_explorateur(analyse: u32, dossier: Id, fichier: Option<String>) -> Result<(), String> {
     let analyse = consulter(analyse)?;
-    let mut chemin = chemin_de(&analyse, dossier)?;
+    let mut chemin = analyse.chemin(dossier)?;
     if let Some(voulu) = fichier {
         // Le nom vient de la page : seul un fichier vraiment posé dans ce dossier est montré, par son vrai nom.
         let mut trouve = None;
@@ -599,10 +674,7 @@ pub fn montrer_dans_l_explorateur(analyse: u32, dossier: Id, fichier: Option<Str
             }
         })?;
         let nom = trouve.ok_or_else(|| "Ce fichier n'est plus là.".to_owned())?;
-        if chemin.last() != Some(&u16::from(b'\\')) {
-            chemin.push(u16::from(b'\\'));
-        }
-        chemin.extend(nom);
+        chemin = dans(&chemin, &nom);
     }
     let argument = argument(&chemin).ok_or_else(|| "L'Explorateur ne peut pas montrer ce nom.".to_owned())?;
     let explorateur = system32()

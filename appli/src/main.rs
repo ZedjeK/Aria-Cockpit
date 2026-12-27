@@ -12,10 +12,12 @@ mod deverrouillage;
 mod droits;
 mod espace;
 mod essai_du_banc;
+mod menage;
 mod mises_a_jour;
 mod mon_pc;
 mod nettoyage;
 mod optimisation;
+mod protege;
 mod reglage_gpu;
 mod reprise;
 mod transition;
@@ -152,6 +154,8 @@ fn main() -> ExitCode {
             espace::plus_gros_fichiers,
             espace::types_et_ages,
             espace::chercher_dans_l_espace,
+            menage::apercu_du_menage,
+            menage::mettre_a_la_corbeille,
             mises_a_jour::chercher_les_mises_a_jour_applis,
             mises_a_jour::chercher_les_mises_a_jour_windows,
             mises_a_jour::historique_de_windows_update,

@@ -27,7 +27,7 @@ pub struct Bloc {
 }
 
 impl Arbre {
-    /// Les blocs d'un dossier, les plus lourds d'abord ; rien pour un numéro inconnu.
+    /// Les blocs d'un dossier, les plus lourds d'abord ; rien pour un numéro inconnu ou un dossier retiré.
     #[must_use]
     pub fn carte(&self, id: Id, mesure: Mesure) -> Option<Bloc> {
         self.ligne(id)?;

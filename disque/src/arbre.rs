@@ -37,6 +37,17 @@ struct Totaux {
 }
 
 impl Totaux {
+    /// Ajoute les totaux d'un sous-dossier, lui compris.
+    fn ajouter(&mut self, enfant: &Self) {
+        self.taille = self.taille.saturating_add(enfant.taille);
+        self.place = self.place.saturating_add(enfant.place);
+        self.modifie = self.modifie.max(enfant.modifie);
+        self.fichiers = self.fichiers.saturating_add(enfant.fichiers);
+        self.dossiers = self.dossiers.saturating_add(enfant.dossiers).saturating_add(1);
+        self.liens = self.liens.saturating_add(enfant.liens);
+        self.illisibles = self.illisibles.saturating_add(enfant.illisibles);
+    }
+
     /// Reste-t-il quelque chose à montrer, une fois les fichiers choisis ?
     fn garde(&self) -> bool {
         self.fichiers > 0 || self.illisibles > 0
@@ -50,6 +61,8 @@ struct Noeud {
     enfants: u32,
     nom_debut: u32,
     nom_longueur: u32,
+    /// Envoyé à la corbeille depuis l'analyse : il ne se montre plus, son numéro ne sert pas à un autre.
+    retire: bool,
     directs: Directs,
     totaux: Totaux,
 }
@@ -208,6 +221,7 @@ impl Arbre {
             enfants: 0,
             nom_debut,
             nom_longueur,
+            retire: false,
             directs: Directs::default(),
             totaux: Totaux::default(),
         });
@@ -271,17 +285,83 @@ impl Arbre {
                 continue;
             }
             if let Some(p) = self.noeud_mut(parent).map(|p| &mut p.totaux) {
-                p.taille = p.taille.saturating_add(total.taille);
-                p.place = p.place.saturating_add(total.place);
-                p.modifie = p.modifie.max(total.modifie);
-                p.fichiers = p.fichiers.saturating_add(total.fichiers);
-                p.dossiers = p.dossiers.saturating_add(total.dossiers).saturating_add(1);
-                p.liens = p.liens.saturating_add(total.liens);
-                p.illisibles = p.illisibles.saturating_add(total.illisibles);
+                p.ajouter(&total);
             }
         }
         self.noeuds.shrink_to_fit();
         self.noms.shrink_to_fit();
+    }
+
+    /// Retire un dossier et ce qu'il contient, partis du disque depuis l'analyse ; rien pour la racine ni pour un numéro
+    /// inconnu. Les autres dossiers gardent leur numéro.
+    pub fn retirer(&mut self, id: Id) {
+        let Some(parent) = self.parent(id) else {
+            return;
+        };
+        if let Some(noeud) = self.noeud_mut(id) {
+            noeud.retire = true;
+        }
+        self.recompter(parent);
+    }
+
+    /// Remplace ce qu'un dossier contient directement, relu après le départ d'un de ses fichiers. Ses sous-dossiers ne
+    /// changent pas.
+    pub fn relire(&mut self, id: Id, directs: Directs) {
+        if let Some(noeud) = self.noeud_mut(id) {
+            noeud.directs = directs;
+            self.recompter(id);
+        }
+    }
+
+    /// Refait les totaux d'un dossier et de ceux qui le contiennent.
+    fn recompter(&mut self, mut id: Id) {
+        loop {
+            let d = self.directs(id);
+            let mut total = Totaux {
+                taille: d.taille,
+                place: d.place,
+                modifie: d.modifie,
+                fichiers: d.fichiers,
+                dossiers: 0,
+                liens: d.liens,
+                illisibles: d.illisible.into(),
+            };
+            for enfant in self.enfants(id).filter_map(|e| self.noeud(e)) {
+                total.ajouter(&enfant.totaux);
+            }
+            if let Some(noeud) = self.noeud_mut(id) {
+                noeud.totaux = total;
+            }
+            match self.parent(id) {
+                Some(parent) => id = parent,
+                None => return,
+            }
+        }
+    }
+
+    /// Le dossier et tous ceux qui le contiennent sont-ils encore dans l'analyse ?
+    fn present(&self, id: Id) -> bool {
+        let mut courant = Some(id);
+        while let Some(noeud) = courant.map(|c| self.noeud(c)) {
+            if noeud.is_none_or(|n| n.retire) {
+                return false;
+            }
+            courant = courant.and_then(|c| self.parent(c));
+        }
+        true
+    }
+
+    /// `id` est-il ce dossier, ou dedans ?
+    #[must_use]
+    pub fn est_dans(&self, id: Id, dossier: Id) -> bool {
+        let mut courant = Some(id);
+        while let Some(c) = courant {
+            if c == dossier {
+                return true;
+            }
+            courant = self.parent(c);
+        }
+        false
     }
 
     /// Ce que l'arbre prend en mémoire, en octets.
@@ -298,11 +378,12 @@ impl Arbre {
             .unwrap_or_default()
     }
 
-    /// Le chemin complet d'un dossier ; rien pour un numéro inconnu, ni pour « Ce PC », qui n'est pas un dossier.
+    /// Le chemin complet d'un dossier ; rien pour un numéro inconnu, un dossier retiré, ni « Ce PC », qui n'est pas un
+    /// dossier.
     #[must_use]
     pub fn chemin(&self, id: Id) -> Option<Vec<u16>> {
         const SEPARATEUR: u16 = b'\\' as u16;
-        if self.groupe && id == RACINE {
+        if (self.groupe && id == RACINE) || !self.present(id) {
             return None;
         }
         let mut lignee = Vec::new();
@@ -331,7 +412,10 @@ impl Arbre {
         let bornes = self.noeud(id).map_or(0..0, |n| {
             n.premier_enfant..n.premier_enfant.saturating_add(n.enfants)
         });
-        bornes.filter(|e| !self.choisi || self.noeud(*e).is_some_and(|n| n.totaux.garde()))
+        bornes.filter(|e| {
+            self.noeud(*e)
+                .is_some_and(|n| !n.retire && (!self.choisi || n.totaux.garde()))
+        })
     }
 
     /// Ce que pèse un dossier avec tout son contenu.
@@ -365,9 +449,12 @@ impl Arbre {
         self.noeud(id).map(|n| n.directs).unwrap_or_default()
     }
 
-    /// Les dossiers traversés de la racine jusqu'à celui-ci, compris ; rien pour un numéro inconnu.
+    /// Les dossiers traversés de la racine jusqu'à celui-ci, compris ; rien pour un numéro inconnu ou un dossier retiré.
     #[must_use]
     pub fn fil(&self, id: Id) -> Option<Vec<Etape>> {
+        if !self.present(id) {
+            return None;
+        }
         let mut fil = Vec::new();
         let mut courant = id;
         loop {
@@ -385,10 +472,10 @@ impl Arbre {
         Some(fil)
     }
 
-    /// La ligne d'un dossier.
+    /// La ligne d'un dossier ; rien pour un numéro inconnu ou un dossier retiré.
     #[must_use]
     pub fn ligne(&self, id: Id) -> Option<Ligne> {
-        let noeud = self.noeud(id)?;
+        let noeud = self.noeud(id).filter(|_| self.present(id))?;
         let t = noeud.totaux;
         Some(Ligne {
             nom: String::from_utf16_lossy(self.nom(noeud)),
@@ -415,7 +502,7 @@ impl Arbre {
         limite: usize,
         choisi: Option<Id>,
     ) -> Option<Vec<Ligne>> {
-        let noeud = self.noeud(id)?;
+        let noeud = self.noeud(id).filter(|_| self.present(id))?;
         let mut lignes: Vec<Ligne> = self.enfants(id).filter_map(|e| self.ligne(e)).collect();
         let d = noeud.directs;
         if d.fichiers > 0 {
@@ -667,6 +754,69 @@ mod tests {
         assert_eq!((lignes[0].dossiers, lignes[0].ouvrable), (0, true));
         assert!(!lignes[1].ouvrable);
         assert_eq!(a.ligne(RACINE).unwrap().dossiers, 2);
+    }
+
+    #[test]
+    fn un_dossier_retire_ne_compte_plus_nulle_part() {
+        let mut a = exemple();
+        a.retirer(4);
+        let racine = a.ligne(RACINE).unwrap();
+        assert_eq!((racine.taille, racine.place), (8110, 16_220));
+        assert_eq!((racine.fichiers, racine.dossiers), (4, 3));
+        assert_eq!((racine.illisibles, racine.liens, racine.modifie), (0, 0, 2));
+        // Le dossier le plus récent parti, la date de son parent recule.
+        a.retirer(2);
+        let racine = a.ligne(RACINE).unwrap();
+        assert_eq!((racine.taille, racine.dossiers, racine.modifie), (110, 2, 1));
+        // Ni lui ni ce qu'il contenait ne se désignent plus ; les autres gardent leur numéro.
+        for parti in [2, 4] {
+            assert!(a.chemin(parti).is_none() && a.fil(parti).is_none());
+            assert!(a.carte(parti, Mesure::Taille).is_none());
+            assert!(a.contenu(parti, Mesure::Taille, PAR_TAILLE, 10, None).is_none());
+        }
+        assert_eq!(a.chemin(3), Some(utf16(r"C:\essai\vide")));
+        let lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None).unwrap();
+        assert!(lignes.iter().all(|l| l.nom != "gros"));
+    }
+
+    #[test]
+    fn la_racine_et_un_numero_inconnu_ne_se_retirent_pas() {
+        let mut a = exemple();
+        a.retirer(RACINE);
+        a.retirer(99);
+        assert_eq!(a.ligne(RACINE).unwrap().taille, 10_110);
+    }
+
+    #[test]
+    fn un_dossier_relu_change_les_totaux_au_dessus() {
+        let mut a = exemple();
+        a.relire(4, directs(500, 1));
+        let racine = a.ligne(RACINE).unwrap();
+        assert_eq!((racine.taille, racine.fichiers, racine.illisibles), (8610, 5, 0));
+        assert_eq!(a.ligne(2).unwrap().taille, 8500);
+        a.relire(99, directs(1, 1));
+        assert_eq!(a.ligne(RACINE).unwrap().taille, 8610);
+    }
+
+    #[test]
+    fn fichiers_choisis_un_dossier_vide_par_un_depart_ne_se_montre_plus() {
+        let mut a = Arbre::nouveau(&utf16(r"C:\"), false);
+        a.remplir(RACINE, Directs::default(), &noms(&["films", "photos"]));
+        a.remplir(1, directs(10, 1), &noms(&[]));
+        a.remplir(2, directs(20, 2), &noms(&[]));
+        a.totaliser(true);
+        a.relire(1, Directs::default());
+        let racine = a.ligne(RACINE).unwrap();
+        assert_eq!((racine.taille, racine.dossiers), (20, 1));
+        let lignes = a.contenu(RACINE, Mesure::Taille, PAR_TAILLE, 10, None).unwrap();
+        assert_eq!(resume(&lignes), [(GenreDeLigne::Dossier, "photos")]);
+    }
+
+    #[test]
+    fn un_dossier_se_sait_dans_un_autre() {
+        let a = exemple();
+        assert!(a.est_dans(4, 2) && a.est_dans(4, RACINE) && a.est_dans(4, 4));
+        assert!(!a.est_dans(2, 4) && !a.est_dans(1, 2) && !a.est_dans(99, 2));
     }
 
     #[test]
