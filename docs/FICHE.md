@@ -13,7 +13,7 @@ jour quand l'appli change.
 | Fond animé | balayage horizontal : un faisceau traverse la zone des pages et allume des points orange ; position et nombre aléatoires, 2 à 5 par défaut, vitesse normale |
 | Stack | Rust, Tauri 2, Svelte 5 (TypeScript) |
 | Socle | la version épinglée dans `appli/Cargo.toml` et `interface/package.json` |
-| Modules en option | `droits` (appli élevée en permanence) ; `fichiers` (choix du dossier à analyser, page Espace disque) |
+| Modules en option | `droits` (appli élevée en permanence) ; `fichiers` (choix du dossier à analyser, page Espace disque) ; `corbeille` (ce que la personne coche dans cette page) |
 | Moteurs et modèles | aucun |
 | Droits administrateur | oui, « en permanence » (décisions 0017, 0018 et 0019) : interface sans droits, processus élevé à liste fermée (voir « Ce que fait le processus élevé ») |
 | Démarrage automatique | oui, désactivé par défaut |
@@ -56,7 +56,8 @@ réservait `%USERPROFILE%\.Aria-Cockpit` aux administrateurs. L'écriture est re
 porte ce verrou, et les tâches de la 0.30 qui le reliraient avec les droits sont désactivées.
 
 Les réglages de l'utilisateur, le profil NVIDIA et la part du compte du nettoyage sont faits par l'interface, sans
-droits. L'installation, la mise à jour et « Démarrer avec Windows » passent par les copies élevées du socle.
+droits. La mise à la corbeille de la page Espace disque aussi : le processus élevé n'y a aucune part, et n'a reçu aucune
+opération pour elle. L'installation, la mise à jour et « Démarrer avec Windows » passent par les copies élevées du socle.
 
 ## Écritures hors du dossier de données
 
@@ -64,6 +65,11 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 
 - `%ProgramFiles%\Aria-Cockpit` : l'appli installée, les versions gardées et le travail des mises à jour.
 - Le raccourci du Bureau de l'utilisateur, sur demande.
+- Page Espace disque : les fichiers et les dossiers que l'utilisateur a cochés partent à la corbeille de Windows, après un
+  aperçu et son accord (module `corbeille`, décision 0023). Le code n'accepte que des éléments de l'analyse et les revérifie
+  juste avant ; `appli/src/protege.rs` refuse Windows, les programmes, `ProgramData`, le démarrage et la récupération, les
+  autres comptes, les données des applis Aria, les dossiers personnels eux-mêmes et tout dossier qui en contient un. Le
+  journal compte les éléments, sans les nommer.
 - Reprise de la 0.30, une fois : les droits du dossier de données sont rendus à l'utilisateur, et les tâches « Zone de
   notification », « Limite de charge » et, si elle lance un autre exe, « Profil GPU » sont désactivées.
 - Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7). La
