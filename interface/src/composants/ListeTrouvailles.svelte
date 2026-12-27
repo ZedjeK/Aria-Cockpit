@@ -186,6 +186,11 @@
     text-align: right;
   }
 
+  /* Au clavier, la barre du bas ne cache pas la ligne atteinte. */
+  td :is(input, button) {
+    scroll-margin-bottom: 110px;
+  }
+
   td.nombre {
     color: var(--texte-2);
     font: 400 12px var(--police-code);

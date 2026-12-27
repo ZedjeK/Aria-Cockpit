@@ -9,16 +9,19 @@
     coches: number;
     desactive: boolean;
     enPreparation: boolean;
+    /** Ce qui a empêché le dernier essai ; vide, rien. */
+    erreur: string;
     surDecocher: () => void;
     surPreparer: () => void;
   }
 
-  let { total, coches, desactive, enPreparation, surDecocher, surPreparer }: Props = $props();
+  let { total, coches, desactive, enPreparation, erreur, surDecocher, surPreparer }: Props = $props();
   const nombre = new Intl.NumberFormat('fr-FR');
   const compris = $derived(coches - total.nombre);
 </script>
 
 <div class="barre" role="region" aria-label="Éléments cochés">
+  {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
   <p role="status">
     <strong>{nombre.format(total.nombre)} élément{total.nombre > 1 ? 's' : ''} coché{total.nombre > 1 ? 's' : ''}</strong>
     · {octetsLisibles(total.poids)}
@@ -36,20 +39,26 @@
   .barre {
     position: sticky;
     z-index: 3;
-    bottom: 0;
+    /* La marge du bas de la page (28 px, Fenetre.svelte du socle) : sans elle, la liste dépasserait sous la barre. */
+    bottom: -28px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 14px;
-    margin-top: 16px;
+    margin: 16px 0 -28px;
     padding: 12px 16px;
     border: 1px solid var(--cyan);
     background: var(--panneau);
   }
 
   p {
-    flex: 1 1 220px;
+    flex: 1 1 120px;
     margin: 0;
+  }
+
+  .erreur {
+    flex-basis: 100%;
+    color: var(--orange);
   }
 
   small {

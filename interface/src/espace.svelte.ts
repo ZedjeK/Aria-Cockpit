@@ -331,7 +331,8 @@ class Espace {
     try {
       const fait = await mettreALaCorbeille(apercu.numero);
       this.bilanDuMenage = fait;
-      await this.corriger(fait);
+      // Ce qui est parti l'est : une vue qui ne se relit pas est un autre ennui, dit en haut de la page.
+      await this.corriger(fait).catch((e: unknown) => (this.erreur = messageErreur(e)));
     } catch (e) {
       this.erreurDuMenage = messageErreur(e);
     } finally {

@@ -1,6 +1,6 @@
 <!-- Ce qui est parti à la corbeille, ce qui est resté et pourquoi. -->
 <script lang="ts">
-  import { ASavoir, Bouton, Panneau, octetsLisibles } from 'aria-interface';
+  import { ASavoir, Bouton, Dialogue, octetsLisibles } from 'aria-interface';
   import type { BilanMenage } from '../api';
   import ResteDuMenage from './ResteDuMenage.svelte';
 
@@ -21,8 +21,9 @@
   );
 </script>
 
-<Panneau {titre}>
-  <div class="bilan" role="status">
+<!-- Par-dessus la page : la liste où l'on coche est longue, un bilan en haut de page ne se verrait pas. -->
+<Dialogue {titre} {fermer}>
+  <div class="bilan">
     {#if perdus.length > 0}
       <ASavoir titre="À vérifier">
         Windows ne dit pas avoir gardé dans la corbeille : {perdus.map((p) => p.chemin).join(', ')}. Regarde dans la corbeille s’il y
@@ -36,9 +37,11 @@
     {#if bilan.nombreRestes > 0}
       <ResteDuMenage titre="Restés à leur place" restes={bilan.restes} total={bilan.nombreRestes} />
     {/if}
-    <div><Bouton petit genre="discret" onclick={fermer}>Fermer ce bilan</Bouton></div>
   </div>
-</Panneau>
+  {#snippet pied()}
+    <Bouton genre="principal" onclick={fermer}>Fermer</Bouton>
+  {/snippet}
+</Dialogue>
 
 <style>
   .bilan {

@@ -249,9 +249,6 @@
     <TacheEnCours tache={tacheDuMenage} {signaler} />
   {/key}
 {/if}
-{#if espace.bilanDuMenage}
-  <BilanDuMenage bilan={espace.bilanDuMenage} {mesure} fermer={() => (espace.bilanDuMenage = null)} />
-{/if}
 
 {#if racine && espace.bilan && !espace.enCours}
   <SousOnglets onglets={ONGLETS} bind:actif={onglet} />
@@ -507,15 +504,13 @@
     {/if}
   {/if}
 
-  {#if espace.erreurDuMenage}
-    <ASavoir titre="Mise à la corbeille impossible">{espace.erreurDuMenage}</ASavoir>
-  {/if}
   {#if espace.coches.size > 0}
     <BarreDuMenage
       total={espace.totalCoche}
       coches={espace.coches.size}
       desactive={occupe || espace.apercuEnCours}
       enPreparation={espace.apercuEnCours}
+      erreur={espace.erreurDuMenage}
       surDecocher={() => espace.toutDecocher()}
       surPreparer={() => void espace.preparerLeMenage()}
     />
@@ -529,6 +524,9 @@
     fermer={() => (espace.apercu = null)}
     surAccord={() => void espace.mettreALaCorbeille()}
   />
+{/if}
+{#if espace.bilanDuMenage}
+  <BilanDuMenage bilan={espace.bilanDuMenage} {mesure} fermer={() => (espace.bilanDuMenage = null)} />
 {/if}
 
 <style>
@@ -714,6 +712,11 @@
   .nombre {
     text-align: right;
     white-space: nowrap;
+  }
+
+  /* Au clavier, la barre du bas ne cache pas la ligne atteinte. */
+  td :is(input, button) {
+    scroll-margin-bottom: 110px;
   }
 
   td.nombre {
