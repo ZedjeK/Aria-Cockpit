@@ -19,13 +19,13 @@ tauri-build = { version = "2.7.6", features = [] }
 # la dépendance git du dépôt modèle, épinglée par le tag de sa version.
 # Le banc d'essai, lancé par le même exe avec --banc.
 aria-banc = { path = "../banc" }
-# Ce qui prend la place sur les disques : lecture seule.
+# Ce qui prend la place sur les disques : elle lit, et ne modifie rien.
 aria-disque = { path = "../disque" }
 # Ce que Cockpit sait du PC, partagé avec la future version console.
 aria-pc = { path = "../pc" }
 # Les réglages : la seule partie qui modifie le PC.
 aria-reglages = { path = "../reglages" }
-aria-coeur = { git = "https://github.com/ZedjeK/Aria-Modele", tag = "v2.24.0", features = ["fenetre", "droits", "fichiers", "liens"] }
+aria-coeur = { git = "https://github.com/ZedjeK/Aria-Modele", tag = "v2.24.0", features = ["fenetre", "droits", "fichiers", "liens", "corbeille"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.12.7", features = ["tray-icon"] }
@@ -35,6 +35,7 @@ time = { version = "0.3.55", features = ["formatting"] }
 windows = { version = "0.101.0", features = [
     "Win32_Graphics_Gdi",
     "Win32_Storage_FileSystem",
+    "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_LibraryLoader",

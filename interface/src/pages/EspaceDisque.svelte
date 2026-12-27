@@ -1,6 +1,7 @@
 <!--
-  L'espace disque : les disques du PC, et ce qui prend la place, dossier par dossier. Lecture seule. L'analyse vit dans
-  espace.svelte.ts : elle continue quand on change de page. La page ne donne à Rust que des numéros de dossiers.
+  L'espace disque : les disques du PC, et ce qui prend la place, dossier par dossier. L'analyse vit dans
+  espace.svelte.ts : elle continue quand on change de page. Ce qui est coché part à la corbeille, après un aperçu et
+  l'accord de la personne. La page ne donne à Rust que des numéros de dossiers et des noms de fichiers, jamais un chemin.
 -->
 <script lang="ts">
   import {
@@ -17,6 +18,9 @@
   } from 'aria-interface';
   import { montrerDansLExplorateur, type BlocEspace, type LigneEspace, type TriEspace } from '../api';
   import AnneauEspace from '../composants/AnneauEspace.svelte';
+  import ApercuDuMenage from '../composants/ApercuDuMenage.svelte';
+  import BarreDuMenage from '../composants/BarreDuMenage.svelte';
+  import BilanDuMenage from '../composants/BilanDuMenage.svelte';
   import CarteEspace from '../composants/CarteEspace.svelte';
   import FiltresEspace from '../composants/FiltresEspace.svelte';
   import ListeTrouvailles from '../composants/ListeTrouvailles.svelte';
@@ -24,10 +28,12 @@
   import TypesAges from '../composants/TypesAges.svelte';
   import {
     TACHE_ANALYSE,
+    TACHE_MENAGE,
     TACHE_RECHERCHE,
     TACHE_TYPES,
     cheminLisible,
     choixDe,
+    cocheDeLaRangee,
     estCePc,
     memeChoix,
     pourcentage,
@@ -77,8 +83,16 @@
   const tache = $derived(tacheEnCours(taches, TACHE_ANALYSE));
   const tacheDesTypes = $derived(tacheEnCours(taches, TACHE_TYPES));
   const tacheDeRecherche = $derived(tacheEnCours(taches, TACHE_RECHERCHE));
-  /** Rust ne lit le disque que pour une demande à la fois. */
-  const occupe = $derived(espace.enCours || espace.rechercheEnCours || tacheDesTypes !== undefined);
+  const tacheDuMenage = $derived(tacheEnCours(taches, TACHE_MENAGE));
+  /** Rust ne touche au disque que pour une demande à la fois. */
+  const occupe = $derived(
+    espace.enCours || espace.rechercheEnCours || espace.menageEnCours || tacheDesTypes !== undefined,
+  );
+  /** La ligne de l'élément choisi : ouvrir le tableau jusqu'à lui l'a lue. */
+  const cocheDuChoix = $derived.by(() => {
+    const rangee = espace.rangees.find((r) => memeChoix(espace.choix, choixDe(r.ligne)));
+    return rangee ? cocheDeLaRangee(rangee) : null;
+  });
   const filtres = $derived(espace.bilan ? resumeDesFiltres(espace.bilan.filtres) : []);
   /** Le dossier choisi, ou celui des fichiers choisis ; la racine, c'est toute l'analyse. */
   const dossierChoisi = $derived(espace.choix && espace.choix.id !== 0 ? espace.filDuChoix.at(-1) : undefined);
@@ -148,7 +162,7 @@
 </script>
 
 <h1>Espace disque</h1>
-<p class="sous-titre">Ce qui prend la place sur ton PC, dossier par dossier. Rien n’est modifié ni supprimé.</p>
+<p class="sous-titre">Ce qui prend la place sur ton PC, dossier par dossier. Ce que tu coches part à la corbeille, seulement après ton accord.</p>
 
 {#if espace.erreur}
   <ASavoir titre="Lecture impossible">{espace.erreur}</ASavoir>
@@ -230,6 +244,12 @@
   <p class="discret">Choisis ce que tu veux analyser.</p>
 {/if}
 
+{#if tacheDuMenage}
+  {#key tacheDuMenage.id}
+    <TacheEnCours tache={tacheDuMenage} {signaler} />
+  {/key}
+{/if}
+
 {#if racine && espace.bilan && !espace.enCours}
   <SousOnglets onglets={ONGLETS} bind:actif={onglet} />
 
@@ -241,6 +261,13 @@
         <span class="discret">Choisi :</span>
         <span class="code">{cheminLisible(espace.filDuChoix, choix.nom)}</span>{choix.genre === 'fichiers' ? ' (ses fichiers)' : ''}
       </p>
+      {#if cocheDuChoix}
+        {@const coche = cocheDuChoix}
+        {@const oui = espace.coches.has(coche.cle)}
+        <Bouton petit desactive={occupe} onclick={() => espace.cocher([coche], !oui)}>
+          {oui ? 'Décocher' : 'Cocher pour la corbeille'}
+        </Bouton>
+      {/if}
       {#if !estCePc({ id: choix.id, nom: racine.nom })}
         <Bouton petit onclick={() => void montrer(choix.id, choix.genre === 'fichier' ? choix.nom : null)}>
           Montrer dans l’Explorateur
@@ -309,6 +336,7 @@
       <table>
         <thead>
           <tr>
+            <th scope="col" class="cocher"><span class="cache">Cocher</span></th>
             {#each COLONNES as c (c.id)}
               <th scope="col" aria-sort={sens(c.id)} class:nombre={c.id !== 'nom'}>
                 <button type="button" onclick={() => void espace.trier(c.id)}>
@@ -322,7 +350,19 @@
         <tbody>
           {#each espace.rangees as r (r.cle)}
             {@const choisie = memeChoix(espace.choix, choixDe(r.ligne))}
+            {@const coche = cocheDeLaRangee(r)}
             <tr class:choisie aria-current={choisie ? 'true' : undefined} {@attach choisie ? amener : null}>
+              <td class="cocher">
+                {#if coche}
+                  <input
+                    type="checkbox"
+                    aria-label={`Cocher ${r.ligne.nom}`}
+                    checked={espace.coches.has(coche.cle)}
+                    disabled={occupe}
+                    onchange={(e) => espace.cocher([coche], e.currentTarget.checked)}
+                  />
+                {/if}
+              </td>
               <td class="nom" style:--niveau={r.niveau}>
                 <span class="part" aria-hidden="true"><i style:width={`${r.part * 100}%`}></i></span>
                 {#if r.ligne.ouvrable}
@@ -381,6 +421,9 @@
           choix={espace.choix}
           surChoix={(c) => void espace.choisir(c)}
           surMontrer={(g) => void montrer(g.dossier, g.nom)}
+          coches={espace.coches}
+          desactive={occupe}
+          surCocher={(elements, oui) => espace.cocher(elements, oui)}
         />
       {:else}
         <p class="discret">Lecture…</p>
@@ -431,6 +474,9 @@
               choix={espace.choix}
               surChoix={(c) => void espace.choisir(c)}
               surMontrer={(t) => void montrer(t.dossier, t.genre === 'fichier' ? t.nom : null)}
+              coches={espace.coches}
+              desactive={occupe}
+              surCocher={(elements, oui) => espace.cocher(elements, oui)}
             />
           {/key}
         {/if}
@@ -457,6 +503,30 @@
       {/if}
     {/if}
   {/if}
+
+  {#if espace.coches.size > 0}
+    <BarreDuMenage
+      total={espace.totalCoche}
+      coches={espace.coches.size}
+      desactive={occupe || espace.apercuEnCours}
+      enPreparation={espace.apercuEnCours}
+      erreur={espace.erreurDuMenage}
+      surDecocher={() => espace.toutDecocher()}
+      surPreparer={() => void espace.preparerLeMenage()}
+    />
+  {/if}
+{/if}
+
+{#if espace.apercu}
+  <ApercuDuMenage
+    apercu={espace.apercu}
+    {mesure}
+    fermer={() => (espace.apercu = null)}
+    surAccord={() => void espace.mettreALaCorbeille()}
+  />
+{/if}
+{#if espace.bilanDuMenage}
+  <BilanDuMenage bilan={espace.bilanDuMenage} {mesure} fermer={() => (espace.bilanDuMenage = null)} />
 {/if}
 
 <style>
@@ -644,6 +714,11 @@
     white-space: nowrap;
   }
 
+  /* Au clavier, la barre du bas ne cache pas la ligne atteinte. */
+  td :is(input, button) {
+    scroll-margin-bottom: 110px;
+  }
+
   td.nombre {
     color: var(--texte-2);
     font: 400 12px var(--police-code);
@@ -651,6 +726,11 @@
 
   td.forte {
     color: var(--texte);
+  }
+
+  .cocher {
+    width: 24px;
+    padding-right: 6px;
   }
 
   .nom {

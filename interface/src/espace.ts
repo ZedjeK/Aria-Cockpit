@@ -1,11 +1,14 @@
 // L'espace disque, sans rien d'affiché : de quoi ranger en une seule liste les dossiers ouverts de l'analyse.
 import type { Avancement } from 'aria-interface';
 import type {
+  BilanMenage,
   BlocEspace,
+  CibleMenage,
   CriteresEspace,
   EtapeEspace,
   FiltresEspace,
   LigneEspace,
+  RecolteEspace,
   TriEspace,
   TrouvailleEspace,
 } from './api';
@@ -18,6 +21,9 @@ export const TACHE_TYPES = "Types et âge d'un dossier";
 
 /** Et pour une recherche (`TACHE_RECHERCHE`, dans espace.rs). */
 export const TACHE_RECHERCHE = "Recherche dans l'espace disque";
+
+/** Et pour le ménage (`TACHE`, dans menage.rs). */
+export const TACHE_MENAGE = 'Mise à la corbeille';
 
 /** L'avancement d'une tâche en cours, retrouvée par son nom parmi toutes celles de l'appli. */
 export function tacheEnCours(taches: Record<number, Avancement>, libelle: string): Avancement | undefined {
@@ -87,10 +93,11 @@ export const estCePc = (e: { id: number; nom: string }): boolean => e.id === 0 &
 export function cheminLisible(fil: readonly EtapeEspace[], fichier = ''): string {
   const [premier, ...reste] = fil;
   const noms = premier && estCePc(premier) && reste.length > 0 ? reste : fil;
-  return [...noms.map((e) => e.nom), ...(fichier ? [fichier] : [])].reduce(
-    (chemin, nom) => (chemin === '' || chemin.endsWith('\\') ? chemin + nom : `${chemin}\\${nom}`),
-    '',
-  );
+  return [...noms.map((e) => e.nom), ...(fichier ? [fichier] : [])].reduce(dansLeDossier, '');
+}
+
+function dansLeDossier(dossier: string, nom: string): string {
+  return dossier === '' || dossier.endsWith('\\') ? dossier + nom : `${dossier}\\${nom}`;
 }
 
 export type ColonneTrouvaille = 'nom' | 'taille' | 'place' | 'modifie' | 'chemin';
@@ -248,6 +255,8 @@ export interface Rangee {
   /** Sa part de la ligne qui la contient, entre 0 et 1. */
   readonly part: number;
   readonly ouverte: boolean;
+  /** Son chemin à lire ; vide pour « Ce PC » et pour des éléments réunis. */
+  readonly chemin: string;
 }
 
 /** Ce que la ligne contient se range sous cette clé ; un dossier et ses fichiers réunis portent le même numéro. */
@@ -275,18 +284,109 @@ export function aplatir(
   const rangees: Rangee[] = [];
   const vues = new Set<string>();
 
-  function poser(ligne: LigneEspace, niveau: number, total: number, parent: string): void {
+  function poser(ligne: LigneEspace, niveau: number, total: number, parent: string, dossier: string): void {
     const contenu = cleDuContenu(ligne);
     let cle = ligne.genre === 'fichier' || ligne.genre === 'reste' ? `${parent}/${ligne.genre}/${ligne.nom}` : contenu;
     // Deux noms que l'écran écrit pareil restent deux lignes.
     while (vues.has(cle)) cle += '+';
     vues.add(cle);
     const ouverte = ligne.ouvrable && ouvertes.has(contenu);
-    rangees.push({ cle, ligne, niveau, part: total > 0 ? Math.min(1, ligne[mesure] / total) : 0, ouverte });
+    const seul = ligne.genre === 'dossier' || ligne.genre === 'fichier';
+    const chemin = seul && !estCePc(ligne) ? dansLeDossier(dossier, ligne.nom) : '';
+    rangees.push({ cle, ligne, niveau, part: total > 0 ? Math.min(1, ligne[mesure] / total) : 0, ouverte, chemin });
     if (!ouverte) return;
-    for (const enfant of contenus.get(contenu) ?? []) poser(enfant, niveau + 1, ligne[mesure], contenu);
+    // Les fichiers réunis sont dans le même dossier que leur ligne.
+    const dessous = ligne.genre === 'fichiers' ? dossier : chemin;
+    for (const enfant of contenus.get(contenu) ?? []) poser(enfant, niveau + 1, ligne[mesure], contenu, dessous);
   }
 
-  poser(racine, 0, racine[mesure], '');
+  poser(racine, 0, racine[mesure], '', '');
   return rangees;
+}
+
+/** Un élément coché pour la corbeille, dans n'importe quelle vue. */
+export interface Coche {
+  /** Unique dans l'analyse, la même dans toutes les vues. */
+  readonly cle: string;
+  readonly cible: CibleMenage;
+  readonly chemin: string;
+  readonly taille: number;
+  readonly place: number;
+}
+
+const cleDeLaCible = (c: CibleMenage): string => (c.genre === 'dossier' ? `d${c.id}` : `f${c.id}/${c.nom}`);
+
+/** Un disque entier ne va pas à la corbeille. */
+const estUnDisque = (chemin: string): boolean => /^[a-z]:\\?$/i.test(chemin);
+
+function cocheDe(cible: CibleMenage, chemin: string, poids: { taille: number; place: number }): Coche {
+  return { cle: cleDeLaCible(cible), cible, chemin, taille: poids.taille, place: poids.place };
+}
+
+/** Ce que coche une ligne du tableau ; rien pour la racine, un disque ou des éléments réunis. */
+export function cocheDeLaRangee({ ligne, niveau, chemin }: Rangee): Coche | null {
+  if (niveau === 0 || chemin === '' || estUnDisque(chemin)) return null;
+  if (ligne.genre === 'dossier') return cocheDe({ genre: 'dossier', id: ligne.id }, chemin, ligne);
+  if (ligne.genre === 'fichier') return cocheDe({ genre: 'fichier', id: ligne.id, nom: ligne.nom }, chemin, ligne);
+  return null;
+}
+
+const cheminDe = (t: TrouvailleEspace): string => dansLeDossier(t.chemin, t.nom);
+
+/** Ce que coche un des plus gros fichiers, ou un résultat de recherche ; rien pour la racine ou un disque. */
+export function cocheDeLaTrouvaille(t: TrouvailleEspace): Coche | null {
+  const chemin = cheminDe(t);
+  if (estUnDisque(chemin) || (t.genre === 'dossier' && t.dossier === 0)) return null;
+  const cible: CibleMenage =
+    t.genre === 'dossier' ? { genre: 'dossier', id: t.dossier } : { genre: 'fichier', id: t.dossier, nom: t.nom };
+  return cocheDe(cible, chemin, t);
+}
+
+/** Ce chemin est-il dans un de ces dossiers ? Le dossier lui-même ne compte pas. */
+export function dansUnDe(chemin: string, dossiers: ReadonlySet<string>): boolean {
+  for (let fin = chemin.lastIndexOf('\\'); fin > 0; fin = chemin.lastIndexOf('\\', fin - 1)) {
+    // « C:\ » garde sa barre, les autres dossiers n'en ont pas.
+    if (dossiers.has(chemin.slice(0, fin)) || dossiers.has(chemin.slice(0, fin + 1))) return true;
+  }
+  return false;
+}
+
+/** Combien d'éléments partiraient, et leur poids : ce qui est déjà dans un dossier coché ne compte pas deux fois. */
+export function totalDesCoches(
+  coches: Iterable<Coche>,
+  mesure: 'taille' | 'place',
+): { nombre: number; poids: number } {
+  const liste = [...coches];
+  const dossiers = new Set(liste.filter((c) => c.cible.genre === 'dossier').map((c) => c.chemin));
+  const seuls = liste.filter((c) => !dansUnDe(c.chemin, dossiers));
+  return { nombre: seuls.length, poids: seuls.reduce((total, c) => total + c[mesure], 0) };
+}
+
+/** Ce qui est parti à la corbeille : de quoi reconnaître un élément, ou un dossier qui en faisait partie. */
+export function estParti(partis: BilanMenage['partis']): (chemin: string) => boolean {
+  const tous = new Set(partis.map((p) => p.chemin));
+  const dossiers = new Set(partis.filter((p) => p.genre === 'dossier').map((p) => p.chemin));
+  return (chemin) => tous.has(chemin) || dansUnDe(chemin, dossiers);
+}
+
+/** Les résultats d'une recherche, sans ce qui est parti. */
+export function recolteRestante<R extends RecolteEspace>(recolte: R, parti: (chemin: string) => boolean): R {
+  const sortis = recolte.trouves.filter((t) => parti(cheminDe(t)));
+  if (sortis.length === 0) return recolte;
+  const dossiers = new Set(sortis.filter((t) => t.genre === 'dossier').map(cheminDe));
+  const seuls = sortis.filter((t) => !dansUnDe(cheminDe(t), dossiers));
+  const moins = (total: number, mesure: 'taille' | 'place'): number =>
+    Math.max(0, total - seuls.reduce((somme, t) => somme + t[mesure], 0));
+  return {
+    ...recolte,
+    trouves: recolte.trouves.filter((t) => !parti(cheminDe(t))),
+    nombre: recolte.nombre - sortis.length,
+    taille: moins(recolte.taille, 'taille'),
+    place: moins(recolte.place, 'place'),
+  };
+}
+
+/** Le dossier le plus profond de ce fil qui est encore là. */
+export function dernierPresent(fil: readonly EtapeEspace[], parti: (chemin: string) => boolean): EtapeEspace | undefined {
+  return fil.findLast((_, i) => !parti(cheminLisible(fil.slice(0, i + 1))));
 }
