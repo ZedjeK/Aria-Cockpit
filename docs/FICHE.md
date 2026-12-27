@@ -105,8 +105,8 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 
 ## Connexions sortantes
 
-- `api.github.com`, puis `github.com` et son hôte de téléchargement : nouvelle version de l'appli (socle ; la
-  recherche se décoche).
+- `api.github.com`, puis `github.com` et son hôte de téléchargement : nouvelle version de l'appli, cherchée au
+  lancement, puis une fois par jour tant que l'appli reste ouverte (socle ; la recherche se décoche).
 - `gfwsl.geforce.com` : dernière version du pilote NVIDIA (lot 4).
 - `raw.githubusercontent.com` : table des cartes NVIDIA, tenue par un dépôt tiers, avec une copie embarquée (lot 4).
 - `www.google.com`, `www.nvidia.com`, `us.download.nvidia.com`, `uk.download.nvidia.com`, `support.microsoft.com`, `go.microsoft.com` et `learn.microsoft.com` : pages ouvertes dans le

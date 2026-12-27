@@ -896,6 +896,10 @@ Au lancement, l'appli regarde s'il existe une nouvelle version : une seule requ�
 dépôt sur GitHub, sans rien qui t'identifie. La case « Chercher une nouvelle version au lancement », dans les
 Paramètres, coupe cette recherche.
 
+À partir de la version qui suivra la 0.33.1, si l'appli reste dans son icône près de l'horloge, elle regarde ensuite une
+fois par jour. La même case coupe tout ; elle s'appelle alors « Chercher une nouvelle version au lancement, puis une fois
+par jour ».
+
 Quand une version plus récente existe, un bandeau « Mise à jour disponible » s'affiche en haut de la fenêtre ; « Voir »
 ouvre le détail et les notes de version. Rien ne se télécharge ni ne s'installe sans ton clic sur « Installer la mise à
 jour » ; Windows demande ton accord. L'appli télécharge alors le zip de la version depuis la release de ce dépôt, en

@@ -14,6 +14,16 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
   place au lieu d'être effacé. Windows, les programmes, les autres comptes, les données d'Aria et tes dossiers personnels
   eux-mêmes sont protégés.
 
+### Modifié
+
+- Mises à jour : l'appli cherche une nouvelle version au lancement, puis une fois par jour si elle reste dans son icône.
+  La même case des Paramètres coupe tout, et rien ne s'installe sans ton accord.
+
+### Corrigé
+
+- Clavier : après la fermeture d'un dialogue, le Narrateur annonce de nouveau le bouton retrouvé, et Entrée agit. Les
+  touches que WebView2 retenait parfois reviennent à la page.
+
 ## 0.33.1
 
 ### Ajouté
