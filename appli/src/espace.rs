@@ -20,6 +20,7 @@ use aria_coeur::journal;
 use aria_disque::analyse::{Cible, Compteurs, analyser, maintenant};
 use aria_disque::arbre::{Arbre, Etape, GenreDeLigne, Id, Ligne, Mesure, RACINE, Tri, limiter, trier};
 use aria_disque::carte::Bloc;
+use aria_disque::doublons::Resultat;
 use aria_disque::filtre::{Filtre, Filtres};
 use aria_disque::lecture::{Element, Genre, Lecteur};
 use aria_disque::recherche::{Criteres, Suivi, chercher};
@@ -64,6 +65,8 @@ pub(crate) struct Analyse {
     releve: RwLock<Releve>,
     /// Le dernier dossier dont les types ont été demandés : il ne se relit pas à chaque clic.
     branche: Mutex<Option<(Id, Releve)>>,
+    /// Les fichiers identiques de la dernière recherche. À verrouiller avant l'arbre, jamais après.
+    doublons: Mutex<Option<Resultat>>,
     filtre: Filtre,
     bilan: Bilan,
 }
@@ -83,6 +86,10 @@ impl Analyse {
 
     pub(crate) fn releve_mut(&self) -> RwLockWriteGuard<'_, Releve> {
         self.releve.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn doublons(&self) -> MutexGuard<'_, Option<Resultat>> {
+        self.doublons.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn filtre(&self) -> &Filtre {
@@ -111,6 +118,7 @@ impl Analyse {
             arbre: RwLock::new(arbre),
             releve: RwLock::new(releve),
             branche: Mutex::new(None),
+            doublons: Mutex::new(None),
             filtre,
             bilan,
         }
@@ -197,7 +205,7 @@ pub(crate) fn consulter(numero: u32) -> Result<Arc<Analyse>, String> {
         .ok_or_else(|| "Cette analyse n'est plus en mémoire : relance-la.".to_owned())
 }
 
-const INCONNU: &str = "Ce dossier ne fait pas, ou plus, partie de l'analyse.";
+pub(crate) const INCONNU: &str = "Ce dossier ne fait pas, ou plus, partie de l'analyse.";
 
 /// Ce qui sera analysé, une fois la demande vérifiée.
 struct Travail {
@@ -315,6 +323,7 @@ pub fn analyser_l_espace(
         arbre: RwLock::new(arbre),
         releve: RwLock::new(releve),
         branche: Mutex::new(None),
+        doublons: Mutex::new(None),
         filtre,
         bilan: bilan.clone(),
     }));
@@ -345,7 +354,7 @@ fn suivre(travail: &Travail, filtre: &Filtre, tache: &Tache) -> Result<(Arbre, R
 }
 
 /// Mène une lecture sur un fil à part, dit où elle en est, et l'arrête si la personne annule. Rend aussi si elle l'a été.
-fn mener<T: Send>(
+pub(crate) fn mener<T: Send>(
     tache: &Tache,
     ou_en_est: impl Fn() -> (Option<f64>, String),
     lecture: impl FnOnce(&AtomicBool) -> T + Send,

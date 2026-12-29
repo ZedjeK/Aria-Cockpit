@@ -36,6 +36,12 @@
       {/each}
       {#if autres > 0}<li class="discret">et {pluriel(autres, 'autre')}, plus léger{autres > 1 ? 's' : ''}</li>{/if}
     </ul>
+    {#if apercu.doublons > 0}
+      <p>
+        {pluriel(apercu.doublons, 'doublon')} : une copie de chaque fichier reste. Elle est relue en entier juste avant, et rien ne
+        part si elle a changé.
+      </p>
+    {/if}
     {#if apercu.incomplet}
       <p class="attention">
         Un dossier part en entier : il contient peut-être aussi des fichiers que l’analyse n’a pas comptés (filtres, arrêt avant la

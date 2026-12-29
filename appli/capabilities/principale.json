@@ -27,6 +27,8 @@
     "allow-plus-gros-fichiers",
     "allow-types-et-ages",
     "allow-chercher-dans-l-espace",
+    "allow-chercher-les-doublons",
+    "allow-doublons-de-l-espace",
     "allow-apercu-du-menage",
     "allow-mettre-a-la-corbeille",
     "allow-arreter-la-mesure",

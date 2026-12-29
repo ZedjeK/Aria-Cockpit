@@ -715,6 +715,51 @@ export const chercherDansLEspace = (
   dossier: number,
   criteres: CriteresEspace,
 ): Promise<RecolteEspace> => invoke<RecolteEspace>('chercher_dans_l_espace', { analyse, dossier, criteres });
+
+/** Un des fichiers identiques (appli/src/doublons.rs). */
+export interface CopieEspace extends TrouvailleEspace {
+  /** Pourquoi elle ne peut pas partir ; rien si elle le peut. */
+  protegee: string | null;
+}
+
+/** Des fichiers identiques, octet pour octet. */
+export interface GroupeEspace {
+  /** Le SHA-256, en hexadécimal : unique parmi les groupes. */
+  empreinte: string;
+  /** Ce que pèse une copie. */
+  poids: number;
+  /** Ce qui se récupère en n'en gardant qu'une. */
+  taille: number;
+  place: number;
+  /** Combien il y en a, montrées ou non. */
+  nombre: number;
+  /** La plus ancienne d'abord. */
+  copies: CopieEspace[];
+}
+
+export interface DoublonsEspace {
+  /** Ceux qui rendent le plus de place d'abord, dix mille copies au plus. */
+  groupes: GroupeEspace[];
+  /** Combien de groupes, montrés ou non, et ce qui s'y récupère en tout. */
+  nombre: number;
+  enTrop: number;
+  taille: number;
+  place: number;
+  /** Les dossiers et les fichiers qui n'ont pas pu être lus. */
+  illisibles: number;
+  /** Les fichiers restés en ligne, jamais ouverts. */
+  enLigne: number;
+  /** Arrêtée avant la fin : rien n'est annoncé. */
+  arretee: boolean;
+}
+
+/** Les fichiers sont lus sur le disque : c'est une tâche, qui s'annule. `tailleMin` en octets. */
+export const chercherLesDoublons = (analyse: number, dossier: number, tailleMin: number): Promise<DoublonsEspace> =>
+  invoke<DoublonsEspace>('chercher_les_doublons', { analyse, dossier, tailleMin });
+/** Ceux de la dernière recherche, sans ce qui est parti depuis. */
+export const doublonsDeLEspace = (analyse: number): Promise<DoublonsEspace | null> =>
+  invoke<DoublonsEspace | null>('doublons_de_l_espace', { analyse });
+
 /** Ce qui se met à la corbeille : un dossier par son numéro, un fichier par son nom dans ce dossier (appli/src/menage.rs). */
 export type CibleMenage =
   | { readonly genre: 'dossier'; readonly id: number }
@@ -744,6 +789,8 @@ export interface ApercuMenage {
   nombreEcartes: number;
   /** Un dossier contient peut-être plus que ce qui est compté. */
   incomplet: boolean;
+  /** Combien de ces fichiers ont une copie identique, qui reste. */
+  doublons: number;
 }
 
 export interface PartiMenage {

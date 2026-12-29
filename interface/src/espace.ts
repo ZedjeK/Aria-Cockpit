@@ -7,6 +7,7 @@ import type {
   CriteresEspace,
   EtapeEspace,
   FiltresEspace,
+  GroupeEspace,
   LigneEspace,
   RecolteEspace,
   TriEspace,
@@ -21,6 +22,9 @@ export const TACHE_TYPES = "Types et âge d'un dossier";
 
 /** Et pour une recherche (`TACHE_RECHERCHE`, dans espace.rs). */
 export const TACHE_RECHERCHE = "Recherche dans l'espace disque";
+
+/** Et pour les doublons (`TACHE`, dans doublons.rs). */
+export const TACHE_DOUBLONS = 'Recherche de doublons';
 
 /** Et pour le ménage (`TACHE`, dans menage.rs). */
 export const TACHE_MENAGE = 'Mise à la corbeille';
@@ -222,7 +226,7 @@ export const AUCUNE_RECHERCHE: Readonly<SaisieRecherche> = {
   familles: [],
 };
 
-const enOctets = (nombre: number | null | undefined, unite: number): number =>
+export const enOctets = (nombre: number | null | undefined, unite: number): number =>
   Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.round((nombre ?? 0) * unite)));
 
 /** Le début d'un jour d'ici, en secondes Unix, ou celui du jour d'après ; 0 sans date. */
@@ -389,4 +393,53 @@ export function recolteRestante<R extends RecolteEspace>(recolte: R, parti: (che
 /** Le dossier le plus profond de ce fil qui est encore là. */
 export function dernierPresent(fil: readonly EtapeEspace[], parti: (chemin: string) => boolean): EtapeEspace | undefined {
   return fil.findLast((_, i) => !parti(cheminLisible(fil.slice(0, i + 1))));
+}
+
+/** La clé de chaque copie qui peut partir, et le groupe dont elle fait partie. */
+export function groupesParCle(groupes: readonly GroupeEspace[]): ReadonlyMap<string, GroupeEspace> {
+  const parCle = new Map<string, GroupeEspace>();
+  for (const g of groupes) {
+    for (const c of g.copies) {
+      const coche = cocheDeLaTrouvaille(c);
+      if (coche && c.protegee === null) parCle.set(coche.cle, g);
+    }
+  }
+  return parCle;
+}
+
+/** Combien de copies de ce groupe resteraient ; celles qui ne sont pas montrées restent aussi. */
+export function copiesGardees(g: GroupeEspace, coches: ReadonlyMap<string, unknown>): number {
+  const parties = g.copies.filter((c) => coches.has(cocheDeLaTrouvaille(c)?.cle ?? ''));
+  return g.nombre - parties.length;
+}
+
+/** Ce qu'une présélection garde dans chaque groupe : la copie la plus ancienne, la plus récente, ou celles d'un dossier. */
+export type Garder = 'ancienne' | 'recente' | { readonly dossier: number };
+
+/**
+ * Ce qui serait coché en ne gardant que ce que dit `garder`. Une copie protégée ne se coche jamais, et un groupe sans
+ * copie à garder ne change pas.
+ */
+export function preselectionner(
+  groupes: readonly GroupeEspace[],
+  coches: ReadonlyMap<string, Coche>,
+  garder: Garder,
+): Map<string, Coche> {
+  const voulues = new Map(coches);
+  for (const { copies } of groupes) {
+    const gardees =
+      garder === 'ancienne'
+        ? copies.slice(0, 1)
+        : garder === 'recente'
+          ? copies.slice(-1)
+          : copies.filter((c) => c.dossier === garder.dossier);
+    if (gardees.length === 0) continue;
+    for (const c of copies) {
+      const coche = cocheDeLaTrouvaille(c);
+      if (!coche) continue;
+      if (gardees.includes(c) || c.protegee !== null) voulues.delete(coche.cle);
+      else voulues.set(coche.cle, coche);
+    }
+  }
+  return voulues;
 }

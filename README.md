@@ -50,7 +50,8 @@ de confidentialité, jusqu'à l'undervolt guidé par un assistant. Rien n'est mo
 - **Nettoyage** : huit éléments, avec l'espace récupérable de chacun, supprimés après confirmation.
 - **Espace disque** : ce qui prend la place sur tes disques, en carte, en anneau et dossier par dossier, avec les plus
   gros fichiers, leurs types, leur âge et une recherche. L'analyse est en lecture seule.
-  À partir de la version qui suivra la 0.33.1, ce que tu coches peut partir à la corbeille de Windows, après ton accord.
+  À partir de la version qui suivra la 0.33.1, elle trouve aussi les doublons, et ce que tu coches peut partir à la
+  corbeille de Windows, après ton accord.
 - **Restauration** : le choix d'une sauvegarde, puis le retour aux valeurs enregistrées (lui-même annulable).
 - **Journal** : ce que l'appli a fait, dans l'ordre, et l'export du diagnostic pour signaler un problème.
 - **Paramètres** : ce qui règle Aria Cockpit elle-même : démarrage avec Windows, recherche de mise à jour,
@@ -147,7 +148,7 @@ combien de temps, et où elle en est quand elle le sait. Une opération de moins
 se réduit et se déplace toujours ; la croix la range dans son icône, et l'opération continue.
 
 - **« Continuer en arrière-plan »**, ou Échap, rend l'appli sans rien arrêter.
-- **« Annuler »** n'apparaît que là où l'opération sait s'arrêter en route : les analyses et la recherche de la page
+- **« Annuler »** n'apparaît que là où l'opération sait s'arrêter en route : les analyses et les recherches de la page
   Espace disque, le nettoyage, l'installation des mises à jour, le test du banc d'essai.
 - **Un échec** reste affiché en rouge, avec sa raison, jusqu'à « Fermer ».
 - L'assistant du Réglage GPU garde son propre écran.
@@ -788,6 +789,27 @@ déborder, une clé USB, un dossier réseau, un fichier resté en ligne dans One
   (ce qu'ils contiennent se choisit) ;
 - un dossier qui contient l'un d'eux, et un disque entier.
 
+### Doublons
+
+À partir de la version qui suivra la 0.33.1, l'onglet « Doublons » trouve les fichiers identiques, dans toute l'analyse ou
+dans le dossier choisi :
+
+1. **Choisis la taille minimum** (1 Mo au départ), puis « Chercher les doublons ». Les fichiers de même taille sont
+   comparés par leur début et leur fin, puis lus en entier : un doublon annoncé est identique octet pour octet (SHA-256).
+   Sur un gros disque, cette lecture peut durer. « Annuler » l'arrête, et rien n'est alors annoncé.
+2. **Coche les copies en trop**, une par une ou toutes à la fois : garde la plus ancienne, la plus récente, ou celles d'un
+   dossier (« Garder ce dossier »).
+3. **« Mettre à la corbeille… »**, comme pour le reste.
+
+**Une copie au moins reste toujours.** La dernière ne se coche dans aucune vue. Juste avant d'agir, l'appli relit en entier
+une des copies qui restent, et empêche les autres programmes de la changer le temps de l'envoi. Si aucune ne se relit, ou
+si le fichier à envoyer a changé depuis la recherche, rien ne part. Un dossier que tu coches part, lui, avec tout ce qu'il
+contient, doublons compris.
+
+Restent de côté : les copies que Windows ou un programme protège (elles sont montrées et comptent comme gardées), les
+fichiers restés en ligne dans OneDrive, que la lecture téléchargerait, et les autres noms d'un même fichier (liens
+physiques), qui ne prennent pas de place en plus.
+
 ## Restauration
 
 Une sauvegarde des valeurs d'origine est créée avant chaque application de réglages (page Optimisation), et la première
@@ -1007,7 +1029,8 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
   point de restauration Windows.
 - **La corbeille ne rend pas la place tout de suite**, et un fichier qui porte plusieurs noms n'en rend pas tant qu'un
   autre nom reste. À partir de la version qui suivra la 0.33.1, la page Espace disque peut y mettre tes fichiers : elle ne
-  sait pas lesquels comptent pour toi ni lesquels servent à une application, regarde l'aperçu avant d'accepter.
+  sait pas lesquels comptent pour toi ni lesquels servent à une application, regarde l'aperçu avant d'accepter. Cela vaut
+  aussi pour un doublon : une application peut avoir besoin de sa copie, à l'endroit où elle l'a mise.
 - **L'espace disque ne compte que ce que ton compte peut lire.** Windows réserve certains dossiers : la page dit
   combien n'ont pas pu être lus. Les raccourcis entre dossiers (jonctions, liens symboliques) ne sont pas suivis, et un
   fichier qui porte plusieurs noms compte une fois par nom : le total peut différer un peu de la place prise que Windows

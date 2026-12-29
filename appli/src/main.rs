@@ -9,6 +9,7 @@ mod assistant;
 mod bandeau;
 mod console;
 mod deverrouillage;
+mod doublons;
 mod droits;
 mod espace;
 mod essai_du_banc;
@@ -154,6 +155,8 @@ fn main() -> ExitCode {
             espace::plus_gros_fichiers,
             espace::types_et_ages,
             espace::chercher_dans_l_espace,
+            doublons::chercher_les_doublons,
+            doublons::doublons_de_l_espace,
             menage::apercu_du_menage,
             menage::mettre_a_la_corbeille,
             mises_a_jour::chercher_les_mises_a_jour_applis,

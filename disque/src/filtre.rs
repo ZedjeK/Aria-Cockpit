@@ -225,6 +225,7 @@ mod tests {
             taille,
             place: taille,
             modifie,
+            en_ligne: false,
         })
     }
 

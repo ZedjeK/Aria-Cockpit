@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BilanMenage, BlocEspace, LigneEspace, TrouvailleEspace } from './api';
+import type { BilanMenage, BlocEspace, CopieEspace, GroupeEspace, LigneEspace, TrouvailleEspace } from './api';
 import {
   AUCUNE_RECHERCHE,
   AUCUN_FILTRE,
@@ -11,14 +11,17 @@ import {
   choixDe,
   cocheDeLaRangee,
   cocheDeLaTrouvaille,
+  copiesGardees,
   dernierPresent,
   estParti,
   estSurLaCarte,
+  groupesParCle,
   lireLaRecherche,
   lireLaSaisie,
   memeChoix,
   mesureDe,
   pourcentage,
+  preselectionner,
   recolteRestante,
   resumeDesFiltres,
   tacheEnCours,
@@ -357,5 +360,52 @@ describe('ce qui se coche pour la corbeille', () => {
     expect(reste.trouves.map((t) => t.nom)).toEqual(['a.iso']);
     expect([reste.nombre, reste.taille, reste.place]).toEqual([10, 25, 50]);
     expect(recolteRestante(recolte, estParti([]))).toBe(recolte);
+  });
+});
+
+describe('les doublons', () => {
+  const copie = (dossier: number, nom: string, protegee: string | null = null): CopieEspace => ({
+    genre: 'fichier',
+    dossier,
+    chemin: `D:\\${dossier}`,
+    nom,
+    taille: 10,
+    place: 10,
+    modifie: 0,
+    protegee,
+  });
+  const groupe = (empreinte: string, copies: CopieEspace[], nombre = copies.length): GroupeEspace => ({
+    empreinte,
+    poids: 10,
+    taille: 10,
+    place: 10,
+    nombre,
+    copies,
+  });
+  const photos = groupe('aa', [copie(1, 'a'), copie(2, 'b'), copie(2, 'c')]);
+  const dll = groupe('bb', [copie(9, 'x.dll', 'c’est un dossier de Windows'), copie(1, 'x.dll')]);
+  const cles = (m: ReadonlyMap<string, unknown>): string[] => [...m.keys()].sort();
+
+  it('garde la plus ancienne ou la plus récente, et coche les autres', () => {
+    expect(cles(preselectionner([photos], new Map(), 'ancienne'))).toEqual(['f2/b', 'f2/c']);
+    const ancienne = preselectionner([photos], new Map(), 'ancienne');
+    // Une autre présélection remplace la première : la copie gardée se décoche.
+    expect(cles(preselectionner([photos], ancienne, 'recente'))).toEqual(['f1/a', 'f2/b']);
+  });
+
+  it('garde toutes les copies d’un dossier, et laisse les groupes qui n’y sont pas', () => {
+    expect(cles(preselectionner([photos, dll], new Map(), { dossier: 2 }))).toEqual(['f1/a']);
+  });
+
+  it('ne coche jamais une copie protégée', () => {
+    expect(cles(preselectionner([dll], new Map(), 'recente'))).toEqual([]);
+    expect(cles(preselectionner([dll], new Map(), 'ancienne'))).toEqual(['f1/x.dll']);
+    expect(cles(groupesParCle([photos, dll]))).toEqual(['f1/a', 'f1/x.dll', 'f2/b', 'f2/c']);
+  });
+
+  it('compte ce qui resterait, copies non montrées comprises', () => {
+    const coches = preselectionner([photos], new Map(), 'ancienne');
+    expect(copiesGardees(photos, coches)).toBe(1);
+    expect(copiesGardees({ ...photos, nombre: 5 }, coches)).toBe(3);
   });
 });
