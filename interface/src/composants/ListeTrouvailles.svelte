@@ -66,7 +66,11 @@
           checked={cochables.length > 0 && cochees === cochables.length}
           indeterminate={cochees > 0 && cochees < cochables.length}
           disabled={desactive || cochables.length === 0}
-          onchange={(e) => surCocher(cochables, e.currentTarget.checked)}
+          onchange={(e) => {
+            surCocher(cochables, e.currentTarget.checked);
+            // Une dernière copie se refuse : la case redit ce qui est vraiment coché.
+            e.currentTarget.checked = cochees === cochables.length;
+          }}
         />
       </th>
       {#each COLONNES as c (c.id)}
@@ -91,7 +95,10 @@
               aria-label={`Cocher ${f.nom}`}
               checked={coches.has(coche.cle)}
               disabled={desactive}
-              onchange={(e) => surCocher([coche], e.currentTarget.checked)}
+              onchange={(e) => {
+                surCocher([coche], e.currentTarget.checked);
+                e.currentTarget.checked = coches.has(coche.cle);
+              }}
             />
           {/if}
         </td>

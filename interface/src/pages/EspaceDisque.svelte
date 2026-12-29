@@ -22,12 +22,14 @@
   import BarreDuMenage from '../composants/BarreDuMenage.svelte';
   import BilanDuMenage from '../composants/BilanDuMenage.svelte';
   import CarteEspace from '../composants/CarteEspace.svelte';
+  import DoublonsEspace from '../composants/DoublonsEspace.svelte';
   import FiltresEspace from '../composants/FiltresEspace.svelte';
   import ListeTrouvailles from '../composants/ListeTrouvailles.svelte';
   import RechercheEspace from '../composants/RechercheEspace.svelte';
   import TypesAges from '../composants/TypesAges.svelte';
   import {
     TACHE_ANALYSE,
+    TACHE_DOUBLONS,
     TACHE_MENAGE,
     TACHE_RECHERCHE,
     TACHE_TYPES,
@@ -71,6 +73,7 @@
     { id: 'gros', titre: 'Plus gros fichiers' },
     { id: 'types', titre: 'Types et âge' },
     { id: 'recherche', titre: 'Recherche' },
+    { id: 'doublons', titre: 'Doublons' },
   ];
   let onglet = $state('explorer');
   let vue = $state<'carte' | 'anneau'>('carte');
@@ -83,10 +86,15 @@
   const tache = $derived(tacheEnCours(taches, TACHE_ANALYSE));
   const tacheDesTypes = $derived(tacheEnCours(taches, TACHE_TYPES));
   const tacheDeRecherche = $derived(tacheEnCours(taches, TACHE_RECHERCHE));
+  const tacheDesDoublons = $derived(tacheEnCours(taches, TACHE_DOUBLONS));
   const tacheDuMenage = $derived(tacheEnCours(taches, TACHE_MENAGE));
   /** Rust ne touche au disque que pour une demande à la fois. */
   const occupe = $derived(
-    espace.enCours || espace.rechercheEnCours || espace.menageEnCours || tacheDesTypes !== undefined,
+    espace.enCours ||
+      espace.rechercheEnCours ||
+      espace.doublonsEnCours ||
+      espace.menageEnCours ||
+      tacheDesTypes !== undefined,
   );
   /** La ligne de l'élément choisi : ouvrir le tableau jusqu'à lui l'a lue. */
   const cocheDuChoix = $derived.by(() => {
@@ -359,7 +367,11 @@
                     aria-label={`Cocher ${r.ligne.nom}`}
                     checked={espace.coches.has(coche.cle)}
                     disabled={occupe}
-                    onchange={(e) => espace.cocher([coche], e.currentTarget.checked)}
+                    onchange={(e) => {
+                      espace.cocher([coche], e.currentTarget.checked);
+                      // Une dernière copie se refuse : la case redit ce qui est vraiment coché.
+                      e.currentTarget.checked = espace.coches.has(coche.cle);
+                    }}
                   />
                 {/if}
               </td>
@@ -481,6 +493,13 @@
           {/key}
         {/if}
       </Panneau>
+    {/if}
+  {:else if onglet === 'doublons'}
+    <DoublonsEspace {dossierChoisi} {mesure} desactive={occupe} surMontrer={(c) => void montrer(c.dossier, c.nom)} />
+    {#if tacheDesDoublons}
+      {#key tacheDesDoublons.id}
+        <TacheEnCours tache={tacheDesDoublons} {signaler} />
+      {/key}
     {/if}
   {:else}
     <div class="vues portee" role="group" aria-label="Ce qui est compté">

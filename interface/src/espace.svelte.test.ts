@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApercuMenage, BilanMenage, LigneEspace } from './api';
+import type { ApercuMenage, BilanMenage, CopieEspace, DoublonsEspace, LigneEspace } from './api';
 import * as api from './api';
-import { cocheDeLaRangee } from './espace';
+import { cocheDeLaRangee, cocheDeLaTrouvaille } from './espace';
 import { espace } from './espace.svelte';
 
 vi.mock('aria-interface', () => ({ choisirDossier: vi.fn(), messageErreur: (e: unknown) => String(e) }));
@@ -38,6 +38,7 @@ const apercu: ApercuMenage = {
   ecartes: [],
   nombreEcartes: 0,
   incomplet: false,
+  doublons: 0,
 };
 const bilan = (plus: Partial<BilanMenage>): BilanMenage => ({
   partis: [{ genre: 'dossier', dossier: 1, nom: '', chemin: 'D:\\Jeux', perdu: false }],
@@ -116,5 +117,65 @@ describe('le ménage', () => {
     await espace.mettreALaCorbeille();
     expect(espace.erreurDuMenage).toContain('plus à jour');
     expect([espace.coches.size, espace.menageEnCours]).toEqual([3, false]);
+  });
+
+  describe('avec des doublons', () => {
+    const copie = (dossier: number, nom: string): CopieEspace => ({
+      genre: 'fichier',
+      dossier,
+      chemin: dossier === 1 ? 'D:\\Jeux' : 'D:\\Films',
+      nom,
+      taille: 5,
+      place: 5,
+      modifie: 0,
+      protegee: null,
+    });
+    const copies = [copie(1, 'a'), copie(3, 'b')];
+    const doublons: DoublonsEspace = {
+      groupes: [{ empreinte: 'aa', poids: 5, taille: 5, place: 5, nombre: 2, copies }],
+      nombre: 1,
+      enTrop: 1,
+      taille: 5,
+      place: 5,
+      illisibles: 0,
+      enLigne: 0,
+      arretee: false,
+    };
+    const coches = copies.map(cocheDeLaTrouvaille).filter((c) => c !== null);
+
+    beforeEach(async () => {
+      espace.toutDecocher();
+      vi.mocked(api.chercherLesDoublons).mockResolvedValue(doublons);
+      await espace.chercherDesDoublons();
+    });
+
+    it('cherche avec la taille saisie, en octets', () => {
+      expect(api.chercherLesDoublons).toHaveBeenLastCalledWith(1, 0, 1024 * 1024);
+    });
+
+    it('refuse de cocher la dernière copie, d’où que vienne la demande', () => {
+      espace.cocher(coches, true);
+      expect([...espace.coches.keys()]).toEqual(['f1/a']);
+      expect(espace.erreurDuMenage).toContain('Une copie au moins reste');
+      // Décocher l'autre libère celle-ci.
+      espace.cocher(coches.slice(0, 1), false);
+      espace.cocher(coches.slice(1), true);
+      expect([[...espace.coches.keys()], espace.erreurDuMenage]).toEqual([['f3/b'], '']);
+    });
+
+    it('relit les groupes après un départ, et ne montre jamais une copie partie', async () => {
+      vi.mocked(api.doublonsDeLEspace).mockResolvedValue({ ...doublons, groupes: [], nombre: 0 });
+      vi.mocked(api.mettreALaCorbeille).mockResolvedValue(bilan({}));
+      espace.garderDansChaqueGroupe('recente');
+      await espace.preparerLeMenage();
+      await espace.mettreALaCorbeille();
+      expect(espace.doublons?.nombre).toBe(0);
+      await espace.chercherDesDoublons();
+      vi.mocked(api.doublonsDeLEspace).mockRejectedValue('illisible');
+      espace.garderDansChaqueGroupe('recente');
+      await espace.preparerLeMenage();
+      await espace.mettreALaCorbeille();
+      expect([espace.doublons, espace.erreur]).toEqual([null, 'illisible']);
+    });
   });
 });

@@ -10,6 +10,9 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 - Espace disque : coche des fichiers et des dossiers dans le tableau, les plus gros fichiers ou une recherche, puis
   mets-les à la corbeille de Windows. Un aperçu montre d'abord ce qui part et ce qui reste, avec la raison ; rien ne bouge
   avant ton accord. Les vues suivent sans nouvelle analyse.
+- Espace disque : un onglet « Doublons » trouve les fichiers identiques, octet pour octet, dans toute l'analyse ou dans un
+  dossier. Coche les copies en trop d'un geste, en gardant la plus ancienne, la plus récente ou celles d'un dossier. Une
+  copie au moins reste toujours : elle est relue en entier avant que les autres partent à la corbeille.
 - Espace disque : ce que la corbeille ne garderait pas (trop gros, clé USB, dossier réseau, fichier en ligne) reste à sa
   place au lieu d'être effacé. Windows, les programmes, les autres comptes, les données d'Aria et tes dossiers personnels
   eux-mêmes sont protégés.
