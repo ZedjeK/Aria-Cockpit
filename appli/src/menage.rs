@@ -13,18 +13,21 @@ use std::io::ErrorKind;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use aria_coeur::corbeille::{self, Envoi, Issue};
 use aria_coeur::fenetre::{Etat, taches};
 use aria_disque::analyse::{Cible, Compteurs, analyser_au, relire};
 use aria_disque::arbre::{GenreDeLigne, Id, Ligne, RACINE};
+use aria_disque::doublons::Garde;
 use aria_disque::lecture::{Element, Genre};
 use aria_disque::releve::Releve;
 use aria_reglages::nettoyage::taille;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
+use crate::doublons::{self, Double, Tenue};
 use crate::espace::{Analyse, consulter, lire_les_fichiers, milliers, reserver};
 use crate::protege::Zones;
 
@@ -41,6 +44,9 @@ const MONTRES_MAX: usize = 100;
 const LOTS: usize = 20;
 const LOT_MIN: usize = 10;
 
+/// Le temps entre deux nouvelles de l'avancement pendant la relecture d'une copie.
+const PAS: Duration = Duration::from_millis(200);
+
 /// Ce que la page choisit : un dossier par son numéro, un fichier par son nom dans ce dossier.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[serde(tag = "genre", rename_all = "camelCase")]
@@ -51,16 +57,18 @@ pub enum Choisi {
 
 /// Un élément prêt à partir, tel que l'aperçu l'a lu.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Pret {
+pub(crate) struct Pret {
     /// Le dossier lui-même, ou celui qui contient le fichier.
-    dossier: Id,
+    pub(crate) dossier: Id,
     /// Le vrai nom d'un fichier ; rien pour un dossier.
-    fichier: Option<Vec<u16>>,
-    chemin: Vec<u16>,
+    pub(crate) fichier: Option<Vec<u16>>,
+    pub(crate) chemin: Vec<u16>,
     taille: u64,
     place: u64,
     modifie: i64,
     fichiers: u64,
+    /// Un doublon connu : une autre copie doit rester.
+    pub(crate) double: Option<Arc<Double>>,
 }
 
 impl Pret {
@@ -121,6 +129,8 @@ pub struct Apercu {
     nombre_ecartes: usize,
     /// Un dossier contient peut-être plus que ce qui est compté : analyse filtrée ou arrêtée, dossier illisible.
     incomplet: bool,
+    /// Combien de ces fichiers ont une copie identique, qui reste.
+    doublons: usize,
 }
 
 /// Un élément parti, pour que la page le retire de ses vues.
@@ -178,21 +188,23 @@ pub fn mettre_a_la_corbeille(
     let analyse = consulter(preparation.analyse)?;
     let tache = taches::commencer(&app, TACHE);
     tache.en_grand();
-    if preparation.prets.len() <= LOT_MIN {
+    // Relire la copie qui reste peut durer : cela s'annule toujours.
+    if preparation.prets.len() <= LOT_MIN && preparation.prets.iter().all(|p| p.double.is_none()) {
         tache.sans_annulation();
     }
+    let mut dit = None;
     let bilan = envoyer(
         &analyse,
         &zones,
         &preparation.prets,
         |chemins| corbeille::envoyer(&etat.dossier, chemins),
-        |faits, total| {
-            #[allow(clippy::cast_precision_loss)]
-            let part = (faits > 0).then(|| faits as f64 / total as f64);
-            tache.avancer(
-                part,
-                &format!("{} sur {}", milliers(en_u64(faits)), milliers(en_u64(total))),
-            );
+        |a| {
+            if dit.is_none_or(|(faits, quand): (usize, Instant)| faits != a.faits || quand.elapsed() >= PAS) {
+                dit = Some((a.faits, Instant::now()));
+                #[allow(clippy::cast_precision_loss)]
+                let part = (a.faits > 0).then(|| a.faits as f64 / a.total as f64);
+                tache.avancer(part, &a.to_string());
+            }
             tache.annulee()
         },
     );
@@ -201,7 +213,27 @@ pub fn mettre_a_la_corbeille(
     Ok(bilan)
 }
 
-fn en_u64(nombre: usize) -> u64 {
+/// Où en est l'envoi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Avancee {
+    faits: usize,
+    total: usize,
+    /// Les octets relus dans les copies qui restent.
+    relus: u64,
+}
+
+impl std::fmt::Display for Avancee {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (faits, total) = (milliers(en_u64(self.faits)), milliers(en_u64(self.total)));
+        write!(f, "{faits} sur {total}")?;
+        if self.relus > 0 {
+            write!(f, ", {} relus dans les copies qui restent", taille(self.relus))?;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn en_u64(nombre: usize) -> u64 {
     u64::try_from(nombre).unwrap_or(u64::MAX)
 }
 
@@ -263,6 +295,7 @@ fn preparer(analyse: &Analyse, zones: &Zones, choisis: Vec<Choisi>) -> Result<(A
     for (id, noms) in fichiers {
         tri.fichiers(analyse, zones, id, noms)?;
     }
+    tri.garder_une_copie(analyse);
     let Tri {
         mut prets,
         ecartes,
@@ -299,6 +332,7 @@ fn preparer(analyse: &Analyse, zones: &Zones, choisis: Vec<Choisi>) -> Result<(A
         nombre_ecartes: ecartes.len(),
         ecartes: premiers(ecartes),
         incomplet: dossiers > 0 && (analyse.partielle() || illisible),
+        doublons: prets.iter().filter(|p| p.double.is_some()).count(),
     };
     Ok((apercu, prets))
 }
@@ -333,6 +367,16 @@ impl Tri {
         false
     }
 
+    /// La dernière copie d'un doublon connu ne part pas.
+    fn garder_une_copie(&mut self, analyse: &Analyse) {
+        let prets = std::mem::take(&mut self.prets);
+        let tri = doublons::garder_une_copie(analyse, prets, |id| self.deja_pris(analyse, id));
+        self.prets = tri.prets;
+        for (chemin, raison) in tri.gardes {
+            self.ecarter(&chemin, raison);
+        }
+    }
+
     fn ecarter(&mut self, chemin: &[u16], raison: impl Into<String>) {
         self.ecartes.push(Reste {
             chemin: String::from_utf16_lossy(chemin),
@@ -357,6 +401,7 @@ impl Tri {
             place: ligne.place,
             modifie: ligne.modifie,
             fichiers: ligne.fichiers.into(),
+            double: None,
         };
         match verifier(analyse, zones, &pret) {
             Ok(_) => {
@@ -393,6 +438,7 @@ impl Tri {
                     place: e.place,
                     modifie: e.modifie,
                     fichiers: 1,
+                    double: None,
                 });
             }
         });
@@ -430,7 +476,7 @@ const PLUS_LA: &str = "il n'est plus là";
 const CHANGE: &str = "il a changé depuis l'analyse : relance-la";
 const LIEN: &str = "son dossier est devenu un lien vers un autre endroit";
 
-fn chemin_de(utf16: &[u16]) -> PathBuf {
+pub(crate) fn chemin_de(utf16: &[u16]) -> PathBuf {
     PathBuf::from(OsString::from_wide(utf16))
 }
 
@@ -484,20 +530,58 @@ fn envoyer(
     zones: &Zones,
     prets: &[Pret],
     mut deposer: impl FnMut(&[PathBuf]) -> Vec<Envoi>,
-    mut suivre: impl FnMut(usize, usize) -> bool,
+    mut suivre: impl FnMut(Avancee) -> bool,
 ) -> BilanDuMenage {
     let (mut partis, mut restes, mut annule) = (Vec::new(), Vec::new(), false);
     let (mut taille, mut place) = (0_u64, 0_u64);
     let pas = prets.len().div_ceil(LOTS).max(LOT_MIN);
+    // Les copies qui restent, relues et tenues ouvertes jusqu'au départ des autres.
+    let mut gardes: HashMap<usize, Option<Garde>> = HashMap::new();
+    let mut avancee = Avancee {
+        faits: 0,
+        total: prets.len(),
+        relus: 0,
+    };
     for (rang, lot) in prets.chunks(pas).enumerate() {
-        if suivre(rang * pas, prets.len()) {
+        avancee.faits = rang * pas;
+        if suivre(avancee) {
             annule = true;
             break;
         }
+        gardes.retain(|numero, _| {
+            lot.iter()
+                .any(|p| p.double.as_ref().is_some_and(|d| d.numero == *numero))
+        });
         let mut chemins = Vec::with_capacity(lot.len());
         let mut envoyes = Vec::with_capacity(lot.len());
         for pret in lot {
-            match verifier(analyse, zones, pret) {
+            let verifie = verifier(analyse, zones, pret).and_then(|chemin| {
+                let Some(double) = &pret.double else {
+                    return Ok(chemin);
+                };
+                double.inchange(&pret.chemin)?;
+                let garde = gardes.entry(double.numero).or_insert_with(|| {
+                    match double.tenir(&mut |n| {
+                        avancee.relus = avancee.relus.saturating_add(n);
+                        suivre(avancee)
+                    }) {
+                        Tenue::Oui(garde) => Some(garde),
+                        Tenue::Non => None,
+                        Tenue::Annulee => {
+                            annule = true;
+                            None
+                        }
+                    }
+                });
+                garde
+                    .as_ref()
+                    .map(|_| chemin)
+                    .ok_or_else(|| doublons::SEULE.to_owned())
+            });
+            if annule {
+                break;
+            }
+            match verifie {
                 Ok(chemin) => {
                     // Lu avant son départ : après, l'analyse ne saurait plus quels types retirer.
                     envoyes.push((pret, relever(analyse, pret)));
@@ -505,6 +589,10 @@ fn envoyer(
                 }
                 Err(raison) => restes.push(reste(pret, raison)),
             }
+        }
+        // Annulé pendant une relecture : rien de ce lot n'est parti.
+        if annule {
+            break;
         }
         if chemins.is_empty() {
             continue;
@@ -572,6 +660,7 @@ fn relever(analyse: &Analyse, pret: &Pret) -> Releve {
                 taille: pret.taille,
                 place: pret.place,
                 modifie: pret.modifie,
+                en_ligne: false,
             },
         );
         return releve;
@@ -614,6 +703,11 @@ fn retirer(analyse: &Analyse, sortis: &[(&Pret, Releve)]) {
     }
     drop((arbre, releve));
     analyse.oublier_la_branche();
+    let fichiers: HashSet<(Id, &[u16])> = sortis
+        .iter()
+        .filter_map(|(p, _)| Some((p.dossier, p.fichier.as_deref()?)))
+        .collect();
+    doublons::oublier(analyse, |dossier, nom| fichiers.contains(&(dossier, nom)));
 }
 
 #[cfg(test)]
@@ -835,7 +929,7 @@ mod tests {
             &zones,
             &toutes(&analyse, &essai),
             |_| panic!("rien ne part"),
-            |_, _| false,
+            |_| false,
         );
         assert_eq!(bilan.nombre_restes, 1);
     }
@@ -865,7 +959,7 @@ mod tests {
             fichier(RACINE, "perdre"),
         ];
         let (_, prets) = preparer(&analyse, &zones, choisis).unwrap();
-        let bilan = envoyer(&analyse, &zones, &prets, essai.deposer(), |_, _| false);
+        let bilan = envoyer(&analyse, &zones, &prets, essai.deposer(), |_| false);
         assert_eq!((bilan.taille, bilan.partis.len(), bilan.annule), (3010, 3, false));
         let perdus: Vec<_> = bilan
             .partis
@@ -924,7 +1018,7 @@ mod tests {
             fs::remove_dir_all(essai.dossier.join(nom)).unwrap();
             jonction(&essai.dossier.join(nom), &ailleurs);
         }
-        let bilan = envoyer(&analyse, &zones, &prets, |_| panic!("rien ne part"), |_, _| false);
+        let bilan = envoyer(&analyse, &zones, &prets, |_| panic!("rien ne part"), |_| false);
         assert!(bilan.partis.is_empty());
         assert_eq!(
             noms(&bilan.restes),
@@ -953,14 +1047,181 @@ mod tests {
         let choisis = (0..25).map(|i| fichier(lot, &format!("{i:02}"))).collect();
         let (_, prets) = preparer(&analyse, &zones, choisis).unwrap();
         let mut vus = Vec::new();
-        let bilan = envoyer(&analyse, &zones, &prets, essai.deposer(), |faits, total| {
-            vus.push((faits, total));
-            faits >= 20
+        let bilan = envoyer(&analyse, &zones, &prets, essai.deposer(), |a| {
+            vus.push((a.faits, a.total));
+            a.faits >= 20
         });
         assert_eq!(vus, [(0, 25), (10, 25), (20, 25)]);
         assert!(bilan.annule);
         assert_eq!((bilan.partis.len(), bilan.nombre_restes), (20, 0));
         assert_eq!(analyse.arbre().ligne(lot).unwrap().fichiers, 5);
+    }
+
+    /// Cherche les doublons de l'analyse, comme la page le demande.
+    fn doubler(analyse: &Analyse) {
+        let demande = aria_disque::doublons::Demande {
+            dossier: RACINE,
+            taille_min: 1,
+            filtre: analyse.filtre(),
+            proteger: &|_, noms| vec![None; noms.len()],
+        };
+        let trouves = aria_disque::doublons::chercher_les_doublons(
+            &analyse.arbre(),
+            &demande,
+            &aria_disque::doublons::Suivi::default(),
+            &AtomicBool::new(false),
+        );
+        *analyse.doublons() = Some(trouves);
+    }
+
+    /// « double\\a », « double\\b » et « autre\\c », identiques ; « a » est le plus ancien.
+    fn trois_copies() -> (Essai, Analyse) {
+        let essai = Essai::nouveau();
+        for (nom, jours) in [(r"double\a", 3), (r"double\b", 2), (r"autre\c", 1)] {
+            essai.ecrire(nom, 40_000);
+            vieillir(&essai.dossier.join(nom), jours);
+        }
+        let analyse = essai.analyse();
+        doubler(&analyse);
+        assert_eq!(copies(&analyse), [3]);
+        (essai, analyse)
+    }
+
+    fn vieillir(chemin: &Path, jours: u64) {
+        let date = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000 - jours * 86_400);
+        let fichier = fs::File::options().write(true).open(chemin).unwrap();
+        fichier.set_modified(date).unwrap();
+    }
+
+    /// Combien de copies compte chaque groupe.
+    fn copies(analyse: &Analyse) -> Vec<usize> {
+        let doublons = analyse.doublons();
+        doublons
+            .as_ref()
+            .unwrap()
+            .groupes
+            .iter()
+            .map(|g| g.copies.len())
+            .collect()
+    }
+
+    /// Les trois copies, cochées.
+    fn les_trois(analyse: &Analyse) -> Vec<Choisi> {
+        let (double, autre) = (id(analyse, "double"), id(analyse, "autre"));
+        vec![fichier(double, "a"), fichier(double, "b"), fichier(autre, "c")]
+    }
+
+    #[test]
+    fn la_derniere_copie_d_un_doublon_reste() {
+        let (essai, analyse) = trois_copies();
+        let zones = essai.zones();
+        let (apercu, prets) = preparer(&analyse, &zones, les_trois(&analyse)).unwrap();
+        assert_eq!((apercu.nombre, apercu.doublons), (2, 2));
+        assert_eq!(noms(&apercu.ecartes), [("a", doublons::DERNIERE)]);
+        let garde = essai.dossier.join(r"double\a");
+        let mut deposer = essai.deposer();
+        let mut relus = 0;
+        let bilan = envoyer(
+            &analyse,
+            &zones,
+            &prets,
+            |chemins| {
+                // Tant que les autres partent, la copie gardée ne se change ni ne se supprime.
+                assert!(fs::remove_file(&garde).is_err() && fs::write(&garde, b"x").is_err());
+                deposer(chemins)
+            },
+            |a| {
+                relus = a.relus;
+                false
+            },
+        );
+        assert_eq!((bilan.partis.len(), bilan.nombre_restes, relus), (2, 0, 40_000));
+        assert_eq!(fs::read(&garde).unwrap().len(), 40_000);
+        // Seul désormais, ce fichier n'est plus un doublon : c'est un fichier comme un autre.
+        assert!(copies(&analyse).is_empty());
+        let seul = vec![fichier(id(&analyse, "double"), "a")];
+        assert_eq!(preparer(&analyse, &zones, seul).unwrap().0.nombre, 1);
+    }
+
+    #[test]
+    fn un_dossier_qui_part_n_emporte_pas_l_unique_copie_d_un_fichier_coche() {
+        let (essai, analyse) = trois_copies();
+        let zones = essai.zones();
+        let (double, autre) = (id(&analyse, "double"), id(&analyse, "autre"));
+        let choisis = vec![Choisi::Dossier { id: double }, fichier(autre, "c")];
+        let (apercu, _) = preparer(&analyse, &zones, choisis).unwrap();
+        assert_eq!((apercu.nombre, apercu.dossiers, apercu.doublons), (1, 1, 0));
+        assert_eq!(noms(&apercu.ecartes), [("c", doublons::DERNIERE)]);
+        // Le dossier seul part : « c » reste, et n'a plus de double.
+        let (_, prets) = preparer(&analyse, &zones, vec![Choisi::Dossier { id: double }]).unwrap();
+        let bilan = envoyer(&analyse, &zones, &prets, essai.deposer(), |_| false);
+        assert_eq!((bilan.partis.len(), copies(&analyse).len()), (1, 0));
+    }
+
+    #[test]
+    fn sans_copie_relue_rien_ne_part() {
+        // La copie gardée, réécrite à la même taille et à la même date, ou supprimée.
+        for supprimer in [false, true] {
+            let (essai, analyse) = trois_copies();
+            let zones = essai.zones();
+            let (_, prets) = preparer(&analyse, &zones, les_trois(&analyse)).unwrap();
+            let garde = essai.dossier.join(r"double\a");
+            if supprimer {
+                fs::remove_file(&garde).unwrap();
+            } else {
+                fs::write(&garde, vec![1_u8; 40_000]).unwrap();
+                vieillir(&garde, 3);
+            }
+            let bilan = envoyer(&analyse, &zones, &prets, |_| panic!("rien ne part"), |_| false);
+            assert_eq!(
+                noms(&bilan.restes),
+                [("c", doublons::SEULE), ("b", doublons::SEULE)],
+                "supprimée : {supprimer}"
+            );
+        }
+    }
+
+    #[test]
+    fn une_copie_changee_depuis_la_recherche_reste() {
+        let (essai, analyse) = trois_copies();
+        let zones = essai.zones();
+        let (_, prets) = preparer(&analyse, &zones, les_trois(&analyse)).unwrap();
+        // Même taille : seule sa date dit qu'il a été réécrit.
+        fs::write(essai.dossier.join(r"double\b"), vec![1_u8; 40_000]).unwrap();
+        let bilan = envoyer(&analyse, &zones, &prets, essai.deposer(), |_| false);
+        assert_eq!(bilan.partis.len(), 1);
+        assert_eq!(noms(&bilan.restes), [("b", doublons::CHANGEE)]);
+        // À l'aperçu aussi, et la seule qui n'a pas changé reste avec elles.
+        let (essai, analyse) = trois_copies();
+        for nom in [r"double\b", r"autre\c"] {
+            fs::write(essai.dossier.join(nom), vec![1_u8; 40_000]).unwrap();
+        }
+        let (apercu, prets) = preparer(&analyse, &essai.zones(), les_trois(&analyse)).unwrap();
+        assert!(prets.is_empty());
+        assert_eq!(
+            noms(&apercu.ecartes),
+            [
+                ("c", doublons::CHANGEE),
+                ("a", doublons::DERNIERE),
+                ("b", doublons::CHANGEE)
+            ]
+        );
+    }
+
+    #[test]
+    fn annuler_pendant_la_relecture_ne_deplace_rien() {
+        let (essai, analyse) = trois_copies();
+        let zones = essai.zones();
+        let (_, prets) = preparer(&analyse, &zones, les_trois(&analyse)).unwrap();
+        let bilan = envoyer(
+            &analyse,
+            &zones,
+            &prets,
+            |_| panic!("rien ne part"),
+            |a| a.relus > 0,
+        );
+        assert!(bilan.annule && bilan.partis.is_empty());
+        assert_eq!(copies(&analyse), [3]);
     }
 
     #[test]

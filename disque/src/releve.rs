@@ -361,6 +361,7 @@ mod tests {
                 taille,
                 place: taille * 2,
                 modifie,
+                en_ligne: false,
             },
         );
     }
