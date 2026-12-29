@@ -144,20 +144,16 @@ fn progres(suivi: &Suivi) -> (Option<f64>, String) {
     );
     #[allow(clippy::cast_precision_loss)]
     let part = (total > 0).then(|| (faits as f64 / total as f64).min(1.0));
+    // Court : la carte « en cours » n'en montre qu'une ligne.
     let detail = match suivi.passe.load(Ordering::Relaxed) {
         0 => format!(
-            "Étape 1 sur 3, les tailles : {} dossiers relus sur {}, {} fichiers retenus",
+            "Étape 1 sur 3 : {} dossiers sur {}",
             milliers(faits),
-            milliers(total),
-            milliers(suivi.candidats.load(Ordering::Relaxed)),
+            milliers(total)
         ),
-        1 => format!(
-            "Étape 2 sur 3, le début et la fin : {} lus sur {}",
-            taille(faits),
-            taille(total)
-        ),
-        _ => format!(
-            "Étape 3 sur 3, tout le contenu : {} lus sur {}",
+        passe => format!(
+            "Étape {} sur 3 : {} lus sur {}",
+            passe + 1,
             taille(faits),
             taille(total)
         ),

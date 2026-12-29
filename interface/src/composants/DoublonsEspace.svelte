@@ -101,8 +101,9 @@
     {/if}
     {#if d.enLigne > 0}
       <p class="discret">
-        {pluriel(d.enLigne, 'fichier')} resté{d.enLigne > 1 ? 's' : ''} en ligne : laissé{d.enLigne > 1 ? 's' : ''} de côté, les lire les
-        téléchargerait.
+        {d.enLigne > 1
+          ? `${nombre.format(d.enLigne)} fichiers restés en ligne : laissés de côté, les lire les téléchargerait.`
+          : 'Un fichier resté en ligne : laissé de côté, le lire le téléchargerait.'}
       </p>
     {/if}
     {#if d.groupes.length > 0}
@@ -141,7 +142,7 @@
                       {c.nom}
                     </button>
                     <span class="chemin" title={c.chemin}>{c.chemin}</span>
-                    {#if c.protegee !== null}<span class="raison">Reste à sa place : {c.protegee}</span>{/if}
+                    {#if c.protegee !== null}<span class="raison">Reste à sa place ({c.protegee})</span>{/if}
                   </span>
                   <span class="date">
                     {dateDe(c.modifie)}

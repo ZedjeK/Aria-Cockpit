@@ -287,8 +287,6 @@ pub struct Suivi {
     /// Des dossiers à la première passe, des octets ensuite.
     pub faits: AtomicU64,
     pub total: AtomicU64,
-    /// Les fichiers assez gros pour compter.
-    pub candidats: AtomicU64,
 }
 
 impl Suivi {
@@ -466,9 +464,6 @@ fn inventorier(
                     for (c, raison) in nouveaux.iter_mut().zip(raisons) {
                         c.protegee = raison;
                     }
-                    suivi
-                        .candidats
-                        .fetch_add(en_u64(nouveaux.len()), Ordering::Relaxed);
                 }
             }
             suivi.faits.fetch_add(1, Ordering::Relaxed);
