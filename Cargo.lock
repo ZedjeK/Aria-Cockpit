@@ -93,6 +93,7 @@ dependencies = [
  "regex",
  "regex-syntax",
  "serde",
+ "sha2",
  "tempfile",
  "windows 0.101.0",
 ]

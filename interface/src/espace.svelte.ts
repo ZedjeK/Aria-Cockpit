@@ -5,9 +5,11 @@ import {
   apercuDuMenage,
   carteDuDossier,
   chercherDansLEspace,
+  chercherLesDoublons,
   contenuDuDossier,
   derniereAnalyseDeLEspace,
   disquesDuPc,
+  doublonsDeLEspace,
   fichiersDuDossier,
   filDuDossier,
   mettreALaCorbeille,
@@ -20,7 +22,9 @@ import {
   type BlocEspace,
   type DemandeEspace,
   type DisqueDuPc,
+  type DoublonsEspace,
   type EtapeEspace,
+  type GroupeEspace,
   type LigneEspace,
   type RecolteEspace,
   type RepartitionEspace,
@@ -35,19 +39,24 @@ import {
   cheminLisible,
   choisiSous,
   choixDe,
+  copiesGardees,
   cleDuContenu,
   dernierPresent,
+  enOctets,
   estParti,
   estSurLaCarte,
+  groupesParCle,
   lireLaRecherche,
   lireLaSaisie,
   memeChoix,
   mesureDe,
+  preselectionner,
   recolteRestante,
   totalDesCoches,
   triSuivant,
   type Choix,
   type Coche,
+  type Garder,
   type SaisieFiltres,
   type SaisieRecherche,
 } from './espace';
@@ -59,6 +68,12 @@ export const ANALYSE_A_L_OUVERTURE = 'espaceAnalyseALOuverture';
 export function analyseALOuverture(valeur: unknown): boolean {
   return valeur !== false;
 }
+
+/** La taille minimum proposée pour les doublons, en Mo : en dessous, beaucoup de lectures pour peu de place. */
+const DOUBLONS_MIN = 1;
+
+const DERNIERE_COPIE =
+  'Une copie au moins reste toujours : le fichier que tu viens de cocher est la dernière. Décoche d’abord une autre copie.';
 
 class Espace {
   disques = $state.raw<DisqueDuPc[] | null>(null);
@@ -88,6 +103,14 @@ class Espace {
   recolte = $state.raw<(RecolteEspace & { dans: EtapeEspace | null }) | null>(null);
   rechercheEnCours = $state(false);
   erreurRecherche = $state('');
+  /** La taille minimum des doublons à chercher, telle qu'elle se saisit. */
+  doublonsMin = $state<{ nombre: number | null | undefined; unite: number }>({ nombre: DOUBLONS_MIN, unite: 1024 * 1024 });
+  /** Le dossier où chercher des doublons ; rien pour toute l'analyse. */
+  doublonsDans = $state.raw<EtapeEspace | null>(null);
+  /** Les doublons de la dernière recherche, et le dossier où elle a été faite. */
+  doublons = $state.raw<(DoublonsEspace & { dans: EtapeEspace | null }) | null>(null);
+  doublonsEnCours = $state(false);
+  erreurDesDoublons = $state('');
   /** Ce qui est coché pour la corbeille, dans toutes les vues, par sa clé. */
   coches = $state.raw<ReadonlyMap<string, Coche>>(new Map());
   apercuEnCours = $state(false);
@@ -107,6 +130,8 @@ class Espace {
   readonly rangees = $derived(
     this.bilan ? aplatir(this.bilan.racine, this.contenus, this.ouvertes, this.mesure) : [],
   );
+
+  private readonly groupes = $derived(groupesParCle(this.doublons?.groupes ?? []));
 
   readonly totalCoche = $derived(totalDesCoches(this.coches.values(), this.mesure));
 
@@ -178,6 +203,9 @@ class Espace {
     this.familles = null;
     this.recolte = null;
     this.erreurRecherche = '';
+    this.doublonsDans = null;
+    this.doublons = null;
+    this.erreurDesDoublons = '';
     this.coches = new Map();
     this.apercu = null;
     this.bilanDuMenage = null;
@@ -286,15 +314,56 @@ class Espace {
     }
   }
 
-  /** Coche ou décoche ces éléments pour la corbeille. Rien ne bouge sur le disque. */
+  /** Cherche les fichiers identiques. Arrêtée, la recherche n'annonce rien. */
+  async chercherDesDoublons(): Promise<void> {
+    const { bilan, doublonsDans: dans, doublonsMin: min } = this;
+    if (!bilan || this.doublonsEnCours) return;
+    this.doublonsEnCours = true;
+    this.erreurDesDoublons = '';
+    this.doublons = null;
+    try {
+      const doublons = await chercherLesDoublons(bilan.numero, dans?.id ?? 0, enOctets(min.nombre, min.unite));
+      if (this.bilan === bilan) this.doublons = { ...doublons, dans };
+    } catch (e) {
+      if (this.bilan === bilan) this.erreurDesDoublons = messageErreur(e);
+    } finally {
+      this.doublonsEnCours = false;
+    }
+  }
+
+  /** Coche toutes les copies sauf celles à garder. */
+  garderDansChaqueGroupe(garder: Garder): void {
+    this.coches = preselectionner(this.doublons?.groupes ?? [], this.coches, garder);
+    this.erreurDuMenage = '';
+  }
+
+  /**
+   * Coche ou décoche ces éléments pour la corbeille. Rien ne bouge sur le disque. La dernière copie d'un doublon connu
+   * ne se coche dans aucune vue ; Rust le vérifie aussi.
+   */
   cocher(elements: readonly Coche[], oui: boolean): void {
     const coches = new Map(this.coches);
+    // Compté une fois par groupe : il peut avoir des milliers de copies.
+    const gardees = new Map<GroupeEspace, number>();
+    let refusee = false;
     for (const e of elements) {
-      if (oui) coches.set(e.cle, e);
-      else coches.delete(e.cle);
+      if (!oui) {
+        coches.delete(e.cle);
+        continue;
+      }
+      const groupe = coches.has(e.cle) ? undefined : this.groupes.get(e.cle);
+      if (groupe) {
+        const reste = (gardees.get(groupe) ?? copiesGardees(groupe, coches)) - 1;
+        if (reste < 1) {
+          refusee = true;
+          continue;
+        }
+        gardees.set(groupe, reste);
+      }
+      coches.set(e.cle, e);
     }
     this.coches = coches;
-    this.erreurDuMenage = '';
+    this.erreurDuMenage = refusee ? DERNIERE_COPIE : '';
   }
 
   toutDecocher(): void {
@@ -357,21 +426,36 @@ class Espace {
     this.repartition = null;
     this.familles = null;
     if (this.recolte) this.recolte = recolteRestante(this.recolte, parti);
+    const { doublons } = this;
     const bilan = { ...this.bilan, racine: fait.racine };
     this.bilan = bilan;
     this.ouvertes = new Set(ouvertes);
     this.contenus = new Map([...this.contenus].filter(([cle]) => this.ouvertes.has(cle)));
-    await Promise.all([this.lire(ouvertes), this.voir(surLaCarte?.id ?? 0), this.garderOuChercher(bilan)]);
+    await Promise.all([
+      this.lire(ouvertes),
+      this.voir(surLaCarte?.id ?? 0),
+      this.garderOuChercher(bilan, 'chercherDans'),
+      this.garderOuChercher(bilan, 'doublonsDans'),
+      this.relireLesDoublons(bilan, doublons),
+    ]);
+  }
+
+  /** Les groupes sans ce qui est parti. Illisibles, ils s'effacent : montrer une copie partie tromperait. */
+  private async relireLesDoublons(bilan: BilanEspace, avant: Espace['doublons']): Promise<void> {
+    if (!avant || avant.arretee) return;
+    this.doublons = null;
+    const restants = await doublonsDeLEspace(bilan.numero);
+    if (this.bilan === bilan && restants) this.doublons = { ...restants, dans: avant.dans };
   }
 
   /** Le dossier où chercher est peut-être parti, avec celui qui le contenait. */
-  private async garderOuChercher(bilan: BilanEspace): Promise<void> {
-    const dans = this.chercherDans;
+  private async garderOuChercher(bilan: BilanEspace, ou: 'chercherDans' | 'doublonsDans'): Promise<void> {
+    const dans = this[ou];
     if (!dans) return;
     try {
       await filDuDossier(bilan.numero, dans.id);
     } catch {
-      if (this.chercherDans === dans) this.chercherDans = null;
+      if (this[ou] === dans) this[ou] = null;
     }
   }
 
@@ -429,7 +513,7 @@ class Espace {
 
   /** Rend la mémoire de l'analyse. */
   async oublier(): Promise<void> {
-    if (this.enCours || this.rechercheEnCours || this.menageEnCours || !this.bilan) return;
+    if (this.enCours || this.rechercheEnCours || this.doublonsEnCours || this.menageEnCours || !this.bilan) return;
     this.vider();
     this.oubliee = true;
     try {

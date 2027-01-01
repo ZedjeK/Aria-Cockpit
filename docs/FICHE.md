@@ -68,8 +68,9 @@ Celles que la version C# faisait et que la migration reprend, lot par lot :
 - Page Espace disque : les fichiers et les dossiers que l'utilisateur a cochés partent à la corbeille de Windows, après un
   aperçu et son accord (module `corbeille`, décision 0023). Le code n'accepte que des éléments de l'analyse et les revérifie
   juste avant ; `appli/src/protege.rs` refuse Windows, les programmes, `ProgramData`, le démarrage et la récupération, les
-  autres comptes, les données des applis Aria, les dossiers personnels eux-mêmes et tout dossier qui en contient un. Le
-  journal compte les éléments, sans les nommer.
+  autres comptes, les données des applis Aria, les dossiers personnels eux-mêmes et tout dossier qui en contient un. Un
+  doublon trouvé par la page ne part que si une autre copie, relue en entier et tenue ouverte, reste
+  (`appli/src/doublons.rs`). Le journal compte les éléments, sans les nommer.
 - Reprise de la 0.30, une fois : les droits du dossier de données sont rendus à l'utilisateur, et les tâches « Zone de
   notification », « Limite de charge » et, si elle lance un autre exe, « Profil GPU » sont désactivées.
 - Tâches planifiées, créées et supprimées à la demande : démarrage avec Windows, réglage GPU au démarrage (lot 7). La

@@ -23,10 +23,14 @@ pub struct Element<'a> {
     pub place: u64,
     /// La dernière modification, en secondes Unix (0 : inconnue).
     pub modifie: i64,
+    /// Son contenu est resté en ligne (OneDrive) : le lire le téléchargerait.
+    pub en_ligne: bool,
 }
 
 const ATTRIBUT_DOSSIER: u32 = 0x10;
 const ATTRIBUT_REPARSE: u32 = 0x400;
+/// Hors ligne, rappelé à l'ouverture ou rappelé à la lecture.
+const ATTRIBUTS_EN_LIGNE: u32 = 0x1000 | 0x4_0000 | 0x40_0000;
 const REPARSE_MONTAGE: u32 = 0xA000_0003;
 const REPARSE_LIEN: u32 = 0xA000_000C;
 
@@ -41,6 +45,11 @@ fn u32_a(octets: &[u8], position: usize) -> Option<u32> {
 fn i64_a(octets: &[u8], position: usize) -> Option<i64> {
     let fin = position.checked_add(8)?;
     Some(i64::from_le_bytes(octets.get(position..fin)?.try_into().ok()?))
+}
+
+/// Ces attributs disent-ils que le contenu n'est pas sur le PC ?
+pub(crate) const fn contenu_en_ligne(attributs: u32) -> bool {
+    attributs & ATTRIBUTS_EN_LIGNE != 0
 }
 
 /// Un FILETIME (centaines de nanosecondes depuis 1601) en secondes Unix.
@@ -86,6 +95,7 @@ fn decouper(tampon: &[u8], nom: &mut Vec<u16>, recevoir: &mut dyn FnMut(Element<
                 taille: u64::try_from(i64_a(element, 40)?).unwrap_or(0),
                 place: u64::try_from(i64_a(element, 48)?).unwrap_or(0),
                 modifie: secondes_unix(i64_a(element, 24)?),
+                en_ligne: contenu_en_ligne(attributs),
             });
         }
         if suivant == 0 {
@@ -98,20 +108,30 @@ fn decouper(tampon: &[u8], nom: &mut Vec<u16>, recevoir: &mut dyn FnMut(Element<
 /// Le chemin tel que Windows l'ouvre au-delà de 260 caractères, terminé par un zéro.
 pub(crate) fn chemin_pour_windows(chemin: &[u16]) -> Vec<u16> {
     const LONG: usize = 240;
-    let deja = "\\\\?\\".encode_utf16().collect::<Vec<_>>();
-    let reseau = "\\\\".encode_utf16().collect::<Vec<_>>();
-    let mut complet = Vec::with_capacity(chemin.len() + 9);
-    if chemin.len() < LONG || chemin.starts_with(&deja) {
-        complet.extend_from_slice(chemin);
-    } else if let Some(reste) = chemin.strip_prefix(reseau.as_slice()) {
-        complet.extend("\\\\?\\UNC\\".encode_utf16());
-        complet.extend_from_slice(reste);
+    let mut complet = if chemin.len() < LONG {
+        chemin.to_vec()
     } else {
-        complet.extend_from_slice(&deja);
-        complet.extend_from_slice(chemin);
-    }
+        chemin_exact(chemin)
+    };
     complet.push(0);
     complet
+}
+
+/// Le chemin que Windows prend à la lettre, quelle que soit sa longueur : un nom qui finit par un point ou une espace
+/// n'y devient pas celui du fichier d'à côté.
+pub(crate) fn chemin_exact(chemin: &[u16]) -> Vec<u16> {
+    let deja = "\\\\?\\".encode_utf16().collect::<Vec<_>>();
+    let reseau = "\\\\".encode_utf16().collect::<Vec<_>>();
+    if chemin.starts_with(&deja) {
+        chemin.to_vec()
+    } else if let Some(reste) = chemin.strip_prefix(reseau.as_slice()) {
+        "\\\\?\\UNC\\"
+            .encode_utf16()
+            .chain(reste.iter().copied())
+            .collect()
+    } else {
+        [deja.as_slice(), chemin].concat()
+    }
 }
 
 /// Ce qui sert d'une lecture à l'autre : un tampon de 64 Kio, aligné comme Windows le demande.
@@ -273,6 +293,16 @@ mod tests {
                 ("a.bin".to_owned(), Genre::Fichier, 100, 4096, 1),
             ]
         );
+    }
+
+    #[test]
+    fn un_contenu_reste_en_ligne_se_voit_sans_ouvrir_le_fichier() {
+        for (attributs, attendu) in [(0x20, false), (0x1000, true), (0x4_0000, true), (0x40_0420, true)] {
+            let mut vu = None;
+            let tampon = element("a", attributs, 0x9000_001A, 10, 0, true);
+            decouper(&tampon, &mut Vec::new(), &mut |e| vu = Some(e.en_ligne)).unwrap();
+            assert_eq!(vu, Some(attendu), "{attributs:#x}");
+        }
     }
 
     #[test]
