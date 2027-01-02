@@ -5,6 +5,8 @@ Les versions jusqu'à la 0.26.0 sont décrites dans les
 
 ## Non publié
 
+## 0.34.0
+
 ### Ajouté
 
 - Espace disque : coche des fichiers et des dossiers dans le tableau, les plus gros fichiers ou une recherche, puis

@@ -49,9 +49,8 @@ de confidentialité, jusqu'à l'undervolt guidé par un assistant. Rien n'est mo
   (winget). Rien ne part vers Internet avant un clic.
 - **Nettoyage** : huit éléments, avec l'espace récupérable de chacun, supprimés après confirmation.
 - **Espace disque** : ce qui prend la place sur tes disques, en carte, en anneau et dossier par dossier, avec les plus
-  gros fichiers, leurs types, leur âge et une recherche. L'analyse est en lecture seule.
-  À partir de la version qui suivra la 0.33.1, elle trouve aussi les doublons, et ce que tu coches peut partir à la
-  corbeille de Windows, après ton accord.
+  gros fichiers, leurs types, leur âge, une recherche et les doublons. L'analyse est en lecture seule ; ce que tu coches
+  part à la corbeille de Windows, après ton accord.
 - **Restauration** : le choix d'une sauvegarde, puis le retour aux valeurs enregistrées (lui-même annulable).
 - **Journal** : ce que l'appli a fait, dans l'ordre, et l'export du diagnostic pour signaler un problème.
 - **Paramètres** : ce qui règle Aria Cockpit elle-même : démarrage avec Windows, recherche de mise à jour,
@@ -765,11 +764,11 @@ restée cachée un quart d'heure.
 
 ### Mettre à la corbeille
 
-À partir de la version qui suivra la 0.33.1, tu peux aussi faire de la place depuis cette page :
+Tu peux aussi faire de la place depuis cette page :
 
 1. **Coche** des fichiers ou des dossiers dans le tableau, dans les plus gros fichiers ou dans les résultats d'une
-   recherche. Sur la carte ou l'anneau, choisis l'élément, puis « Cocher pour la corbeille ». Une barre en bas de la page
-   dit combien d'éléments sont cochés et ce qu'ils pèsent.
+   recherche. Sur la carte ou l'anneau, choisis l'élément, puis « Cocher pour la corbeille ». Une barre en bas de la
+   page dit combien d'éléments sont cochés et ce qu'ils pèsent.
 2. **« Mettre à la corbeille… »** montre d'abord ce qui va partir, les cent éléments les plus lourds nommés, et ce qui
    restera à sa place, avec la raison. Rien ne bouge avant ton accord.
 3. **Après**, un bilan dit ce qui est parti et ce qui est resté. Les vues suivent, sans nouvelle analyse.
@@ -777,34 +776,34 @@ restée cachée un quart d'heure.
 Un dossier part avec tout ce qu'il contient, y compris ce qu'un filtre avait laissé de côté : l'aperçu le rappelle.
 « Annuler » s'arrête entre deux lots d'éléments ; ce qui est déjà dans la corbeille y reste.
 
-**Rien n'est effacé pour de bon.** Tout se remet en place depuis la corbeille de Windows, et la place n'est rendue qu'une
-fois que tu l'as vidée. Ce qu'elle ne garderait pas reste à sa place : un élément trop gros pour elle ou qui la ferait
-déborder, une clé USB, un dossier réseau, un fichier resté en ligne dans OneDrive, un disque où elle est coupée.
+**Rien n'est effacé pour de bon.** Tout se remet en place depuis la corbeille de Windows, et la place n'est rendue
+qu'une fois que tu l'as vidée. Ce qu'elle ne garderait pas reste à sa place : un élément trop gros pour elle ou qui la
+ferait déborder, une clé USB, un dossier réseau, un fichier resté en ligne dans OneDrive, un disque où elle est
+coupée.
 
 **Ce qui ne part jamais d'ici** :
 
 - Windows, les programmes, leurs données communes et les fichiers de démarrage, avec tout leur contenu ;
 - les dossiers des autres comptes, et les données des applis Aria ;
-- ton dossier personnel, `AppData`, le Bureau, Documents, Téléchargements, Images, Musique, Vidéos et OneDrive eux-mêmes
-  (ce qu'ils contiennent se choisit) ;
+- ton dossier personnel, `AppData`, le Bureau, Documents, Téléchargements, Images, Musique, Vidéos et OneDrive
+  eux-mêmes (ce qu'ils contiennent se choisit) ;
 - un dossier qui contient l'un d'eux, et un disque entier.
 
 ### Doublons
 
-À partir de la version qui suivra la 0.33.1, l'onglet « Doublons » trouve les fichiers identiques, dans toute l'analyse ou
-dans le dossier choisi :
+L'onglet « Doublons » trouve les fichiers identiques, dans toute l'analyse ou dans le dossier choisi :
 
 1. **Choisis la taille minimum** (1 Mo au départ), puis « Chercher les doublons ». Les fichiers de même taille sont
-   comparés par leur début et leur fin, puis lus en entier : un doublon annoncé est identique octet pour octet (SHA-256).
-   Sur un gros disque, cette lecture peut durer. « Annuler » l'arrête, et rien n'est alors annoncé.
-2. **Coche les copies en trop**, une par une ou toutes à la fois : garde la plus ancienne, la plus récente, ou celles d'un
-   dossier (« Garder ce dossier »).
+   comparés par leur début et leur fin, puis lus en entier : un doublon annoncé est identique octet pour octet
+   (SHA-256). Sur un gros disque, cette lecture peut durer. « Annuler » l'arrête, et rien n'est alors annoncé.
+2. **Coche les copies en trop**, une par une ou toutes à la fois : garde la plus ancienne, la plus récente, ou celles
+   d'un dossier (« Garder ce dossier »).
 3. **« Mettre à la corbeille… »**, comme pour le reste.
 
-**Une copie au moins reste toujours.** La dernière ne se coche dans aucune vue. Juste avant d'agir, l'appli relit en entier
-une des copies qui restent, et empêche les autres programmes de la changer le temps de l'envoi. Si aucune ne se relit, ou
-si le fichier à envoyer a changé depuis la recherche, rien ne part. Un dossier que tu coches part, lui, avec tout ce qu'il
-contient, doublons compris.
+**Une copie au moins reste toujours.** La dernière ne se coche dans aucune vue. Juste avant d'agir, l'appli relit en
+entier une des copies qui restent, et empêche les autres programmes de la changer le temps de l'envoi. Si aucune ne se
+relit, ou si le fichier à envoyer a changé depuis la recherche, rien ne part. Un dossier que tu coches part, lui, avec
+tout ce qu'il contient, doublons compris.
 
 Restent de côté : les copies que Windows ou un programme protège (elles sont montrées et comptent comme gardées), les
 fichiers restés en ligne dans OneDrive, que la lecture téléchargerait, et les autres noms d'un même fichier (liens
@@ -915,12 +914,9 @@ est active, elle lance une copie de la 0.30, gardée dans `C:\Program Files\Aria
 ## Mises à jour
 
 Au lancement, l'appli regarde s'il existe une nouvelle version : une seule requête, vers la page des versions de ce
-dépôt sur GitHub, sans rien qui t'identifie. La case « Chercher une nouvelle version au lancement », dans les
-Paramètres, coupe cette recherche.
-
-À partir de la version qui suivra la 0.33.1, si l'appli reste dans son icône près de l'horloge, elle regarde ensuite une
-fois par jour. La même case coupe tout ; elle s'appelle alors « Chercher une nouvelle version au lancement, puis une fois
-par jour ».
+dépôt sur GitHub, sans rien qui t'identifie. Si elle reste dans son icône près de l'horloge, elle regarde ensuite une
+fois par jour. La case « Chercher une nouvelle version au lancement, puis une fois par jour », dans les Paramètres,
+coupe cette recherche.
 
 Quand une version plus récente existe, un bandeau « Mise à jour disponible » s'affiche en haut de la fenêtre ; « Voir »
 ouvre le détail et les notes de version. Rien ne se télécharge ni ne s'installe sans ton clic sur « Installer la mise à
@@ -1028,16 +1024,17 @@ Pour signaler une faille : voir [SECURITY.md](SECURITY.md).
   la page Restauration ne les ramène pas : elle restaure les réglages, pas les fichiers. Un nettoyage ne crée pas de
   point de restauration Windows.
 - **La corbeille ne rend pas la place tout de suite**, et un fichier qui porte plusieurs noms n'en rend pas tant qu'un
-  autre nom reste. À partir de la version qui suivra la 0.33.1, la page Espace disque peut y mettre tes fichiers : elle ne
-  sait pas lesquels comptent pour toi ni lesquels servent à une application, regarde l'aperçu avant d'accepter. Cela vaut
-  aussi pour un doublon : une application peut avoir besoin de sa copie, à l'endroit où elle l'a mise.
+  autre nom reste.
+- **L'espace disque ne sait pas quels fichiers comptent pour toi**, ni lesquels servent à une application : regarde
+  l'aperçu avant d'accepter. Cela vaut aussi pour un doublon : une application peut avoir besoin de sa copie, à
+  l'endroit où elle l'a mise.
 - **L'espace disque ne compte que ce que ton compte peut lire.** Windows réserve certains dossiers : la page dit
   combien n'ont pas pu être lus. Les raccourcis entre dossiers (jonctions, liens symboliques) ne sont pas suivis, et un
   fichier qui porte plusieurs noms compte une fois par nom : le total peut différer un peu de la place prise que Windows
   annonce.
-- **Avec le Narrateur de Windows, Entrée peut ne plus répondre après un dialogue fermé par Échap**, et une touche peut
-  plus rarement se perdre. Un clic dans la page rétablit le clavier. C'est mesuré sur d'autres applis Aria, qui ont la
-  même fenêtre.
+- **Avec le Narrateur de Windows, un Échap pressé juste après l'arrivée de la carte « en cours » se perd parfois** : un
+  second appui la ferme. C'est mesuré hors de Cockpit, sur la fenêtre que partagent les applis Aria ; les autres
+  lecteurs d'écran n'ont pas été essayés.
 - **Pas de ray tracing ni de DLSS dans le banc d'essai.** Il ne sollicite ni les cœurs de ray tracing ni, par son rendu,
   les cœurs Tensor : un jeu qui s'en sert peut révéler un réglage que le banc n'a pas vu. Ses contrôles de stabilité
   réduisent le risque sans le supprimer (voir « L'assistant guidé »).
